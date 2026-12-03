@@ -1,0 +1,259 @@
+ira 2.09 (AmigaPorts/ira bb7c113): buffer overruns that crash ira on macOS.
+
+Built by amiga-gcc on macOS (gcc-12 -Os, _FORTIFY_SOURCE from the SDK), ira
+stopped with exit code 133 (SIGTRAP in __chk_fail_overflow) on every Amiga
+hunk file we tried: 43 of 43 executables and libraries of the ApolloOS R10
+distribution, among them workbench.library, bzip2.library and AmiSSL.
+On Linux the same overruns are silent memory corruption.
+
+1. Formats that print a 32-bit value with %lx/%lX/%lu (itohex() in supp.c,
+   the LAB_ names in GetLabel(), debug messages). On arm64 the upper half of
+   the 64-bit vararg is undefined, so up to 16 hex digits are written into
+   char buf[16] / buf[20]. This alone crashed every file. The values are now
+   cast to unsigned long. gcc -Wformat is clean.
+2. Out-of-bounds reads: bounds tests after the array access (hunksOffs[],
+   LabelAdr2[], labelbuf[]) and the end of the binary search in
+   GetExtName(). The tests now come first.
+3. DPass2: the end of a data area could come from a label, relocation or
+   jump table that lies behind the current address. The unsigned ptr2 - ptr1
+   then wrapped and the output loop read past the program buffer
+   (AmiSSL amissl_v362.library). Only an end at or after ptr1 is taken now.
+4. mnecat()/dtacat()/adrcat() append without a length check; two long symbol
+   names in one operand (77 characters, bzip2.library) ran past adrbuf[64]
+   at the end of the ira struct. One bounded helper for all three; adrbuf is
+   640 bytes (two symbols of up to 255 characters); a longer line stops
+   with an error instead of corrupting memory.
+
+Checked with AddressSanitizer and with the amiga-gcc build itself, over the
+43 files: no crash, no ASan error. The output is byte-identical to the
+unpatched ira (built with -D_FORTIFY_SOURCE=0) for all 42 files that the
+unpatched ira can process. 23 files reassemble with vasm -no-opt to the same
+hunks and relocations (the other 20 contain 68020+ code; -M68000 is outside
+this patch).
+
+diff --git a/ira.c b/ira.c
+index 3f2232e..8b18150 100644
+--- a/ira.c
++++ b/ira.c
+@@ -634,7 +634,7 @@ void DPass2(ira_t *ira)
+             else
+                r = m;
+          }
+-         if (ira->labelbuf[r] != dummy1 || r == ira->labc1)
++         if (r == ira->labc1 || ira->labelbuf[r] != dummy1)
+          {
+             if (r > 0)
+                ira->LabelAdr2[i] = ira->labelbuf[r - 1];
+@@ -826,7 +826,7 @@ void DPass2(ira_t *ira)
+    for (area = 0; area < ira->codeArea.codeAreas; area++)
+    {
+ 
+-      while ((ira->hunksOffs[ira->modulcnt + 1] == ira->codeArea.codeArea1[area]) && ((ira->modulcnt + 1) < ira->hunkCount))
++      while (((ira->modulcnt + 1) < ira->hunkCount) && (ira->hunksOffs[ira->modulcnt + 1] == ira->codeArea.codeArea1[area]))
+       {
+          ira->modulcnt++;
+          if (ira->params.pFlags & SPLITFILE)
+@@ -957,7 +957,7 @@ void DPass2(ira_t *ira)
+             fprintf(stderr, "P2 Watch out: prgCount*2(=%08lx) > (prgEnd-prgStart)(=%08lx)\n", (unsigned long) (ira->prgCount * 2), (unsigned long) (ira->params.prgEnd - ira->params.prgStart));
+       }
+ 
+-      while ((ira->hunksOffs[ira->modulcnt + 1] == ira->codeArea.codeArea2[area]) && ((ira->modulcnt + 1) < ira->hunkCount))
++      while (((ira->modulcnt + 1) < ira->hunkCount) && (ira->hunksOffs[ira->modulcnt + 1] == ira->codeArea.codeArea2[area]))
+       {
+          ira->modulcnt++;
+          if (ira->params.pFlags & SPLITFILE)
+@@ -1031,7 +1031,7 @@ void DPass2(ira_t *ira)
+ 
+          /* ptr2 will be upper bound */
+          ptr2 = end;
+-         if (ira->nextreloc < ira->relocount && ira->reloc.relocAdr[ira->nextreloc] < ptr2)
++         if (ira->nextreloc < ira->relocount && ira->reloc.relocAdr[ira->nextreloc] < ptr2 && ira->reloc.relocAdr[ira->nextreloc] >= ptr1)
+             ptr2 = ira->reloc.relocAdr[ira->nextreloc];
+ 
+          if (ira->jmp.jmpIndex < ira->jmp.jmpCount && ira->jmp.jmpTable[ira->jmp.jmpIndex].start == ptr1)
+@@ -1044,9 +1044,12 @@ void DPass2(ira_t *ira)
+             continue;
+          }
+ 
+-         if (ira->p2labind < ira->labcount && ira->LabelAdr2[ira->p2labind] < ptr2)
++         /* only a label or jump table at or after ptr1 can end this area: a
++          * stale one behind ptr1 made ptr2 < ptr1, and the unsigned ptr2 - ptr1
++          * below then ran far past the end of the buffer */
++         if (ira->p2labind < ira->labcount && ira->LabelAdr2[ira->p2labind] < ptr2 && ira->LabelAdr2[ira->p2labind] >= ptr1)
+             ptr2 = ira->LabelAdr2[ira->p2labind];
+-         if (ira->jmp.jmpIndex < ira->jmp.jmpCount && ira->jmp.jmpTable[ira->jmp.jmpIndex].start < ptr2)
++         if (ira->jmp.jmpIndex < ira->jmp.jmpCount && ira->jmp.jmpTable[ira->jmp.jmpIndex].start < ptr2 && ira->jmp.jmpTable[ira->jmp.jmpIndex].start >= ptr1)
+             ptr2 = ira->jmp.jmpTable[ira->jmp.jmpIndex].start; /* stop at next jump-table */
+ 
+          /* sync with text table */
+@@ -1403,9 +1406,9 @@ void WriteLabel2(uint32_t adr)
+    }
+ 
+    /* write labels for current address */
+-   if (ira->LabelAdr2[ira->p2labind] < adr && ira->p2labind < ira->labcount)
+-      fprintf(stderr, "%lx adr=%lx This=%x\n", (unsigned long) ira->p2labind, (unsigned long) adr, (unsigned long) ira->LabelAdr2[ira->p2labind]);
+-   if (ira->LabelAdr2[ira->p2labind] == adr && ira->p2labind < ira->labcount)
++   if (ira->p2labind < ira->labcount && ira->LabelAdr2[ira->p2labind] < adr)
++      fprintf(stderr, "%lx adr=%lx This=%lx\n", (unsigned long) ira->p2labind, (unsigned long) adr, (unsigned long) ira->LabelAdr2[ira->p2labind]);
++   if (ira->p2labind < ira->labcount && ira->LabelAdr2[ira->p2labind] == adr)
+    {
+       flag = 1;
+       index = ira->p2labind;
+@@ -2834,7 +2837,7 @@ void DPass1(ira_t *ira)
+    for (area = 0; area < ira->codeArea.codeAreas; area++)
+    {
+ 
+-      while ((ira->hunksOffs[ira->modulcnt + 1] == ira->codeArea.codeArea1[area]) && ((ira->modulcnt + 1) < ira->hunkCount))
++      while (((ira->modulcnt + 1) < ira->hunkCount) && (ira->hunksOffs[ira->modulcnt + 1] == ira->codeArea.codeArea1[area]))
+          ira->modulcnt++;
+ 
+       /* HERE BEGINS THE CODE PART OF PASS 1 */
+@@ -2903,7 +2906,7 @@ void DPass1(ira_t *ira)
+ 
+       }
+ 
+-      while ((ira->hunksOffs[ira->modulcnt + 1] == ira->codeArea.codeArea2[area]) && ((ira->modulcnt + 1) < ira->hunkCount))
++      while (((ira->modulcnt + 1) < ira->hunkCount) && (ira->hunksOffs[ira->modulcnt + 1] == ira->codeArea.codeArea2[area]))
+          ira->modulcnt++;
+ 
+       /* HERE BEGINS THE DATA PART OF PASS 1 */
+diff --git a/ira.h b/ira.h
+index 17f34ab..464ad4f 100644
+--- a/ira.h
++++ b/ira.h
+@@ -918,7 +918,7 @@ typedef struct ira_s
+    uint8_t adrlen;
+    char mnebuf[32];
+    char dtabuf[96];
+-   char adrbuf[64];
++   char adrbuf[640]; /* two symbol names of up to 255 characters, registers, offsets */
+ } ira_t;
+ 
+ int AutoScan(ira_t *);
+diff --git a/ira_2.c b/ira_2.c
+index 9d98ed2..0614ee6 100644
+--- a/ira_2.c
++++ b/ira_2.c
+@@ -239,9 +239,9 @@ void GetLabel(int32_t address, uint16_t addressMode)
+    if (ira->label.labelAdr[r] != address)
+    {
+       fprintf(stderr, "ADR=%08lx not found! (mode=%d) relocount=%ld nextreloc=%ld\n", (unsigned long) address, (int) addressMode, (long) ira->relocount, (long) ira->nextreloc);
+-      fprintf(stderr, "LabelAdr[l=%lu]=%08lx\n", l, (unsigned long) ira->label.labelAdr[l]);
+-      fprintf(stderr, "LabelAdr[m=%lu]=%08lx\n", m, (unsigned long) ira->label.labelAdr[m]);
+-      fprintf(stderr, "LabelAdr[r=%lu]=%08lx\n\n", r, (unsigned long) ira->label.labelAdr[r]);
++      fprintf(stderr, "LabelAdr[l=%lu]=%08lx\n", (unsigned long) l, (unsigned long) ira->label.labelAdr[l]);
++      fprintf(stderr, "LabelAdr[m=%lu]=%08lx\n", (unsigned long) m, (unsigned long) ira->label.labelAdr[m]);
++      fprintf(stderr, "LabelAdr[r=%lu]=%08lx\n\n", (unsigned long) r, (unsigned long) ira->label.labelAdr[r]);
+       adrcat("LAB_");
+       adrcat(itohex(address, 8));
+       return;
+@@ -279,7 +279,7 @@ void GetLabel(int32_t address, uint16_t addressMode)
+       {
+          if (!GetSymbol(ira->label.labelAdr[r2]))
+          {
+-            sprintf(buf, "LAB_%04lX", (unsigned) r);
++            sprintf(buf, "LAB_%04lX", (unsigned long) r);
+             adrcat(buf);
+          }
+          if ((dummy = ira->label.labelAdr[r2] - ira->LabelAdr2[r]))
+@@ -323,7 +323,7 @@ void GetLabel(int32_t address, uint16_t addressMode)
+       {
+          if (!GetSymbol(ira->label.labelAdr[r2]))
+          {
+-            sprintf(buf, "LAB_%04lX", (unsigned) r);
++            sprintf(buf, "LAB_%04lX", (unsigned long) r);
+             adrcat(buf);
+          }
+          if ((dummy = ira->label.labelAdr[r2] - ira->LabelAdr2[r]))
+@@ -353,7 +353,7 @@ void GetExtName(uint32_t index)
+       else
+          r = m;
+    }
+-   if (x_adrs[r].adr != xref)
++   if (r >= x_adr_number || x_adrs[r].adr != xref)
+    {
+       adrcat("EXT_");
+       adrcat(itohex(index, 4));
+diff --git a/supp.c b/supp.c
+index edd137e..36572fb 100644
+--- a/supp.c
++++ b/supp.c
+@@ -60,59 +60,49 @@ char *itohex(uint32_t integer, uint8_t len)
+ 
+    fmtbuf[2] = len + '0';
+    fmtbuf[4] = len + '0';
+-   sprintf(buf, fmtbuf, integer);
++   sprintf(buf, fmtbuf, (unsigned long) integer);
+    return buf;
+ }
+ 
+-void mnecat(const char *buf)
++/* Append buf to one of the fixed output buffers (mnebuf, dtabuf, adrbuf).
++ * The buffer is reset when its first byte is 0; *cnt remembers the end.
++ * Stops with an error instead of writing past the buffer. */
++static void bufcat(char *base, size_t size, unsigned long *cnt, const char *buf, const char *what)
+ {
+-   static unsigned long cnt;
+-   char *dst;
+-   unsigned char c;
+-
+-   dst = &ira->mnebuf[ira->mnebuf[0] ? cnt : 0];
++   char *dst = &base[base[0] ? *cnt : 0];
++   char *end = base + size;
++   char c;
+ 
+    do
+    {
++      if (dst >= end)
++         ExitPrg("Line too long for the %s buffer (%u bytes).", what, (unsigned) size);
+       c = *buf++;
+       *dst++ = c;
+    } while (c);
+ 
+-   cnt = dst - &ira->mnebuf[0] - 1;
++   *cnt = dst - base - 1;
+ }
+ 
+-void dtacat(const char *buf)
++void mnecat(const char *buf)
+ {
+    static unsigned long cnt;
+-   char *dst;
+-   unsigned char c;
+ 
+-   dst = &ira->dtabuf[ira->dtabuf[0] ? cnt : 0];
++   bufcat(ira->mnebuf, sizeof(ira->mnebuf), &cnt, buf, "mnemonic");
++}
+ 
+-   do
+-   {
+-      c = *buf++;
+-      *dst++ = c;
+-   } while (c);
++void dtacat(const char *buf)
++{
++   static unsigned long cnt;
+ 
+-   cnt = dst - &ira->dtabuf[0] - 1;
++   bufcat(ira->dtabuf, sizeof(ira->dtabuf), &cnt, buf, "data");
+ }
+ 
+ void adrcat(const char *buf)
+ {
+    static unsigned long cnt;
+-   char *dst;
+-   unsigned char c;
+-
+-   dst = &ira->adrbuf[ira->adrbuf[0] ? cnt : 0];
+-
+-   do
+-   {
+-      c = *buf++;
+-      *dst++ = c;
+-   } while (c);
+ 
+-   cnt = dst - &ira->adrbuf[0] - 1;
++   bufcat(ira->adrbuf, sizeof(ira->adrbuf), &cnt, buf, "operand");
+ }
+ 
+ char *argopt(int argc, char **argv, int *nextarg, char *option)

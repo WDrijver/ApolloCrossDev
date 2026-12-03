@@ -141,6 +141,12 @@ git apply $ARCHIVES/patches/bbb-propagate-moves-addr-exit-fix.patch >>$LOGFILES/
 echo -e "\e[0m\e[36mOverview of the Applied Patches: \e[0m"
 git diff --stat 
 
+# ira: buffer overruns that crash it on macOS (FORTIFY trap, exit code 133, on every
+# hunk file) and silently corrupt memory on Linux. See the patch's header.
+echo -e "\e[0m\e[36mApplying the ira buffer overrun fixes\e[0m"
+cd $SOURCES/amiga-gcc/projects/ira
+git apply $ARCHIVES/patches/ira-macos-fortify-fixes.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 # Apply Patches for ISL
 echo -e "\e[0m\e[36mApplying Patches for ISL"
 cd $ARCHIVES/isl
