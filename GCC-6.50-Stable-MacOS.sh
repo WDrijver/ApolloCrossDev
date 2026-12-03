@@ -94,6 +94,12 @@ git apply $ARCHIVES/patches/reload-ind-equiv-offset-fix.patch >>$LOGFILES/part4.
 echo -e "\033[0m\033[36m   * Overview of the Applied Patches:\033[0m"
 git diff --stat 
 
+# ira: buffer overruns that crash it on macOS (FORTIFY trap, exit code 133, on every
+# hunk file) and silently corrupt memory on Linux. See the patch's header.
+echo -e "\033[0m\033[36m   * Applying the ira buffer overrun fixes\033[0m"
+cd $SOURCES/amiga-gcc/projects/ira
+git apply $ARCHIVES/patches/ira-macos-fortify-fixes.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 # Apply Patches for ISL
 echo -e "\033[0m\033[36m   * Applying Patches for ISL\033[0m"
 cd $ARCHIVES/isl
