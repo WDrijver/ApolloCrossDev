@@ -1,0 +1,126 @@
+m68k: do not merge two memory-to-memory copies that may overlap.
+
+The four peephole2s after ";; combine post_inc if possible (a0)+,(a1)+" in
+m68k.md merge two consecutive copies into one of twice the size:
+
+    move.b (a1)+,(a0)+          ->   move.w (a1)+,(a0)+
+    move.b (a1)+,(a0)+
+
+(and .w+.w -> .l, and the same with a plain (a0)/(a1) second copy). The
+wide move reads both halves before it writes either. When the destination
+is one element ahead of the source (an LZ match copy with distance 1, as in
+zlib's inffast.c), the original code reads the byte it has just written and
+the merged code reads the old one: wrong output.
+
+The peephole2s now also require m68k_merge_mem_copy_ok(): the store of the
+first copy must not be able to change what the second copy reads.
+true_dependence() says "may depend" whenever alias analysis cannot prove
+the two references disjoint, so copies between separate objects (struct
+fields, two arrays) are still merged.
+
+Reproducer (-O2 -m68080, also -m68020/-Os):
+
+    unsigned char *lzcopy(unsigned char *out, unsigned dist, unsigned len)
+    {
+        unsigned char *from = out - dist;
+        while (len > 2) {
+            *out++ = *from++;
+            *out++ = *from++;
+            *out++ = *from++;
+            len -= 3;
+        }
+        if (len) {
+            *out++ = *from++;
+            if (len > 1)
+                *out++ = *from++;
+        }
+        return out;
+    }
+
+Before: the loop body is move.b (a1)+,(a0)+ / move.w (a1)+,(a0)+.
+After: three move.b (a1)+,(a0)+.
+
+--- a/gcc/config/m68k/m68k-protos.h	2026-12-04 14:47:42
++++ b/gcc/config/m68k/m68k-protos.h	2026-12-04 14:47:42
+@@ -102,3 +102,4 @@
+ extern rtx m68k_legitimize_call_address (rtx);
+ extern rtx m68k_legitimize_sibcall_address (rtx);
+ extern int m68k_hard_regno_rename_ok(unsigned int, unsigned int);
++extern bool m68k_merge_mem_copy_ok (void);
+--- a/gcc/config/m68k/m68k.c	2026-12-04 14:47:42
++++ b/gcc/config/m68k/m68k.c	2026-12-04 14:47:54
+@@ -7852,3 +7852,23 @@
+ }
+ 
+ #include "gt-m68k.h"
++
++/* For the peephole2s that merge two consecutive memory-to-memory moves
++   (a0)+,(a1)+ into one move of twice the size: return true if that keeps
++   the meaning, i.e. the store of the first move cannot change what the
++   second move reads.  The merged move reads both halves before it writes
++   either; when the destination overlaps the source one element ahead
++   (dst = src + 1 for bytes, as in an LZ match copy with distance 1), the
++   original code reads the byte it has just written and the merged one
++   does not.  true_dependence answers "may depend" whenever alias analysis
++   cannot prove the two references disjoint.  */
++bool
++m68k_merge_mem_copy_ok (void)
++{
++  rtx set0 = single_set (peep2_next_insn (0));
++  rtx set1 = single_set (peep2_next_insn (1));
++
++  if (!set0 || !set1 || !MEM_P (SET_DEST (set0)) || !MEM_P (SET_SRC (set1)))
++    return false;
++  return !true_dependence (SET_DEST (set0), VOIDmode, SET_SRC (set1));
++}
+--- a/gcc/config/m68k/m68k.md	2026-12-04 14:47:42
++++ b/gcc/config/m68k/m68k.md	2026-12-04 14:47:42
+@@ -8789,12 +8789,17 @@
+ })
+ 
+ ;; combine post_inc if possible (a0)+,(a1)+
++;; Only when the first store cannot change what the second copy reads
++;; (m68k_merge_mem_copy_ok): the wide move reads both halves before it
++;; writes either, so an overlapping forward copy (dst = src + 1, e.g. an
++;; LZ match copy with distance 1) would read a stale byte.
+ (define_peephole2
+   [(set (mem:QI (post_inc:SI (match_operand:SI 0 "register_operand" "")))
+ 		(mem:QI (post_inc:SI (match_operand:SI 1 "register_operand" ""))))
+    (set (mem:QI (post_inc:SI (match_dup 0)))
+ 		(mem:QI (post_inc:SI (match_dup 1))))]
+-  "reload_completed && !TUNE_68000_10 && (operands[3] = SET_DEST(PATTERN(insn))) && !operands[3]->volatil"
++  "reload_completed && !TUNE_68000_10 && (operands[3] = SET_DEST(PATTERN(insn))) && !operands[3]->volatil
++   && m68k_merge_mem_copy_ok ()"
+   [(set (mem:HI (post_inc:SI (match_dup 0))) (mem:HI (post_inc:SI (match_dup 1))))]
+ {})
+ 
+@@ -8804,7 +8809,8 @@
+ 		(mem:HI (post_inc:SI (match_operand:SI 1 "register_operand" ""))))
+    (set (mem:HI (post_inc:SI (match_dup 0)))
+ 		(mem:HI (post_inc:SI (match_dup 1))))]
+-  "reload_completed && (operands[3] = SET_DEST(PATTERN(insn))) && !operands[3]->volatil"
++  "reload_completed && (operands[3] = SET_DEST(PATTERN(insn))) && !operands[3]->volatil
++   && m68k_merge_mem_copy_ok ()"
+   [(set (mem:SI (post_inc:SI (match_dup 0))) (mem:SI (post_inc:SI (match_dup 1))))]
+ {})
+ 
+@@ -8814,7 +8820,8 @@
+ 		(mem:QI (post_inc:SI (match_operand:SI 1 "register_operand" ""))))
+    (set (mem:QI (match_dup 0))
+ 		(mem:QI (match_dup 1)))]
+-  "reload_completed && !TUNE_68000_10 && peep2_reg_dead_p (2, operands[0]) && peep2_reg_dead_p (2, operands[1]) && (operands[3] = SET_DEST(PATTERN(insn))) && !operands[3]->volatil"
++  "reload_completed && !TUNE_68000_10 && peep2_reg_dead_p (2, operands[0]) && peep2_reg_dead_p (2, operands[1]) && (operands[3] = SET_DEST(PATTERN(insn))) && !operands[3]->volatil
++   && m68k_merge_mem_copy_ok ()"
+   [(set (mem:HI (match_dup 0)) (mem:HI (match_dup 1)))]
+ {})
+ 
+@@ -8824,7 +8831,8 @@
+ 		(mem:HI (post_inc:SI (match_operand:SI 1 "register_operand" ""))))
+    (set (mem:HI (match_dup 0))
+ 		(mem:HI (match_dup 1)))]
+-  "reload_completed && peep2_reg_dead_p (2, operands[0]) && peep2_reg_dead_p (2, operands[1]) && (operands[3] = SET_DEST(PATTERN(insn))) && !operands[3]->volatil"
++  "reload_completed && peep2_reg_dead_p (2, operands[0]) && peep2_reg_dead_p (2, operands[1]) && (operands[3] = SET_DEST(PATTERN(insn))) && !operands[3]->volatil
++   && m68k_merge_mem_copy_ok ()"
+   [(set (mem:SI (match_dup 0)) (mem:SI (match_dup 1)))]
+ {})
+ 
