@@ -142,6 +142,12 @@ echo -e "\033[0m\033[36m   * Applying the bbb propagate_moves loop exit fix"
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/bbb-propagate-moves-addr-exit-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# m68k peephole2: two copies through post-increment pointers were merged into
+# one wide move even when the copies overlap (zlib inffast.c). See the patch's header.
+echo -e "\033[0m\033[36m   * Applying the m68k peephole2 overlapping copy fix"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/m68k-peephole2-overlap-copy-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 echo -e "\033[0m\033[36m   * Overview of the Applied Patches:\033[0m"
 git diff --stat 
 
