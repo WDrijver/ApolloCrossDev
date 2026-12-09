@@ -142,6 +142,12 @@ echo -e "\033[0m\033[36m   * Applying the bbb propagate_moves loop exit fix"
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/bbb-propagate-moves-addr-exit-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# bbb fix: opt_strcpy deleted a load that a skipped copy still reads (stale
+# register, FreeType autohinter crash on the V4). See the patch's header.
+echo -e "\033[0m\033[36m   * Applying the bbb opt_strcpy skipped reader fix"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/bbb-strcpy-skipped-reader-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 echo -e "\033[0m\033[36m   * Overview of the Applied Patches:\033[0m"
 git diff --stat 
 
