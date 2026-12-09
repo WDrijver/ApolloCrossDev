@@ -1,0 +1,45 @@
+bbb: opt_strcpy deleted a load that another instruction still reads.
+
+opt_strcpy (-fbbb=s) looks for
+
+    move x,dN ; move dN,y ; tst dN ; bcc
+
+and joins the three into "move x,y" (the move sets the flags). Its state
+machine keeps x2reg (the load) when the copy after it is not followed by the
+compare: it drops that copy and takes the next copy of dN as reg2x. The
+dropped copy still reads dN, but the joined insns delete the load into dN, so
+that reader gets whatever dN held before. Found in FreeType 2.10's autohinter
+(autofit.c, af_loader_load_glyph), which then followed a stale pointer and
+crashed an Apollo V4 (ApolloOS R10 issue #10).
+
+Fix: when the insn after reg2x is not the compare, start over (x2reg = 0 as
+well as reg2x = 0). The pattern only ever matched three insns in a row, so
+nothing that was joined correctly before is lost.
+
+Wrong code (-m68080 -O2, default -fbbb), af_autofitter_load_glyph:
+
+    move.l (116,a6),d0              ->    move.l (116,a6),(4,a2)
+    move.l d0,a0       ; read later         jeq .L2104     ; a0 stale
+    move.l d0,(4,a2)
+    jeq .L2104
+
+and af_property_get_face_globals stored d1, which nothing sets, instead of
+the loaded value. Checked with cc1 built with and without this patch on the
+51 ApolloOS R10 sources where the pass fires: only FreeType's autofit.c
+changes (those two spots); all other output is identical.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+index 4687df4..e2da7b0 100644
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -3492,6 +3492,10 @@ opt_strcpy ()
+ 	      x2reg = 0;
+ 	      continue;
+ 	    }
++	  /* Not the compare: the pattern is broken. reg2x reads the register that
++	     x2reg loads, so x2reg must not be joined with a later store either:
++	     that would delete the load reg2x still needs. Start over. */
++	  x2reg = 0;
+ 	  reg2x = 0;
+ 	}
+ 
