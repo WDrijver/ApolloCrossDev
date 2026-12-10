@@ -150,6 +150,12 @@ echo -e "\e[0m\e[36mApplying the m68k peephole2 overlapping copy fix"
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/m68k-peephole2-overlap-copy-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# m68k setmem: the fill word for an inline memset with a fill byte of 0x80-0xFF
+# overflowed an int; depending on the host compiler cc1 then hit an ICE. See the patch's header.
+echo -e "\e[0m\e[36mApplying the m68k memset fill word fix"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 echo -e "\e[0m\e[36mOverview of the Applied Patches: \e[0m"
 git diff --stat 
 
