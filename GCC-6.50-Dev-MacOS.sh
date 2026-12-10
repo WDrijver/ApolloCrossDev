@@ -24,7 +24,11 @@ SOURCES=$PREFIX/_sources
 
 export PATH=$PREFIX/bin:$PATH
 
-sudo xcodebuild -license accept >/dev/null
+# sudo only when a full Xcode is selected and its licence is not accepted yet
+# (ApolloOS-R10-Dev tools/setup.sh accepts it in its step 2: no password here)
+case $(xcode-select -p 2>/dev/null) in
+    *.app/Contents/Developer) xcodebuild -license check >/dev/null 2>&1 || sudo xcodebuild -license accept >/dev/null ;;
+esac
 export PATH=$(brew --prefix bison)/bin:$PATH
 
 # ApolloCrossDev Secondary Install Script v1.2 - MacOS
