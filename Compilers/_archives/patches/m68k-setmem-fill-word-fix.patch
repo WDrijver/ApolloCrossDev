@@ -1,0 +1,48 @@
+m68k: build the memset fill word as a valid SImode constant.
+
+m68k_emit_setmemsi() loads the fill word for an inline memset with
+
+    GEN_INT (value * 0x1010101)
+
+where value is the fill byte (an int, 0..255). For fill bytes 0x80-0xFF the
+product does not fit in an int: signed overflow, undefined behaviour in the
+host compiler. A host compiler that sign-extends the wrapped result (as
+Homebrew gcc-12 does on arm64) builds a cc1 that works. One that assumes
+no overflow and zero-extends (clang does: umull) builds a cc1 that passes
+0x00000000A0A0A0A0 to GEN_INT. That is not a canonical SImode CONST_INT, no
+insn pattern matches it, and cc1 stops with an internal compiler error:
+
+    -m68080:          in extract_insn, at recog.c:2297
+    -m68020/-m68060:  in do_SUBST, at combine.c:732
+
+Reproducer (-O1 and above, fill bytes 0x80-0xFF, lengths 2 to 10367):
+
+    #include <string.h>
+    void f (unsigned char *p) { memset (p, 0xA0, 8); }
+
+The product is now computed as a HOST_WIDE_INT and gen_int_mode() makes it
+a sign-extended SImode constant, whatever the host compiler. The 2-byte
+tail store already built its constant from (signed char) value and is
+unchanged.
+
+Found in XScreenSaver 6.09 hacks/apple2.c (reported via
+ApolloKnowledgeBase). Workaround for an affected compiler:
+-fno-builtin-memset.
+
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+index 11a56818a..c572adf8b 100644
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -7652,7 +7652,11 @@ m68k_emit_setmemsi(rtx blkdest, rtx val, rtx length, rtx alignment)
+       else
+ 	{
+ 	  src = gen_reg_rtx(SImode);
+-	  emit_move_insn(src, GEN_INT(value * 0x1010101));
++	  /* value * 0x1010101 does not fit in an int for fill bytes
++	     0x80-0xFF: compute it wide and let gen_int_mode sign-extend
++	     it, or GEN_INT may get 0xA0A0A0A0 instead of -0x5F5F5F60.  */
++	  emit_move_insn(src, gen_int_mode((HOST_WIDE_INT) value * 0x1010101,
++					   SImode));
+ 	}
+     }
+   else
