@@ -156,6 +156,12 @@ echo -e "\e[0m\e[36mApplying the m68k memset fill word fix"
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# m68k 68080: no memory indirect addresses ([bd,An],Xn,od) by default when tuning for the 68080
+# (-fdouble-indirect turns them on again): they are slower on the 68080. See the patch's header.
+echo -e "\e[0m\e[36mApplying the m68k 68080 no double indirect default"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/m68k-68080-no-double-indirect.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 echo -e "\e[0m\e[36mOverview of the Applied Patches: \e[0m"
 git diff --stat 
 

@@ -1,0 +1,56 @@
+m68k: no memory indirect addresses by default when tuning for the 68080.
+
+Since double-indirect-fix.patch left the Dev scripts (a57abbe5f, issue #14),
+-fdouble-indirect is on by default (m68k.opt: Init(1)) and GCC emits memory
+indirect operands for data accesses, e.g.
+
+    move.l ___sF,a0            ->   move.l ([___sF],8),-(sp)
+    move.l (8,a0),-(sp)
+
+    add.l (-24,a5),d0          ->   pea ([-24,a5],d0.l)
+    move.l d0,-(sp)
+
+On the 68080 these are slower: the address comes from a load (an ALU-to-EA
+stall) and the instruction only issues in pipe 1. Measured on a V4, core
+12900, 2 pipes, caches on (CCC cycles per form, 4 forms per loop turn,
+3 code placements, stable to 0.1 %):
+
+    shape                                   two insns   memory indirect
+    load a field through a pointer             4.00          5.25
+    same + 2 independent addq                  4.25          6.25
+    push a field (Hello-C printf)              5.25          7.00
+    add.l mem,d0 / push  vs  pea ([d,An],Dn)   2.25          6.25
+    dependent pointer chain                    6.00          6.00
+
+Lua 5.4 (fib, table fill, sort, string, hash table; 18 interleaved runs, 3
+builds at different load addresses): 7.3 % more cycles with memory indirect
+addresses, 28.5 % more in the hash table part, 9.6 % more in the sort part.
+
+m68k_option_override() now clears flag_double_indirect when tuning for the
+68080 (-m68080 or -mtune=68080), unless -fdouble-indirect is given. This is
+the existing -fno-double-indirect path, not the removed patch: Lua 5.4 lvm.c
+(computed gotos) compiles, the dispatch becomes "jmp (a0)" after a load.
+Other CPUs are unchanged.
+
+Checked on 328 compiles of C projects (-O2, -m68080 and -m68020): -m68080
+output is identical to the current compiler with -fno-double-indirect and
+has no memory indirect operand; -m68020 output is unchanged; with
+-fdouble-indirect both are identical to the current compiler.
+
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -658,6 +658,13 @@ m68k_option_override (void)
+ 	      : (m68k_cpu_flags & FL_COLDFIRE) != 0 ? FPUTYPE_COLDFIRE
+ 		  : FPUTYPE_68881);
+ 
++  /* 68080: a memory indirect address ([bd,An],Xn,od) is slower than the
++     two-instruction form it replaces: the address has to come from a load
++     (an ALU-to-EA stall), and the instruction only issues in pipe 1.  When
++     tuning for the 68080, do not use it unless -fdouble-indirect is given.  */
++  if (TUNE_68080 && !global_options_set.x_flag_double_indirect)
++    flag_double_indirect = 0;
++
+   /* Sanity check to ensure that msep-data and mid-shared-library are not
+    * both specified together.  Doing so simply doesn't make sense.
+    */
