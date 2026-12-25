@@ -39,12 +39,13 @@ that is stored to -(sp) for an address and emitted an exchange of an address
 register and an FP register (ICE "insn does not satisfy its constraints").
 
 Checked without a V4: default code of 287 C files (msun, lua, zlib, jpeg,
-timidity) is identical with and without this patch at -O2, -Os and -O3
--ffast-math -funroll-loops; the same files compile with -mnew-fpu at 12 option
-sets; a test program gives the bits of the host build in an interpreter.
-On a V4 (core 12953) the test program runs at -O0, -O2, -Os and -O3 without a
-trap; its results equal those of the 68881 code except in the double add/
-multiply group, where the new instructions are closer to the host.
+timidity) is identical with and without this patch at -O0, -O2, -Os and -O3
+-ffast-math -funroll-loops; the same files compile with -mnew-fpu at several
+option sets; a test program gives the bits of the host build in an interpreter.
+On a V4 (core 12953) the test program runs at -O0, -O2, -Os and -O3 and with 14
+registers without a trap. Its results equal those of the 68881 code except in
+one group (double, values kept across calls): there the 68881 code is up to 45
+units in the last place off and the new code at most 2.
 
 diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
 index e2da7b051..b763dbd74 100644
