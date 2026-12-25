@@ -156,8 +156,17 @@ echo -e "\e[0m\e[36mApplying the m68k memset fill word fix"
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# m68k: -mnew-fpu, code for the three-operand FPU instructions ($FCxx/$FDxx) of the
+# 68080 redesign core, and the assembler/disassembler side in binutils. Off by default.
+# See the patches' headers.
+echo -e "\e[0m\e[36mApplying the m68k -mnew-fpu patches"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/m68k-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+cd $SOURCES/amiga-gcc/projects/binutils
+git apply $ARCHIVES/patches/binutils-68080-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 echo -e "\e[0m\e[36mOverview of the Applied Patches: \e[0m"
-git diff --stat 
+git -C $SOURCES/amiga-gcc/projects/gcc diff --stat 
 
 # ira: buffer overruns that crash it on macOS (FORTIFY trap, exit code 133, on every
 # hunk file) and silently corrupt memory on Linux. See the patch's header.

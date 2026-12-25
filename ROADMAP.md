@@ -11,6 +11,9 @@ The progress tracker for the toolchain. Keep it current.
 
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
 - [ ] `move2.b` generation (README roadmap).
+- [ ] `-mnew-fpu` (Dev, 68080 redesign core): measure it on a V4, run the
+      install scripts end to end with the two new patches, decide about
+      libraries built with it.
 - [ ] GCC 13.x / 15.2: still beta; decide what "out of beta" needs.
 - [ ] **Target exception (Willem):** proposed text for the hub
       instructions: "Exception, ApolloCrossDev: the repository's own code

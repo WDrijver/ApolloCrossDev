@@ -1,0 +1,385 @@
+gas, objdump: the three-operand FPU instructions of the 68080 ($FCxx/$FDxx).
+
+  fload[.l|.s|.d] <ea>|FPn,FPd      fstore[.l|.s|.d] FPb,<ea>
+  floadm.d <ea>,FPn,#count          fstorem.d FPn,#count,<ea>
+  fadd|fsub|fmul|fdiv[.l|.s|.d] <ea>|FPn,FPb,FPd      (FPd = FPb op <ea>)
+  fsqrtn fnegn fabsn fintn fintrzn [.l|.s|.d] <ea>|FPn,FPd
+  fcmpn[.l|.s|.d] <ea>|FPn,FPb      ftstn[.l|.s|.d] <ea>|FPn
+  fstorerz.l, fstoreurz.l           as in the decoder sheet (see below)
+
+with FP0-FP31. The "n" marks the new form where the operands look the same as
+in the 68881 instruction. 68881 instructions still accept only FP0-FP7.
+#count is the number of registers (1-32). Only with -m68080.
+Core 12953: fstorerz.l rounds to nearest as fstore.l does, fstoreurz.l stores
+only two bytes. Do not use them.
+
+objdump of an Amiga hunk file needs "-m m68k:68080" to show them.
+
+diff --git a/gas/config/m68k-parse.h b/gas/config/m68k-parse.h
+index 8d54462b..c9269a03 100644
+--- a/gas/config/m68k-parse.h
++++ b/gas/config/m68k-parse.h
+@@ -70,6 +70,31 @@ enum m68k_register
+   FP6,
+   FP7,
+ 
++  FP8,				/* 68080 new FPU: FP8-FP31.  */
++  FP9,
++  FP10,
++  FP11,
++  FP12,
++  FP13,
++  FP14,
++  FP15,
++  FP16,
++  FP17,
++  FP18,
++  FP19,
++  FP20,
++  FP21,
++  FP22,
++  FP23,
++  FP24,
++  FP25,
++  FP26,
++  FP27,
++  FP28,
++  FP29,
++  FP30,
++  FP31,
++
+   COP0,				/* Co-processor #0-#7 */
+   COP1,
+   COP2,
+diff --git a/gas/config/m68k-parse.y b/gas/config/m68k-parse.y
+index 0acda764..72d7d8fb 100644
+--- a/gas/config/m68k-parse.y
++++ b/gas/config/m68k-parse.y
+@@ -658,7 +658,9 @@ reglistreg:
+ 		}
+ 	| FPR
+ 		{
+-		  $$ = $1 - FP0 + 16;
++		  if ($1 > FP7)
++		    yyerror (_("fp8-fp31 are not allowed in a register list"));
++		  $$ = (($1 - FP0) & 7) + 16;
+ 		}
+ 	| FPCR
+ 		{
+@@ -852,7 +854,7 @@ yylex (void)
+ 	ret = DR;
+       else if (reg >= ADDR0 && reg <= ADDR7)
+ 	ret = AR;
+-      else if (reg >= FP0 && reg <= FP7)
++      else if (reg >= FP0 && reg <= FP31)
+ 	return FPR;
+       else if (reg == FPI
+ 	       || reg == FPS
+diff --git a/gas/config/tc-m68k.c b/gas/config/tc-m68k.c
+index ec965db6..5ede6274 100644
+--- a/gas/config/tc-m68k.c
++++ b/gas/config/tc-m68k.c
+@@ -1992,10 +1992,23 @@ m68k_ip (char *instring)
+ 		  break;
+ 
+ 		case 'F':
++		  if (opP->mode != FPREG || opP->reg > FP7)
++		    losing++;
++		  break;
++
++		case 'N':	/* 68080 new FPU: fp0-fp31.  */
+ 		  if (opP->mode != FPREG)
+ 		    losing++;
+ 		  break;
+ 
++		case 'P':	/* 68080 new FPU: register count 1-32.  */
++		  if (opP->mode != IMMED
++		      || opP->disp.exp.X_op != O_constant
++		      || opP->disp.exp.X_add_number < 1
++		      || opP->disp.exp.X_add_number > 32)
++		    losing++;
++		  break;
++
+ 		case 'G':
+ 		  if (opP->reg != MACSR)
+ 		    losing++;
+@@ -2062,7 +2075,8 @@ m68k_ip (char *instring)
+ 		      || opP->mode == AREG
+ 		      || opP->mode == FPREG)
+ 		    {
+-		      if (s[1] == '8')
++		      if (s[1] == '8'
++			  || (opP->mode == FPREG && opP->reg > FP7))
+ 			losing++;
+ 		      else
+ 			{
+@@ -3353,9 +3367,14 @@ m68k_ip (char *instring)
+ 	  break;
+ 
+ 	case 'F':
++	case 'N':
+ 	  install_operand (s[1], opP->reg - FP0);
+ 	  break;
+ 
++	case 'P':
++	  install_operand (s[1], offs (&opP->disp) - 1);
++	  break;
++
+ 	case 'g':  /* EMAC ACCEXTx.  */
+ 	  install_operand (s[1], opP->reg - ACCEXT01);
+ 	  break;
+@@ -3864,6 +3883,21 @@ install_operand (int mode, int val)
+     case '1':
+       the_ins.opcode[1] |= val << 12;
+       break;
++    case '0':	/* 68080 new FPU, "I0": the coprocessor ID is fixed.  */
++      break;
++    /* 68080 new FPU, 5-bit fields: bit 4 goes to bit 8 (A), 7 (B) or
++       6 (D) of the first word.  */
++    case 'S':
++      the_ins.opcode[0] |= (val & 0x0f) | (val & 0x10) << 4;
++      break;
++    case 'P':
++      the_ins.opcode[0] |= (val & 0x10) << 3;
++      the_ins.opcode[1] |= (val & 0x0f) << 12;
++      break;
++    case 'Q':
++      the_ins.opcode[0] |= (val & 0x10) << 2;
++      the_ins.opcode[1] |= (val & 0x0f) << 8;
++      break;
+     case '2':
+       the_ins.opcode[1] |= val << 6;
+       break;
+@@ -4151,6 +4185,30 @@ static const struct init_entry init_table[] =
+   { "fp5", FP5 },
+   { "fp6", FP6 },
+   { "fp7", FP7 },
++  { "fp8", FP8 },
++  { "fp9", FP9 },
++  { "fp10", FP10 },
++  { "fp11", FP11 },
++  { "fp12", FP12 },
++  { "fp13", FP13 },
++  { "fp14", FP14 },
++  { "fp15", FP15 },
++  { "fp16", FP16 },
++  { "fp17", FP17 },
++  { "fp18", FP18 },
++  { "fp19", FP19 },
++  { "fp20", FP20 },
++  { "fp21", FP21 },
++  { "fp22", FP22 },
++  { "fp23", FP23 },
++  { "fp24", FP24 },
++  { "fp25", FP25 },
++  { "fp26", FP26 },
++  { "fp27", FP27 },
++  { "fp28", FP28 },
++  { "fp29", FP29 },
++  { "fp30", FP30 },
++  { "fp31", FP31 },
+   { "fpi", FPI },
+   { "fpiar", FPI },
+   { "fpc", FPI },
+@@ -6164,7 +6222,7 @@ s_reg (int ignore ATTRIBUTE_UNUSED)
+     mask = 1 << (rop.reg - DATA0);
+   else if (rop.mode == AREG)
+     mask = 1 << (rop.reg - ADDR0 + 8);
+-  else if (rop.mode == FPREG)
++  else if (rop.mode == FPREG && rop.reg <= FP7)
+     mask = 1 << (rop.reg - FP0 + 16);
+   else if (rop.mode == CONTROL
+ 	   && rop.reg == FPI)
+diff --git a/include/opcode/m68k.h b/include/opcode/m68k.h
+index 8049a03c..028ecbe2 100644
+--- a/include/opcode/m68k.h
++++ b/include/opcode/m68k.h
+@@ -243,6 +243,8 @@ struct m68k_opcode_alias
+    y						(modes 2,5)
+    z						(modes 2,5,7.2)
+    x  mov3q immediate operand.
++   N  68080 new FPU register fp0-fp31.  Stored as 5 bits, places S, P, Q.
++   P  68080 new FPU register count 1-32, stored minus one as 5 bits.
+    j  coprocessor ET operand.
+    K  coprocessor command number.
+    4						(modes 2,3,4,5)
+@@ -353,6 +355,13 @@ struct m68k_opcode_alias
+       upper/lower in 1 bit shifted 6 bits in second word.  Use with
+       `R' or `u' format.
+    h  shift indicator (scale factor), 1 bit shifted 10 in second word
++   0  68080 new FPU, only as `I0': nothing is stored.
++   S  68080 new FPU: 4 low bits in low bits of first word, bit 4 in bit 8
++      of first word.
++   P  68080 new FPU: 4 low bits in bits 15-12 of second word, bit 4 in
++      bit 7 of first word.
++   Q  68080 new FPU: 4 low bits in bits 11-8 of second word, bit 4 in
++      bit 6 of first word.
+ 
+  Places to put operand, for general operands:
+    d  destination, shifted 6 bits in first word
+diff --git a/opcodes/m68k-dis.c b/opcodes/m68k-dis.c
+index 090179ab..e0fc2e3e 100644
+--- a/opcodes/m68k-dis.c
++++ b/opcodes/m68k-dis.c
+@@ -362,6 +362,22 @@ fetch_arg (unsigned char *buffer,
+       val >>= 12;
+       break;
+ 
++    case 'S':	/* 68080 new FPU, 5-bit register fields.  */
++      val = (buffer[1] & 0xf) | (buffer[0] & 1) << 4;
++      break;
++
++    case 'P':
++      if (! FETCH_DATA (info, buffer + 3))
++	return -1;
++      val = (buffer[2] >> 4) | (buffer[1] & 0x80) >> 3;
++      break;
++
++    case 'Q':
++      if (! FETCH_DATA (info, buffer + 3))
++	return -1;
++      val = (buffer[2] & 0xf) | (buffer[1] & 0x40) >> 2;
++      break;
++
+     case '2':
+       if (! FETCH_DATA (info, buffer + 3))
+ 	return -1;
+@@ -1043,6 +1059,20 @@ print_insn_arg (const char *d,
+ #endif
+       break;
+ 
++    case 'P':
++      FETCH_ARG (5, val);
++      (*info->fprintf_func) (info->stream, "#%d", val + 1);
++      break;
++
++    case 'N':
++      FETCH_ARG (5, val);
++#ifdef MOTOROLA
++      (*info->fprintf_func) (info->stream, "fp%d", val);
++#else
++      (*info->fprintf_func) (info->stream, "%%fp%d", val);
++#endif
++      break;
++
+     case 'F':
+       FETCH_ARG (3, val);
+ #ifdef MOTOROLA
+@@ -1188,6 +1218,8 @@ print_insn_arg (const char *d,
+       break;
+ 
+     case 'I':
++      if (place == '0')			/* 68080 new FPU: fixed.  */
++	break;
+       /* Get coprocessor ID... */
+       val = fetch_arg (buffer, 'd', 3, info);
+       if (val < 0)
+@@ -1757,6 +1789,8 @@ match_insn_m68k (bfd_vma memaddr,
+   int bnl = strlen(best->name);
+   char c = best->name[bnl - 1];
+   if (strcmp("rts", best->name)
++      && strcmp ("fsub", best->name)
++      && strcmp ("fmul", best->name)
+       && strcmp("bfexts", best->name)
+       && strcmp("bfins", best->name)
+       && strcmp("cas", best->name)
+@@ -1897,7 +1931,7 @@ m68k_scan_mask (bfd_vma memaddr, disassemble_info *info,
+ 	    {
+ 	      for (d = args; *d; d += 2)
+ 		{
+-		  if (d[0] == 'I')
++		  if (d[0] == 'I' && d[1] != '0')
+ 		    {
+ 		      val = fetch_arg (buffer, 'd', 3, info);
+ 		      if (val != 1)
+diff --git a/opcodes/m68k-opc.c b/opcodes/m68k-opc.c
+index 7fe31646..de9d5ea7 100644
+--- a/opcodes/m68k-opc.c
++++ b/opcodes/m68k-opc.c
+@@ -461,6 +461,86 @@ const struct m68k_opcode m68k_opcodes[] =
+ {"facosx", 4,	two(0xF000, 0x481C), two(0xF1C0, 0xFC7F), "Ii;xF7", mfloat },
+ {"facosx", 4,	two(0xF000, 0x001C), two(0xF1C0, 0xE07F), "IiFt",   mfloat },
+ 
++/* 68080 new FPU ($FCxx/$FDxx, three operands, fp0-fp31), decoder sheet 5.
++   The monadic operations and fcmp/ftst have an 'n' suffix: their operands
++   look the same as those of the 68881 instructions.  fadd, fsub, fmul and
++   fdiv share their name with a 68881 instruction: "I0" keeps the operand
++   count of both the same for gas and stores nothing.  */
++{"fload", 4,	two(0xFC00, 0x00E1), two(0xFE70, 0x0FFF), "NSNP", m68080 },
++{"floadx", 4,	two(0xFC00, 0x00E1), two(0xFE70, 0x0FFF), "NSNP", m68080 },
++{"floadl", 4,	two(0xFC00, 0x0001), two(0xFF40, 0x0FFF), ";lNP", m68080 },
++{"floads", 4,	two(0xFC00, 0x0021), two(0xFF40, 0x0FFF), ";fNP", m68080 },
++{"floadd", 4,	two(0xFC00, 0x0041), two(0xFF40, 0x0FFF), ";FNP", m68080 },
++{"fstore", 4,	two(0xFC00, 0x00E2), two(0xFE70, 0x0FFF), "NPNS", m68080 },
++{"fstorex", 4,	two(0xFC00, 0x00E2), two(0xFE70, 0x0FFF), "NPNS", m68080 },
++{"fstorel", 4,	two(0xFC00, 0x0002), two(0xFF40, 0x0FFF), "NP$l", m68080 },
++{"fstores", 4,	two(0xFC00, 0x0022), two(0xFF40, 0x0FFF), "NP$f", m68080 },
++{"fstored", 4,	two(0xFC00, 0x0042), two(0xFF40, 0x0FFF), "NP~F", m68080 },
++{"fstorerzl", 4,	two(0xFC00, 0x0082), two(0xFF40, 0x0FFF), "NP$l", m68080 },
++/* fstoreurz.l to memory or Dn has R=1 FF=11, the same bits as fstore fpb,fpd:
++   the disassembler shows Dn as fpN.  */
++{"fstoreurzl", 4,	two(0xFC00, 0x00E2), two(0xFF40, 0x0FFF), "NP$l", m68080 },
++{"floadmd", 4,	two(0xFC00, 0x0045), two(0xFF00, 0x00FF), "|sNPPQ", m68080 },
++{"floadmd", 4,	two(0xFC18, 0x0045), two(0xFF38, 0x00FF), "+sNPPQ", m68080 },
++{"fstoremd", 4,	two(0xFC00, 0x0046), two(0xFF00, 0x00FF), "NPPQ&s", m68080 },
++{"fstoremd", 4,	two(0xFC18, 0x0046), two(0xFF38, 0x00FF), "NPPQ+s", m68080 },
++{"fstoremd", 4,	two(0xFC20, 0x0046), two(0xFF38, 0x00FF), "NPPQ-s", m68080 },
++{"fadd", 4,	two(0xFC00, 0x00E8), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
++{"faddx", 4,	two(0xFC00, 0x00E8), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
++{"faddl", 4,	two(0xFC00, 0x0008), two(0xFF00, 0x00FF), "I0;lNPNQ", m68080 },
++{"fadds", 4,	two(0xFC00, 0x0028), two(0xFF00, 0x00FF), "I0;fNPNQ", m68080 },
++{"faddd", 4,	two(0xFC00, 0x0048), two(0xFF00, 0x00FF), "I0;FNPNQ", m68080 },
++{"fsub", 4,	two(0xFC00, 0x00E9), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
++{"fsubx", 4,	two(0xFC00, 0x00E9), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
++{"fsubl", 4,	two(0xFC00, 0x0009), two(0xFF00, 0x00FF), "I0;lNPNQ", m68080 },
++{"fsubs", 4,	two(0xFC00, 0x0029), two(0xFF00, 0x00FF), "I0;fNPNQ", m68080 },
++{"fsubd", 4,	two(0xFC00, 0x0049), two(0xFF00, 0x00FF), "I0;FNPNQ", m68080 },
++{"fmul", 4,	two(0xFC00, 0x00EB), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
++{"fmulx", 4,	two(0xFC00, 0x00EB), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
++{"fmull", 4,	two(0xFC00, 0x000B), two(0xFF00, 0x00FF), "I0;lNPNQ", m68080 },
++{"fmuls", 4,	two(0xFC00, 0x002B), two(0xFF00, 0x00FF), "I0;fNPNQ", m68080 },
++{"fmuld", 4,	two(0xFC00, 0x004B), two(0xFF00, 0x00FF), "I0;FNPNQ", m68080 },
++{"fdiv", 4,	two(0xFC00, 0x00EC), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
++{"fdivx", 4,	two(0xFC00, 0x00EC), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
++{"fdivl", 4,	two(0xFC00, 0x000C), two(0xFF00, 0x00FF), "I0;lNPNQ", m68080 },
++{"fdivs", 4,	two(0xFC00, 0x002C), two(0xFF00, 0x00FF), "I0;fNPNQ", m68080 },
++{"fdivd", 4,	two(0xFC00, 0x004C), two(0xFF00, 0x00FF), "I0;FNPNQ", m68080 },
++{"fsqrtn", 4,	two(0xFC00, 0x00ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fsqrtnx", 4,	two(0xFC00, 0x00ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fsqrtnl", 4,	two(0xFC00, 0x000D), two(0xFF80, 0xF0FF), ";lNQ", m68080 },
++{"fsqrtns", 4,	two(0xFC00, 0x002D), two(0xFF80, 0xF0FF), ";fNQ", m68080 },
++{"fsqrtnd", 4,	two(0xFC00, 0x004D), two(0xFF80, 0xF0FF), ";FNQ", m68080 },
++{"fnegn", 4,	two(0xFC00, 0x10ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fnegnx", 4,	two(0xFC00, 0x10ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fnegnl", 4,	two(0xFC00, 0x100D), two(0xFF80, 0xF0FF), ";lNQ", m68080 },
++{"fnegns", 4,	two(0xFC00, 0x102D), two(0xFF80, 0xF0FF), ";fNQ", m68080 },
++{"fnegnd", 4,	two(0xFC00, 0x104D), two(0xFF80, 0xF0FF), ";FNQ", m68080 },
++{"fabsn", 4,	two(0xFC00, 0x20ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fabsnx", 4,	two(0xFC00, 0x20ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fabsnl", 4,	two(0xFC00, 0x200D), two(0xFF80, 0xF0FF), ";lNQ", m68080 },
++{"fabsns", 4,	two(0xFC00, 0x202D), two(0xFF80, 0xF0FF), ";fNQ", m68080 },
++{"fabsnd", 4,	two(0xFC00, 0x204D), two(0xFF80, 0xF0FF), ";FNQ", m68080 },
++{"fcmpn", 4,	two(0xFC00, 0x30ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fcmpnx", 4,	two(0xFC00, 0x30ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fcmpnl", 4,	two(0xFC00, 0x300D), two(0xFF80, 0xF0FF), ";lNQ", m68080 },
++{"fcmpns", 4,	two(0xFC00, 0x302D), two(0xFF80, 0xF0FF), ";fNQ", m68080 },
++{"fcmpnd", 4,	two(0xFC00, 0x304D), two(0xFF80, 0xF0FF), ";FNQ", m68080 },
++{"fintn", 4,	two(0xFC00, 0x50ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fintnx", 4,	two(0xFC00, 0x50ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fintnl", 4,	two(0xFC00, 0x500D), two(0xFF80, 0xF0FF), ";lNQ", m68080 },
++{"fintns", 4,	two(0xFC00, 0x502D), two(0xFF80, 0xF0FF), ";fNQ", m68080 },
++{"fintnd", 4,	two(0xFC00, 0x504D), two(0xFF80, 0xF0FF), ";FNQ", m68080 },
++{"fintrzn", 4,	two(0xFC00, 0x60ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fintrznx", 4,	two(0xFC00, 0x60ED), two(0xFEB0, 0xF0FF), "NSNQ", m68080 },
++{"fintrznl", 4,	two(0xFC00, 0x600D), two(0xFF80, 0xF0FF), ";lNQ", m68080 },
++{"fintrzns", 4,	two(0xFC00, 0x602D), two(0xFF80, 0xF0FF), ";fNQ", m68080 },
++{"fintrznd", 4,	two(0xFC00, 0x604D), two(0xFF80, 0xF0FF), ";FNQ", m68080 },
++{"ftstn", 4,	two(0xFC00, 0x40ED), two(0xFEF0, 0xFFFF), "NS", m68080 },
++{"ftstnx", 4,	two(0xFC00, 0x40ED), two(0xFEF0, 0xFFFF), "NS", m68080 },
++{"ftstnl", 4,	two(0xFC00, 0x400D), two(0xFFC0, 0xFFFF), ";l", m68080 },
++{"ftstns", 4,	two(0xFC00, 0x402D), two(0xFFC0, 0xFFFF), ";f", m68080 },
++{"ftstnd", 4,	two(0xFC00, 0x404D), two(0xFFC0, 0xFFFF), ";F", m68080 },
++
+ {"faddb", 4,	two(0xF000, 0x5822), two(0xF1C0, 0xFC7F), "Ii;bF7", mfloat },
+ {"faddb", 4,	two(0xF000, 0x5822), two(0xF1C0, 0xFC7F), "IibsF7", cfloat },
+ {"faddd", 4,	two(0xF000, 0x0022), two(0xF1C0, 0xE07F), "IiF8F7", cfloat },
