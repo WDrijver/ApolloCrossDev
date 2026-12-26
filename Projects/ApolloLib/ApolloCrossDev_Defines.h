@@ -130,7 +130,11 @@ extern "C"{
 // Hardware sprite: 32x32, 1 byte color index + 1 byte alpha per pixel.
 // LONG layout: [pix0:8][alpha0:8][pix1:8][alpha1:8].
 // Palette: move.w index to $DFF3A8, then move.l RGB888 to $DFF3AA.
-#define SAGA_VIDEO_SPRITEDATA      0x00DFD000
+// Image, core 12969 and newer (the window at $DFD000 is gone): move.w start address in LONGs,
+// then every LONG to the data register, the address steps by itself (ApolloCopyLongsToPort).
+// Gunnar named $DFF392 for the address, but core 12969 only answers at $DFF390 (open question).
+#define SAGA_VIDEO_SPRITEADDR      0x00DFF390
+#define SAGA_VIDEO_SPRITEDATA      0x00DFF394
 #define SAGA_VIDEO_SPRITECLUT_IDX  0x00DFF3A8
 #define SAGA_VIDEO_SPRITECLUT_RGB  0x00DFF3AA
 
