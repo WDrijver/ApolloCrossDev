@@ -22,7 +22,7 @@
 * values. d = result. V0-V15 are scratch: these routines do not save them.
 * Counters are in Dn and the loops start with a bra.s to their dbra.
 * The last block of a row is computed whole and stored in part with MOVE16C, so up to
-* 19 bytes after a row or buffer (and 4 before it) are READ, never written.
+* 22 bytes after a row or buffer (and 3 before it) are READ, never written.
 
 EA_A0		EQU $10								* (a0)
 EA_A1		EQU $11								* (a1)
@@ -71,6 +71,10 @@ V_UNPACKPIX	MACRO								* ea,d		d = p0 p1 p4 p5, d+1 = p2 p3 p6 p7 (ARGB, A = 0
 	ENDM
 V_MERGEW	MACRO								* ea,b,d	d:d+1 = b0 ea0 b1 ea1 ... b7 ea7
 	V_OP $23,\1,\2,\3
+	ENDM
+V_MERGELM	MACRO								* ea,b,d,d16	d:d+1 = b0 ea0 b1 ea1 b2 ea2 b3 ea3 (LONGs), ea = d16(An)
+	V_OP $24,\1,\2,\3
+	dc.w (\4)&$ffff
 	ENDM
 V_SPLATW	MACRO								* data register number,d
 	dc.w $fe00|(\1),$c041|((\2)<<8)
@@ -1163,7 +1167,7 @@ _ApolloFillLoop:
 * The alpha level is ((map pixel * d0) & d1) >> 8.		*
 *********************************************************
 
-* Constants: V8 = $ff00, V9/V10 = the 3rd/2nd LONG, V11 = d1, V12 = d0, V13 = 1, V14 = $f81f, V15 = 0
+* Constants: V8 = $ff00, V11 = d1, V12 = d0, V13 = 1, V14 = $f81f, V15 = 0
 	CNOP 0,4
 AlphaMapSetup:
 	V_SPLATW 0,12
@@ -1172,17 +1176,14 @@ AlphaMapSetup:
 	V_SPLATWI 1,13
 	V_SPLATWI $f81f,14
 	V_SPLATWI 0,15
-	lea AlphaMapLongs(pc),a3
-	V_LOADP 3,10
-	V_LOAD 3,9
 	rts
 
 * In: a0 = src, a1 = dst, a2 = alpha map. Out: V6 = 8 pixels, V0 = src, V1 = dst. a0 and a2 + 16
 	CNOP 0,4
 AlphaMapBlock:
 	V_LOADP 2,2											* V2 = map pixels p0-p7
-	V_BSELM EA_A2D,10,2,-12								* swap the middle LONGs: p0 p1 p4 p5 p2 p3 p6 p7,
-	V_BSELM EA_A2D,9,2,-20								* the order in which UNPACKPIX gives the colors
+	V_MERGELM EA_A2D,2,2,-8								* with p4-p7 merged in: p0 p1 p4 p5 p2 p3 p6 p7,
+														* the order in which UNPACKPIX gives the colors
 	V_MULLW 12,2,2
 	V_AND 11,2,2										* V2 = A << 8
 	V_EOR 8,2,3											* V3 = (255 - A) << 8
@@ -1228,22 +1229,22 @@ AlphaMapBlock:
 	CNOP 0,4
 
 _ApolloBlitBlueAlphaUILoop:
-	movem.l a3/a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
+	movem.l a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
 	moveq #1,d0											* alpha = RED of the map, upper 5 bits
 	move.l #$f800,d1
 	bsr AlphaMapSetup
+	V_SPLATWI $001f,9									* V9 = BLUE of a pixel
+	V_SPLATWI 24,10										* V10 = $c0 in 5 bits
 	BLIT_SETUP 1
 	BLIT_ROWS .Block,1
-	movem.l (sp)+,d3/d4/d5/d6/d7/a2/a3	    			* Restore all registers from Stack
+	movem.l (sp)+,d3/d4/d5/d6/d7/a2		    			* Restore all registers from Stack
 	rts
 
 .Block:
 	bsr AlphaMapBlock									* V6 = alpha blit, V0 = src, V1 = dst
-	V_SPLATWI $001f,2
 	V_LOADM 2,3,-16										* V3 = map pixels
-	V_AND 2,3,3											* V3 = BLUE of the map
-	V_SPLATWI 24,2
-	V_SUBUSW 2,3,3										* V3 = 0 where BLUE (as 8 bits) <= $c0
+	V_AND 9,3,3											* V3 = BLUE of the map
+	V_SUBUSW 10,3,3										* V3 = 0 where BLUE (as 8 bits) <= $c0
 	V_ISZERO 3,3
 	V_BSEL 1,3,0										* V0 = src where BLUE > $c0, else dst
 	V_EOR 14,1,2
@@ -1273,11 +1274,11 @@ _ApolloBlitRedAlphaBGLoop:
 	move.l #$ff00,d1
 
 AlphaMapBlit:
-	movem.l a3/a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
+	movem.l a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
 	bsr AlphaMapSetup
 	BLIT_SETUP 1
 	BLIT_ROWS AlphaMapBlock,1
-	movem.l (sp)+,d3/d4/d5/d6/d7/a2/a3	    			* Restore all registers from Stack
+	movem.l (sp)+,d3/d4/d5/d6/d7/a2		    			* Restore all registers from Stack
 	rts
 
 
@@ -1536,10 +1537,3 @@ _ApolloGetMouseDelta:
 
 .Exit:
     rts
-
-
-* Constants of the alpha map blits, away from the code that uses them
-	CNOP 0,4
-AlphaMapLongs:
-	dc.l 0,-1,0,0
-	dc.l 0,0,-1,0
