@@ -9,10 +9,12 @@ The progress tracker for the toolchain. Keep it current.
 
 ## Open items
 
-- [ ] ApolloLib with 128-bit AMMX (core 12969 and newer): converted and
-      tested on a V4, draft PR open. Programs with ApolloLib built in need
-      a rebuild; copies of ApolloLib in other repositories need this
-      version first.
+- [ ] Programs with ApolloLib built in need a rebuild with the 128-bit
+      version (PR #48, core 12969 and newer); copies of ApolloLib in other
+      repositories need this version first.
+- [ ] ApolloLib: four routines got longer with 128-bit AMMX (ConstLoop,
+      KeyTransLoop, HorizontalLineLoop, EndianSwapLongBuffer); red flag for
+      the core developer.
 - [ ] vasm: mnemonics for 128-bit AMMX, so the `V_` macros in
       `ApolloCrossDev_LibASM.s` can go.
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
