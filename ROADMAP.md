@@ -9,6 +9,14 @@ The progress tracker for the toolchain. Keep it current.
 
 ## Open items
 
+- [ ] Programs with ApolloLib built in need a rebuild with the 128-bit
+      version (PR #48, core 12969 and newer); copies of ApolloLib in other
+      repositories need this version first.
+- [ ] ApolloLib: four routines got longer with 128-bit AMMX (ConstLoop,
+      KeyTransLoop, HorizontalLineLoop, EndianSwapLongBuffer); red flag for
+      the core developer.
+- [ ] vasm: mnemonics for 128-bit AMMX, so the `V_` macros in
+      `ApolloCrossDev_LibASM.s` can go.
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
 - [ ] `move2.b` generation (README roadmap).
 - [ ] GCC 13.x / 15.2: still beta; decide what "out of beta" needs.

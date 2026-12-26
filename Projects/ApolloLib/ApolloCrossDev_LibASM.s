@@ -8,6 +8,153 @@
 * 3. ApolloFillColor		= Fill BitMap with Color values
 * 4. ApolloCopyPicture		= Copy Source to Destination (Generic)
 * 5. ApolloCopyPicture32	= Copy Source to Destination (32-Byte Aligned)
+*
+* The fill, endian swap and blit routines need core 12969 or newer (128-bit AMMX).
+
+***************************************************
+* 128-bit AMMX (core 12969 and newer)             *
+***************************************************
+* vasm does not know these instructions yet, so the macros below write the code words.
+* The 64-bit AMMX (LOAD, STORE, VPERM, STOREM3, PMULA, PACK3216, UNPACK1632) is gone
+* from core 12969: those opcodes now do something else or trap.
+*
+* A V register is a plain number, 0-15. <ea> is a V register (0-15) or one of the EA_
+* values. d = result. V0-V15 are scratch: these routines do not save them.
+* Counters are in Dn and the loops start with a bra.s to their dbra.
+* The last block of a row is computed whole and stored in part with MOVE16C, so up to
+* 22 bytes after a row or buffer (and 3 before it) are READ, never written.
+
+EA_A0		EQU $10								* (a0)
+EA_A1		EQU $11								* (a1)
+EA_A0D		EQU $28								* d16(a0), offset = 4th argument
+EA_A2D		EQU $2a								* d16(a2), offset = 4th argument
+
+V_OP		MACRO								* op,ea,b,d
+	dc.w $fe00|(\2),((\3)<<12)|((\4)<<8)|$40|(\1)
+	ENDM
+V_PACKPIX	MACRO								* ea,b,d	ea = 8 x R5G6B5 of d = p0 p1 p4 p5 and b = p2 p3 p6 p7 (ARGB)
+	V_OP $07,\1,\2,\3
+	ENDM
+V_AND		MACRO								* ea,b,d	d = b & ea
+	V_OP $08,\1,\2,\3
+	ENDM
+V_OR		MACRO								* ea,b,d	d = b | ea
+	V_OP $09,\1,\2,\3
+	ENDM
+V_EOR		MACRO								* ea,b,d	d = b ^ ea
+	V_OP $0a,\1,\2,\3
+	ENDM
+V_BSEL		MACRO								* ea,mask,d	d = ea where mask = 1, else d
+	V_OP $0d,\1,\2,\3
+	ENDM
+V_BSELM		MACRO								* ea,mask,d,d16	V_BSEL with ea = d16(An)
+	V_OP $0d,\1,\2,\3
+	dc.w (\4)&$ffff
+	ENDM
+V_SUBW		MACRO								* ea,b,d	d = b - ea, 8 words
+	V_OP $13,\1,\2,\3
+	ENDM
+V_ADDUSB	MACRO								* ea,b,d	d = b + ea, 16 bytes, stops at 255
+	V_OP $14,\1,\2,\3
+	ENDM
+V_SUBUSW	MACRO								* ea,b,d	d = b - ea, 8 words, stops at 0
+	V_OP $17,\1,\2,\3
+	ENDM
+V_MULA		MACRO								* ea,b,d	d = ea + (alpha of ea * b >> 8); d = b when that alpha is 255
+	V_OP $19,\1,\2,\3
+	ENDM
+V_MULLW		MACRO								* ea,b,d	d = low word of b * ea, 8 words
+	V_OP $1b,\1,\2,\3
+	ENDM
+V_UNPACKPIX	MACRO								* ea,d		d = p0 p1 p4 p5, d+1 = p2 p3 p6 p7 (ARGB, A = 0)
+	V_OP $20,\1,0,\2
+	ENDM
+V_MERGEW	MACRO								* ea,b,d	d:d+1 = b0 ea0 b1 ea1 ... b7 ea7
+	V_OP $23,\1,\2,\3
+	ENDM
+V_MERGELM	MACRO								* ea,b,d,d16	d:d+1 = b0 ea0 b1 ea1 b2 ea2 b3 ea3 (LONGs), ea = d16(An)
+	V_OP $24,\1,\2,\3
+	dc.w (\4)&$ffff
+	ENDM
+V_SPLATW	MACRO								* data register number,d
+	dc.w $fe00|(\1),$c041|((\2)<<8)
+	ENDM
+V_SPLATWI	MACRO								* 16-bit value,d
+	dc.w $fe3c,$c041|((\2)<<8),\1
+	ENDM
+V_SPLATL	MACRO								* data register number,d
+	dc.w $fe00|(\1),$8041|((\2)<<8)
+	ENDM
+V_LOAD		MACRO								* n,d		move16 (An),Vd
+	dc.w $0ed0|(\1),$5400|(((\2)&8)<<3)|((\2)&7)
+	ENDM
+V_LOADP		MACRO								* n,d		move16 (An)+,Vd
+	dc.w $0ed8|(\1),$5400|(((\2)&8)<<3)|((\2)&7)
+	ENDM
+V_LOADM		MACRO								* n,d,d16	move16 d16(An),Vd
+	dc.w $0ee8|(\1),$5400|(((\2)&8)<<3)|((\2)&7),(\3)&$ffff
+	ENDM
+V_STOREP	MACRO								* s,n		move16 Vs,(An)+		(s = 0-7)
+	dc.w $0ec0|(\1),$5418|(\2)
+	ENDM
+V_STOREC	MACRO								* c,s,n		move16c Dc,Vs,(An)	(s = 0-7): the first Dc & 15 bytes
+	dc.w $04c0|(\2),((\1)<<12)|$0410|(\3)
+	ENDM
+
+* V_ISZERO x,d: d = $ffff in every word where x = 0, else 0. Needs V13 = 8 x 1 and V15 = 0
+V_ISZERO	MACRO
+	V_SUBUSW \1,13,\2							* 1 where x = 0
+	V_SUBW \2,15,\2								* 0 - 1 = $ffff
+	ENDM
+
+* BLIT_SETUP: d3 = width in pixels, d5/d6 (and d7 when \1 = 1) = pitches in pixels
+* -> d3 = blocks of 8 pixels, d1 = bytes in the last, partial block, pitches in bytes
+BLIT_SETUP	MACRO
+	moveq #7,d1
+	and.l d3,d1									* d1 = pixels in the last block (0 = none)
+	lsr.w #3,d3									* d3 = blocks of 8 pixels
+	add.l d5,d5									* pitches from pixels to bytes
+	add.l d6,d6
+	IFNE \1
+	add.l d7,d7
+	ENDC
+	add.l d1,d1									* d1 = bytes in the last block
+	beq.s .SetupDone\@
+	add.l d1,d6									* the last block does not move a1
+	add.l d1,d5									* it moves a0 (and a2) by 16 bytes instead of d1
+	addiw.l #-16,d5
+	IFNE \1
+	add.l d1,d7
+	addiw.l #-16,d7
+	ENDC
+.SetupDone\@:
+	ENDM
+
+* BLIT_ROWS: runs subroutine \1 for every block: it reads (a0)+, (a1) (and (a2)+ when \2 = 1)
+* and gives 8 pixels in V6
+BLIT_ROWS	MACRO
+	bra.s .RowNext\@
+.Row\@:
+	move.w d3,d0								* d0 = block counter
+	bra.s .BlockNext\@
+.Block\@:
+	bsr \1
+	V_STOREP 6,1								* 8 pixels to (a1)+
+.BlockNext\@:
+	dbra d0,.Block\@
+	tst.l d1
+	beq.s .RowEnd\@
+	bsr \1
+	V_STOREC 1,6,1								* the last d1 bytes to (a1)
+.RowEnd\@:
+	add.l d5,a0
+	add.l d6,a1
+	IFNE \2
+	add.l d7,a2
+	ENDC
+.RowNext\@:
+	dbra d4,.Row\@
+	ENDM
 
 ***************************************************
 * ApolloFillBitMap                                *
@@ -24,39 +171,34 @@
 	CNOP 0,4
 
 _ApolloFillBitMap:
-	movem.l d7/d6/d5/d4/d3,-(sp)			      		* Save registers to Stack
+	movem.l d6/d5/d4/d3,-(sp)			      		* Save registers to Stack
 	lsr.l #3,d5											* d5 = convert colordepth in Bits to colordepth in Bytes
 	mulu.l d5,d3										* d3 = calculate effective width in Bytes (width * colordepth)
 	mulu.l d5,d6										* d6 = calculate effective destination modulo in Bytes (modulo * colordepth)
-	vperm #$45674567,d7,d7,d7							* fill d7 with 2 x uint32_t value
+	V_SPLATL 7,0										* V0 = 4 x uint32_t value
+	moveq #15,d1
+	and.l d3,d1											* d1 = bytes after the last 16-byte block
+	add.l d1,d6											* d6 = modulo including those bytes
+	lsr.l #4,d3											* d3 = blocks of 16 bytes
 	bra.s .EndLoopHeight
 
 .LoopHeight:
-	move.l d3,d0										* d0 = reset width loop counter each height loop
-	lsr.l  #3,d0										* shift 3 positions left to change 1 to 8 Byte Chunk counter
-	bra.s .GoLoopWidth8Byte	
+	move.l d3,d0										* d0 = block counter
+	bra.s .GoLoopWidth16Byte
 
-.LoopWidth8Byte:
-	store d7,(a0)+										* store 8 Byte value into destination
+.LoopWidth16Byte:
+	V_STOREP 0,0										* move16 v0,(a0)+
 
-.GoLoopWidth8Byte:
-	dbra.l d0,.LoopWidth8Byte								* d0 = decrease 8-byte CHUNK width loop counter and jump to .LoopWidth8Byte			
-	moveq #3,d0											* d0 = set lowest two bits to %11 ( = 3 WORDS)
-	and.l d3,d0											* d0 = mask lowest two bits of width for remainder WORD counter
-	bra.s .GoLoopWidth2Byte								* Process remainder width WORD
-
-.LoopWidth2Byte:
-	move.w d7,(a0)+                                     * store 2 Byte value into destination
-
-.GoLoopWidth2Byte:
-	dbra.l d0,.LoopWidth2Byte                             * d2 = decrease width loop counter 
-	add.l d6,a0 										* a0 = add source pitch d5 to source pointer (modulo)
+.GoLoopWidth16Byte:
+	dbra.l d0,.LoopWidth16Byte
+	V_STOREC 1,0,0										* move16c d1,v0,(a0): the last 0-15 bytes
+	add.l d6,a0 										* a0 = next row
 
 .EndLoopHeight:
-	dbra.l d4,.LoopHeight                                 * d0 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d3/d4/d5/d6/d7			    		* Restore all registers from Stack
+	dbra.l d4,.LoopHeight                                 * d4 = decrease height loop counter and jump to .LoopHeight
+	movem.l (sp)+,d3/d4/d5/d6			    		* Restore all registers from Stack
 	rts
-    
+
 
 ***************************************************
 * ApolloFillBlock                                 *
@@ -70,21 +212,19 @@ _ApolloFillBitMap:
 	CNOP 0,4
 
 _ApolloFillBlock:
-	movem.l d4/d3,-(sp)			      					* Save registers to Stack
-	lsr.l  #5,d3										* divide width value by 32 to for 32-Byte chunk counter
-	vperm #$45674567,d4,d4,d4							* fill d7 with 2 x uint32_t value
+	move.l d3,d0
+	lsr.l  #5,d0										* d0 = 32-Byte chunk counter
+	V_SPLATL 4,0										* V0 = 4 x uint32_t value
 	bra.s .EndLoop
 
 .Loop32Byte:
-	store d4,(a0)+										* store 8 Byte value into destination
-	store d4,(a0)+										* store 8 Byte value into destination
-	store d4,(a0)+										* store 8 Byte value into destination
-	store d4,(a0)+										* store 8 Byte value into destination
+	V_STOREP 0,0										* move16 v0,(a0)+
+	V_STOREP 0,0										* move16 v0,(a0)+
 
 .EndLoop:
-	dbra.l d3,.Loop32Byte                              	* d0 = decrease loop counter and jump to .LoopHeight
-	movem.l (sp)+,d3/d4						    		* Restore all registers from Stack
+	dbra.l d0,.Loop32Byte                              	* d0 = decrease loop counter and jump to .Loop32Byte
 	rts
+
 
 ***************************************************
 * ApolloFillColor                                 *
@@ -393,31 +533,22 @@ _ApolloCPUDelay:
 	CNOP 0,4
 
 _ApolloEndianSwapWordBuffer:
-	movem.l d2,-(sp)			      					* Save registers to Stack
-	move.l d0,d2										* save loopcounter in d2
-	lsr.l #3,d0											* divide loopcounter by 8 for 64-bit chunks
-	bra.s .Go8ByteLoop
+	V_SPLATWI $00ff,1									* V1 = the second byte of every WORD
+	moveq #14,d1
+	and.l d0,d1											* d1 = bytes in the last block, whole WORDs only
+	lsr.l #4,d0											* d0 = blocks of 16 bytes
+	bra.s .Go16ByteLoop
 
-.Loop8Byte:
-	load (a0),d1										* load 4 x WORD from a0
-	vperm #$10325476,d1,d1,d1							* swap BYTE pairs
-	store d1,(a0)+										* store 4 x WORD back in a0
+.Loop16Byte:
+	V_LOADM 0,0,1										* first byte of every WORD = the byte after it
+	V_BSELM EA_A0D,1,0,-1								* second byte = the byte before it
+	V_STOREP 0,0										* move16 v0,(a0)+
 
-.Go8ByteLoop:
-	dbra.l d0,.Loop8Byte								* countdown loop for 64-bit chunks
-	moveq #7,d0											* d0 = bytes left after the 8-byte chunks
-	and.l d2,d0
-	lsr.l #1,d0											* d0 = remainder WORD counter
-	bra.s .Go2ByteLoop
-
-.Loop2Byte:
-	move.w (a0),d1										* load WORD from a0
-	perm #@0032,d1,d1									* swap BYTE pair
-	move.w d1,(a0)+										* store WORD back in a0
-
-.Go2ByteLoop:
-	dbra.l d0,.Loop2Byte								* countdown loop for 64-bit chunks
-	movem.l (sp)+,d2						    		* Restore all registers from Stack
+.Go16ByteLoop:
+	dbra.l d0,.Loop16Byte
+	V_LOADM 0,0,1
+	V_BSELM EA_A0D,1,0,-1
+	V_STOREC 1,0,0										* move16c d1,v0,(a0): the last 0-14 bytes
 	rts
 
 
@@ -432,31 +563,31 @@ _ApolloEndianSwapWordBuffer:
 	CNOP 0,4
 
 _ApolloEndianSwapLongBuffer:
-	movem.l d2,-(sp)			      					* Save registers to Stack
-	move.l d0,d2										* save loopcounter in d2
-	lsr.l #3,d0											* divide loopcounter by 8 for 64-bit chunks
-	bra.s .Go8ByteLoop
+	move.l #$00ff0000,d1
+	V_SPLATL 1,1										* V1, V2, V3 = the 2nd, 3rd, 4th byte of every LONG
+	lsr.l #8,d1
+	V_SPLATL 1,2
+	lsr.l #8,d1
+	V_SPLATL 1,3
+	moveq #12,d1
+	and.l d0,d1											* d1 = bytes in the last block, whole LONGs only
+	lsr.l #4,d0											* d0 = blocks of 16 bytes
+	bra.s .Go16ByteLoop
 
-.Loop8Byte:
-	load (a0),d1										* load 2 x LONG from a0
-	vperm #$32107654,d1,d1,d1							* reverse the bytes of each LONG
-	store d1,(a0)+										* store 2 x LONG back in a0
+.Loop16Byte:
+	V_LOADM 0,0,3										* 1st byte of every LONG = its 4th
+	V_BSELM EA_A0D,1,0,1								* 2nd byte = its 3rd
+	V_BSELM EA_A0D,2,0,-1								* 3rd byte = its 2nd
+	V_BSELM EA_A0D,3,0,-3								* 4th byte = its 1st
+	V_STOREP 0,0										* move16 v0,(a0)+
 
-.Go8ByteLoop:
-	dbra.l d0,.Loop8Byte								* countdown loop for 64-bit chunks
-	moveq #7,d0											* d0 = bytes left after the 8-byte chunks
-	and.l d2,d0
-	lsr.l #2,d0											* d0 = remainder LONG counter
-	bra.s .Go4ByteLoop
-
-.Loop4Byte:
-	move.l (a0),d1										* load LONG from a0
-	perm #@3210,d1,d1									* reverse the bytes of the LONG
-	move.l d1,(a0)+										* store LONG back in a0
-
-.Go4ByteLoop:
-	dbra.l d0,.Loop4Byte								* countdown loop for 64-bit chunks
-	movem.l (sp)+,d2						    		* Restore all registers from Stack
+.Go16ByteLoop:
+	dbra.l d0,.Loop16Byte
+	V_LOADM 0,0,3										* 1st byte of every LONG = its 4th
+	V_BSELM EA_A0D,1,0,1								* 2nd byte = its 3rd
+	V_BSELM EA_A0D,2,0,-1								* 3rd byte = its 2nd
+	V_BSELM EA_A0D,3,0,-3								* 4th byte = its 1st
+	V_STOREC 1,0,0										* move16c d1,v0,(a0): the last 0-12 bytes
 	rts
 
 
@@ -486,7 +617,9 @@ _ApolloSwapLong:
 	CNOP 0,4
 
 _ApolloSwapOcta:
-	vperm #$76543210,d0,d0,d0							* swap OCTA
+	perm #@3210,d0,d0									* d0:d1 = the 64-bit value: reverse the bytes of both LONGs
+	perm #@3210,d1,d1
+	exg d0,d1											* and swap the LONGs
 
 	rts
 
@@ -506,42 +639,28 @@ _ApolloSwapOcta:
 	CNOP 0,4
 
 _ApolloBlitLoop:
-	movem.l a6/d6/d5/d4/d3,-(sp)					* Save 4 registers to Stack 
-	lsl.l #1,d5										* d5 = convert spitch from pixel WORDS to BYTES 
-	lsl.l #1,d6 									* d6 = convert dpitch from pixel WORDS to BYTES  	
+	movem.l d6/d5/d4/d3,-(sp)						* Save registers to Stack 
+	BLIT_SETUP 0									* d3 = blocks of 8 pixels, d1 = bytes in the last block
+	tst.l d1
+	beq.s .EndLoopHeight
+	addiw.l #16,d5									* here the last block does not move a0 either
 	bra.s .EndLoopHeight
 
 .LoopHeight:
-	move.l d3,d0									* d0 = reset width loop counter each height loop
-	lsr.w  #2,d0									* divide width value by 4 to for 8-byte chunk counter
-	bra.s .GoLoopWidth8Byte	
+	move.w d3,d0									* d0 = block counter
+	bra.s .GoLoopWidth16Byte	
 
-.LoopWidth8Byte:
-	load (a0)+,d1
-	storem3 d1,d2,(a1)+								* d2 = Mode #2 - VASM bug *	
-.GoLoopWidth8Byte:
-	dbra d0,.LoopWidth8Byte							* d0 = decrease 64-bit CHUNK width loop counter and jump to .Loop64bit			
-	moveq #3,d0										* d0 = set lowest two bits to %11 ( = 3 WORDS)
-	and.w d3,d0										* d0 = mask lowest two bits of width for remainder WORD counter
-	bra.s .GoLoopWidth2Byte							* Process remainder width WORD
-
-.LoopWidth2Byte:
-	move.w (a0)+,d1									* copy from src-pixel and increase source pointer
-	cmp.w #$f81f,d1									* check if d1 source-pixel = 0xF81F transparency color
-	beq.s .BlitTrans								* if true jump to .BlitTrans else continue	
-	move.w d1,(a1)
-.BlitTrans:
-	addq.l #2,a1
-.GoLoopWidth2Byte:
-	dbra d0,.LoopWidth2Byte							* d0 = decrease WORD width loop counter and jump to .Loop16bit
-
-.EndLoopWidth:
-	add.l d5,a0										* a0 = add source pitch d4 to source pointer (modulo)
-	add.l d6,a1										* a1 = add destination pitch d5 to destination pointer (modulo)
+.LoopWidth16Byte:
+	dc.w $0ed8,$d419								* move16.wm (a0)+,(a1)+: copy 8 pixels, $F81F is not written
+.GoLoopWidth16Byte:
+	dbra d0,.LoopWidth16Byte
+	dc.w $0cd0,$1411								* move16.wm.count d1,(a0),(a1): the same for the last 0-14 bytes
+	add.l d5,a0										* a0 = next source row
+	add.l d6,a1										* a1 = next destination row
 
 .EndLoopHeight:
 	dbra d4,.LoopHeight								* d4 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d3/d4/d5/d6/a6					* Restore all registers from Stack
+	movem.l (sp)+,d3/d4/d5/d6						* Restore all registers from Stack
 	rts
 
 
@@ -671,32 +790,7 @@ _ApolloEndianSwap2Loop:
 	CNOP 0,4
 
 _ApolloEndianSwap8Loop:
-	movem.l d2,-(sp)			      					* Save registers to Stack
-	move.l d0,d2										* save loopcounter in d2
-	lsr.l #3,d0											* divide loopcounter by 8 for 64-bit chunks
-	bra.s .Go8ByteLoop
-
-.Loop8Byte:
-	load (a0),d1										* load 4 x WORD from a0
-	vperm #$10325476,d1,d1,d1							* swap BYTE pairs
-	store d1,(a0)+										* store 4 x WORD back in a0
-
-.Go8ByteLoop:
-	dbra.l d0,.Loop8Byte								* countdown loop for 64-bit chunks
-	moveq #3,d0											* d0 = set lowest two bits to %11
-	and.w d2,d0											* d0 = mask lowest two bits of width for remainder WORD counter
-	bra.s .Go2ByteLoop
-
-.Loop2Byte:
-	move.w (a0),d1										* load WORD from a0
-	perm #@0032,d1,d1									* swap BYTE pair
-	move.w d1,(a0)+										* store WORD back in a0
-
-.Go2ByteLoop:
-	dbra.l d0,.Loop2Byte								* countdown loop for 64-bit chunks
-	movem.l (sp)+,d2						    		* Restore all registers from Stack
-	rts
-
+	bra.w _ApolloEndianSwapWordBuffer				* the same job, any number of WORDs
 
 
 *********************************************************
@@ -802,8 +896,8 @@ _ApolloUncompressVectorLoop:
 	move.w (a1)+,d1									* d1 = read index value (offset) in UOCTA (8BYTE) from (a1)
 	lsl.w #3,d1										* recalculate index to BYTE = x8 = shift-left 3 positions
 	add.w d1,a3										* add index to copy of base address of sprite dictionary
-	load (a3),d1									* load 8BYTES from the index location
-	store d1,(a2)+									* store 8BYTES to destination
+	move.l (a3)+,(a2)+								* copy 8BYTES from the index location to destination
+	move.l (a3),(a2)+
 .GoLoopWidth:
 	dbra d0,.LoopChunks								* decrease width counter and if zero proceed to .EndLoopWidth
 .EndLoopWidth:
@@ -1036,37 +1130,81 @@ _GlobalTimer    dc.l    0
 	CNOP 0,4
 
 _ApolloFillLoop:
-	movem.l d7/d5/d4/d3,-(sp)			      			* Save registers to Stack
-	lsl.l #1,d5											* d5 = convert spitch from pixel WORDS to BYTES
-	vperm #$67676767,d7,d7,d7							* fill d7 with 4 x WORD fill color
+	movem.l d5/d4/d3,-(sp)				      			* Save registers to Stack
+	add.l d5,d5											* d5 = convert dpitch from pixel WORDS to BYTES
+	V_SPLATW 7,0										* V0 = 8 x WORD fill color
+	moveq #7,d1
+	and.l d3,d1
+	add.l d1,d1											* d1 = bytes after the last block of 8 pixels
+	add.l d1,d5											* d5 = pitch including those bytes
+	lsr.w #3,d3											* d3 = blocks of 8 pixels
 	bra.s .EndLoopHeight
 
 .LoopHeight:
-	move.l d3,d0										* d0 = reset width loop counter each height loop
-	lsr.w  #2,d0										* divide width value by 4 to for 8-byte chunk counter
-	bra.s .GoLoopWidth8Byte	
+	move.w d3,d0										* d0 = block counter
+	bra.s .GoLoopWidth16Byte	
 
-.LoopWidth8Byte:
-	store d7,(a0)+										* store 4 x WORD fill color into destination
+.LoopWidth16Byte:
+	V_STOREP 0,0										* move16 v0,(a0)+
 
-.GoLoopWidth8Byte:
-	dbra d0,.LoopWidth8Byte								* d0 = decrease 8-byte CHUNK width loop counter and jump to .LoopWidth8Byte			
-	moveq #3,d0											* d0 = set lowest two bits to %11 ( = 3 WORDS)
-	and.w d3,d0											* d0 = mask lowest two bits of width for remainder WORD counter
-	bra.s .GoLoopWidth2Byte								* Process remainder width WORD
-
-.LoopWidth2Byte:
-	move.w d7,(a0)+                                     * store 1 x WORD fill color into destination
-
-.GoLoopWidth2Byte:
-	dbra d0,.LoopWidth2Byte                             * d2 = decrease width loop counter 
-	add.l d5,a0 										* a0 = add source pitch d5 to source pointer (modulo)
+.GoLoopWidth16Byte:
+	dbra d0,.LoopWidth16Byte
+	V_STOREC 1,0,0										* move16c d1,v0,(a0): the last 0-14 bytes
+	add.l d5,a0 										* a0 = next row
 
 .EndLoopHeight:
-	dbra d4,.LoopHeight                                 * d0 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d3/d4/d5/d7			    			* Restore all registers from Stack
+	dbra d4,.LoopHeight                                 * d4 = decrease height loop counter and jump to .LoopHeight
+	movem.l (sp)+,d3/d4/d5				    			* Restore all registers from Stack
 	rts
-    
+
+
+*********************************************************
+* Alpha map blits: shared code							*
+*********************************************************
+* For every pixel, with A = the alpha level from the	*
+* map: dst = (src * A >> 8) + (dst * (255 - A) >> 8)	*
+* A source pixel $F81F is transparent.					*
+* The alpha level is ((map pixel * d0) & d1) >> 8.		*
+*********************************************************
+
+* Constants: V8 = $ff00, V11 = d1, V12 = d0, V13 = 1, V14 = $f81f, V15 = 0
+	CNOP 0,4
+AlphaMapSetup:
+	V_SPLATW 0,12
+	V_SPLATW 1,11
+	V_SPLATWI $ff00,8
+	V_SPLATWI 1,13
+	V_SPLATWI $f81f,14
+	V_SPLATWI 0,15
+	rts
+
+* In: a0 = src, a1 = dst, a2 = alpha map. Out: V6 = 8 pixels, V0 = src, V1 = dst. a0 and a2 + 16
+	CNOP 0,4
+AlphaMapBlock:
+	V_LOADP 2,2											* V2 = map pixels p0-p7
+	V_MERGELM EA_A2D,2,2,-8								* with p4-p7 merged in: p0 p1 p4 p5 p2 p3 p6 p7,
+														* the order in which UNPACKPIX gives the colors
+	V_MULLW 12,2,2
+	V_AND 11,2,2										* V2 = A << 8
+	V_EOR 8,2,3											* V3 = (255 - A) << 8
+	V_MERGEW 15,2,4										* V4:V5 = A << 24
+	V_MERGEW 15,3,6										* V6:V7 = (255 - A) << 24
+	V_LOADP 0,0											* V0 = src pixels
+	V_UNPACKPIX 0,2
+	V_MULA 4,2,2										* V2:V3 = src * A >> 8
+	V_MULA 5,3,3
+	V_OR 6,2,2											* with 255 - A in the alpha byte
+	V_OR 7,3,3
+	V_LOAD 1,1											* V1 = dst pixels
+	V_UNPACKPIX 1,4
+	V_MULA 2,4,4										* V4:V5 = src part + (dst * (255 - A) >> 8)
+	V_MULA 3,5,5
+	V_PACKPIX 6,5,4										* V6 = the result in R5G6B5
+	V_EOR 14,0,7
+	V_ISZERO 7,7
+	V_BSEL 1,7,6										* transparent source pixel: keep dst
+	rts
+
 
 *********************************************************
 * Apollo Blit Blue Alpha to UI                          *
@@ -1091,64 +1229,27 @@ _ApolloFillLoop:
 	CNOP 0,4
 
 _ApolloBlitBlueAlphaUILoop:
-	movem.l a3/a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
-	lsl.l #1,d5											* d5 = convert spitch from pixel WORDS to BYTES
-	lsl.l #1,d6 										* d6 = convert dpitch from pixel WORDS to BYTES 
-	lsl.l #1,d7											* d5 = convert apitch from pixel WORDS to BYTES
-	bra.s .EndLoopHeight
+	movem.l a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
+	moveq #1,d0											* alpha = RED of the map, upper 5 bits
+	move.l #$f800,d1
+	bsr AlphaMapSetup
+	V_SPLATWI $001f,9									* V9 = BLUE of a pixel
+	V_SPLATWI 24,10										* V10 = $c0 in 5 bits
+	BLIT_SETUP 1
+	BLIT_ROWS .Block,1
+	movem.l (sp)+,d3/d4/d5/d6/d7/a2		    			* Restore all registers from Stack
+	rts
 
-.LoopHeight:
-	move.l d3,d2										* d3 = width loop counter = reset each height loop from d2
-	bra.s .GoLoopWidth16bit                             * if h > 0 start width loop by jumping to .LoopWidth
-
-.LoopWidth16bit:
-	move.w (a1),d0										* copy dst-pixel from a1 to d0	
-	cmp.w #$f81f,d0										* if dst-pixel = transparent then Blit with fixed alpha threshhold else Blit with alpha 
-	bne.w .BlitAlpha
-
-.BlitAlphaFixed:
-	move.w (a2),d1                                      * copy alpha-pixel from a2 to d1 
-	lsl.w #3,d1											* shift-left R5G6B5 3 positions to get BLUE in upper 5 bits of lowest byte
-	and.w #$00f8,d1										* extract BLUE color component (high 5 bits of lowest byte = $f8) to use as alpha level in d1
-	cmp.w #$00c0,d1                                     * if d1 alpha level < $00c0 draw pixel else skip pixel
-    ble.w .GoNextPixel                                  * if true jump to next pixel
-	move.w (a0),(a1)									* copy src-pixel to dst-pixel
-	bra.s .GoNextPixel
-
-.BlitAlpha:
-	move.w (a0),d0										* copy src-pixel from a0 to d0	
-	cmp.w #$f81f,d0										* test for transparent src-pixel
-	beq.w .GoNextPixel									* skip to next pixel if tranparent
-	unpack1632 -2(a0),d0:d1								* unpack src-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	clr.l d1											* clear register for alpha-pixel
-	move.w (a2),d1                                      * copy alpha-pixel from a2 to d1
-	lsr.w #8,d1											* shift R5G6B5 8 positions to get RED in upper 5 bits of lowest byte
-	and.w #$00f8,d1										* extract RED color component (high 5 bits of lowest byte = $f8) to use as alpha level in d1
-	perm #@3000,d1,d1									* d1 = BYTE#1 = alpha-level (A) for use with pmula on source
-	pmula d1,d0,d0										* apply alpha-level to our src-pixels in lower d0 and store in d0
-	not.l d1											* inverse alpha-pixel for use on dst-pixel	
-	perm #@0567,d1,d0									* put alpha-level (BYTE#0 from d1) in BYTE#0 position and keep alpha-src-pixel colors in BYTE1/2/3 unchanged
-	move.l d0,a3										* backup d0 to a3 to clear d0 for use on dst-pixel
-	unpack1632 -2(a1),d0:d1								* unpack dst-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	move.l a3,d1										* restore a3 to d1	
-	pmula d1,d0,d0										* apply inverse-alpha-level to our dst-pixel in lower d0
-	pack3216 d0,d0,d0									* pack dest-pixels from d0 (ARGB) into d0 (R5G6B5)
-	move.w d0,(a1)                                    	* move d0 to dst-pixel
-
-.GoNextPixel:
-	addq.l #2,a0                                        * increase ao source pointer  
-	addq.l #2,a1                                        * increase a1 destination pointer  
-	addq.l #2,a2                                        * increase a2 alpha pointer 
-
-.GoLoopWidth16bit:
-	dbra d2,.LoopWidth16bit                             * d2 = decrease width loop counter 
-	add.l d5,a0 										* a0 = add source pitch d5 to source pointer (modulo)
-	add.l d6,a1 										* a1 = add destination pitch d6 to destination pointer (modulo)
-	add.l d7,a2 										* a2 = add alpha pitch d6 to alpha pointer (modulo)
-
-.EndLoopHeight:
-	dbra d4,.LoopHeight                                 * d0 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d3/d4/d5/d6/d7/a2/a3	    			* Restore all registers from Stack
+.Block:
+	bsr AlphaMapBlock									* V6 = alpha blit, V0 = src, V1 = dst
+	V_LOADM 2,3,-16										* V3 = map pixels
+	V_AND 9,3,3											* V3 = BLUE of the map
+	V_SUBUSW 10,3,3										* V3 = 0 where BLUE (as 8 bits) <= $c0
+	V_ISZERO 3,3
+	V_BSEL 1,3,0										* V0 = src where BLUE > $c0, else dst
+	V_EOR 14,1,2
+	V_ISZERO 2,2
+	V_BSEL 0,2,6										* destination pixel $F81F: take V0
 	rts
 
 
@@ -1169,50 +1270,15 @@ _ApolloBlitBlueAlphaUILoop:
 	CNOP 0,4
 
 _ApolloBlitRedAlphaBGLoop:
-	movem.l a3/a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
-	lsl.l #1,d5											* d5 = convert spitch from pixel WORDS to BYTES
-	lsl.l #1,d6 										* d6 = convert dpitch from pixel WORDS to BYTES 
-	lsl.l #1,d7											* d5 = convert apitch from pixel WORDS to BYTES	
-	bra.s .EndLoopHeight
+	moveq #1,d0										* alpha = upper byte of the map pixel (RED)
+	move.l #$ff00,d1
 
-.LoopHeight:
-	move.l d3,d2										* d3 = width loop counter = reset each height loop from d2
-	bra.s .GoLoopWidth16bit                             * if h > 0 start width loop by jumping to .LoopWidth
-
-.LoopWidth16bit:
-	move.w (a0),d0										* copy src-pixel from a0 to d0	
-	cmp.w #$f81f,d0										* test for transparent src-pixel
-	beq.w .GoNextPixel									* skip to next pixel if tranparent
-	unpack1632 -2(a0),d0:d1								* unpack src-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	clr.l d1											* clear register for alpha-pixel
-	move.w (a2),d1                                      * copy alpha-pixel from a2 to d1
-	lsr.w #8,d1											* shift-right R5G6B5 8 positions to get RED in lowest byte
-	*and.w #$00ff,d1										* extract RED color component (high 5 bits of lowest byte = $f8) to use as alpha level in d1
-	perm #@3000,d1,d1									* d1 = BYTE#1 = alpha-level (A) for use with pmula on source
-	pmula d1,d0,d0										* apply alpha-level to our src-pixels in lower d0 and store in d0
-	not.l d1											* inverse alpha-pixel for use on dst-pixel	
-	perm #@0567,d1,d0									* put alpha-level (BYTE#0 from d1) in BYTE#0 position and keep alpha-src-pixel colors in BYTE1/2/3 unchanged
-	move.l d0,a3										* backup d0 to a3 to clear d0 for use on dst-pixel
-	unpack1632 -2(a1),d0:d1								* unpack dst-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	move.l a3,d1										* restore a3 to d1	
-	pmula d1,d0,d0										* apply inverse-alpha-level to our dst-pixel in lower d0
-	pack3216 d0,d0,d0									* pack dest-pixels from d0 (ARGB) into d0 (R5G6B5)
-	move.w d0,(a1)                                    	* move d0 to dst-pixel
-
-.GoNextPixel:
-	addq.l #2,a0                                        * increase ao source pointer  
-	addq.l #2,a1                                        * increase a1 destination pointer  
-	addq.l #2,a2                                        * increase a2 alpha pointer 
-
-.GoLoopWidth16bit:
-	dbra d2,.LoopWidth16bit                             * d2 = decrease width loop counter 
-	add.l d5,a0 										* a0 = add source pitch d5 to source pointer (modulo)
-	add.l d6,a1 										* a1 = add destination pitch d6 to destination pointer (modulo)
-	add.l d7,a2 										* a2 = add alpha pitch d6 to alpha pointer (modulo)
-
-.EndLoopHeight:
-	dbra d4,.LoopHeight                                 * d0 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d3/d4/d5/d6/d7/a2/a3	    			* Restore all registers from Stack
+AlphaMapBlit:
+	movem.l a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
+	bsr AlphaMapSetup
+	BLIT_SETUP 1
+	BLIT_ROWS AlphaMapBlock,1
+	movem.l (sp)+,d3/d4/d5/d6/d7/a2		    			* Restore all registers from Stack
 	rts
 
 
@@ -1233,51 +1299,9 @@ _ApolloBlitRedAlphaBGLoop:
 	CNOP 0,4
 
 _ApolloBlitGreenAlphaBGLoop:
-	movem.l a3/a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
-	lsl.l #1,d5											* d5 = convert spitch from pixel WORDS to BYTES
-	lsl.l #1,d6 										* d6 = convert dpitch from pixel WORDS to BYTES 
-	lsl.l #1,d7											* d5 = convert apitch from pixel WORDS to BYTES	
-	bra.s .EndLoopHeight
-
-.LoopHeight:
-	move.l d3,d2										* d3 = width loop counter = reset each height loop from d2
-	bra.s .GoLoopWidth16bit                             * if h > 0 start width loop by jumping to .LoopWidth
-
-.LoopWidth16bit:
-	move.w (a0),d0										* copy src-pixel from a0 to d0	
-	cmp.w #$f81f,d0										* test for transparent src-pixel
-	beq.w .GoNextPixel									* skip to next pixel if tranparent
-	unpack1632 -2(a0),d0:d1								* unpack src-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	clr.l d1											* clear register for alpha-pixel
-	move.w (a2),d1                                      * copy alpha-pixel from a2 to d1
-	lsr.w #4,d1											* shift-right R5G6B5 3 positions to get GREEN in upper 6 bits of lowest byte	
-	*and.w #$007f,d1										* extract GREEN color component (high 6 bits of lowest byte = $fc) to use as alpha level in d1
-	perm #@3000,d1,d1									* d1 = BYTE#1 = alpha-level (A) for use with pmula on source
-	pmula d1,d0,d0										* apply alpha-level to our src-pixels in lower d0 and store in d0
-	not.l d1											* inverse alpha-pixel for use on dst-pixel	
-	perm #@0567,d1,d0									* put alpha-level (BYTE#0 from d1) in BYTE#0 position and keep alpha-src-pixel colors in BYTE1/2/3 unchanged
-	move.l d0,a3										* backup d0 to a3 to clear d0 for use on dst-pixel
-	unpack1632 -2(a1),d0:d1								* unpack dst-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	move.l a3,d1										* restore a3 to d1	
-	pmula d1,d0,d0										* apply inverse-alpha-level to our dst-pixel in lower d0
-	pack3216 d0,d0,d0									* pack dest-pixels from d0 (ARGB) into d0 (R5G6B5)
-	move.w d0,(a1)                                    	* move d0 to dst-pixel
-
-.GoNextPixel:
-	addq.l #2,a0                                        * increase ao source pointer  
-	addq.l #2,a1                                        * increase a1 destination pointer  
-	addq.l #2,a2                                        * increase a2 alpha pointer 
-
-.GoLoopWidth16bit:
-	dbra d2,.LoopWidth16bit                             * d2 = decrease width loop counter 
-	add.l d5,a0 										* a0 = add source pitch d5 to source pointer (modulo)
-	add.l d6,a1 										* a1 = add destination pitch d6 to destination pointer (modulo)
-	add.l d7,a2 										* a2 = add alpha pitch d6 to alpha pointer (modulo)
-
-.EndLoopHeight:
-	dbra d4,.LoopHeight                                 * d0 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d3/d4/d5/d6/d7/a2/a3	    			* Restore all registers from Stack
-	rts
+	moveq #16,d0										* alpha = bits 11-4 of the map pixel (GREEN)
+	move.l #$ff00,d1
+	bra.s AlphaMapBlit
 
 
 *********************************************************
@@ -1297,51 +1321,9 @@ _ApolloBlitGreenAlphaBGLoop:
 	CNOP 0,4
 
 _ApolloBlitBlueAlphaBGLoop:
-	movem.l a3/a2/d7/d6/d5/d4/d3,-(sp)					* Save all registers to Stack
-	lsl.l #1,d5											* d5 = convert spitch from pixel WORDS to BYTES
-	lsl.l #1,d6 										* d6 = convert dpitch from pixel WORDS to BYTES 
-	lsl.l #1,d7											* d5 = convert apitch from pixel WORDS to BYTES	
-	bra.s .EndLoopHeight
-
-.LoopHeight:
-	move.l d3,d2										* d3 = width loop counter = reset each height loop from d2
-	bra.s .GoLoopWidth16bit                             * if h > 0 start width loop by jumping to .LoopWidth
-
-.LoopWidth16bit:
-	move.w (a0),d0										* copy src-pixel from a0 to d0	
-	cmp.w #$f81f,d0										* test for transparent src-pixel
-	beq.w .GoNextPixel									* skip to next pixel if tranparent
-	unpack1632 -2(a0),d0:d1								* unpack src-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	clr.l d1											* clear register for alpha-pixel
-	move.w (a2),d1                                      * copy alpha-pixel from a2 to d1
-	lsl.w #3,d1											* shift-left R5G6B5 3 positions to get BLUE in upper 5 bits of lowest byte
-	and.w #$00f8,d1										* extract BLUE color component (high 5 bits of lowest byte = $f8) to use as alpha level in d1
-	perm #@3000,d1,d1									* d1 = BYTE#1 = alpha-level (A) for use with pmula on source
-	pmula d1,d0,d0										* apply alpha-level to our src-pixels in lower d0 and store in d0
-	not.l d1											* inverse alpha-pixel for use on dst-pixel	
-	perm #@0567,d1,d0									* put alpha-level (BYTE#0 from d1) in BYTE#0 position and keep alpha-src-pixel colors in BYTE1/2/3 unchanged
-	move.l d0,a3										* backup d0 to a3 to clear d0 for use on dst-pixel
-	unpack1632 -2(a1),d0:d1								* unpack dst-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	move.l a3,d1										* restore a3 to d1	
-	pmula d1,d0,d0										* apply inverse-alpha-level to our dst-pixel in lower d0
-	pack3216 d0,d0,d0									* pack dest-pixels from d0 (ARGB) into d0 (R5G6B5)
-	move.w d0,(a1)                                    	* move d0 to dst-pixel
-
-.GoNextPixel:
-	addq.l #2,a0                                        * increase ao source pointer  
-	addq.l #2,a1                                        * increase a1 destination pointer  
-	addq.l #2,a2                                        * increase a2 alpha pointer 
-
-.GoLoopWidth16bit:
-	dbra d2,.LoopWidth16bit                             * d2 = decrease width loop counter 
-	add.l d5,a0 										* a0 = add source pitch d5 to source pointer (modulo)
-	add.l d6,a1 										* a1 = add destination pitch d6 to destination pointer (modulo)
-	add.l d7,a2 										* a2 = add alpha pitch d6 to alpha pointer (modulo)
-
-.EndLoopHeight:
-	dbra d4,.LoopHeight                                 * d0 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d3/d4/d5/d6/d7/a2/a3	    			* Restore all registers from Stack
-	rts
+	moviw.l #2048,d0									* alpha = BLUE of the map pixel, 5 bits
+	move.l #$f800,d1
+	bra.s AlphaMapBlit
 
 
 *********************************************************
@@ -1360,46 +1342,35 @@ _ApolloBlitBlueAlphaBGLoop:
 	CNOP 0,4
 
 _ApolloBlitAlphaConstLoop:
-	movem.l a2/d7/d6/d5/d4/d3/d2,-(sp)			      	* Save registers to Stack
-	lsl.l #1,d5											* d5 = convert spitch from pixel WORDS to BYTES
-	lsl.l #1,d6 										* d6 = convert dpitch from pixel WORDS to BYTES 
-	perm #@3000,d7,d7									* d1 = BYTE#1 = alpha-level (A) for use with pmula on source
-	move.l d7,a2										* save alpha-level to a2
-	bra.s .EndLoopHeight
+	movem.l d7/d6/d5/d4/d3,-(sp)				      	* Save registers to Stack
+	ror.l #8,d7
+	andi.l #$ff000000,d7								* d7 = alpha-level A << 24
+	V_SPLATL 7,12										* V12 = A << 24
+	eori.l #$ff000000,d7
+	V_SPLATL 7,11										* V11 = (255 - A) << 24
+	V_SPLATWI 1,13
+	V_SPLATWI $f81f,14
+	V_SPLATWI 0,15
+	BLIT_SETUP 0
+	BLIT_ROWS .Block,0
+	movem.l (sp)+,d3/d4/d5/d6/d7			    		* Restore all registers from Stack
+	rts
 
-.LoopHeight:
-	move.l d3,d2										* d3 = width loop counter = reset each height loop from d2
-	bra.s .GoLoopWidth16bit                             * if h > 0 start width loop by jumping to .LoopWidth
-
-.LoopWidth16bit:
-	move.w (a0),d0                                      * copy from src-pixel
-	cmp.w #$f81f,d0                                     * check if d0 source-pixel = $f81f transparency color
-    beq .BlitTrans                                      * if true jump to .BlitTrans else continue
-
-.BlitAlpha:
-	unpack1632 -2(a0),d0:d1								* unpack src-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	move.l a2,d7										* get a fresh copy of alpha-level from a2 to d7
-	pmula d7,d0,d1										* apply alpha-level to src-pixel and store result in d1
-	not.l d7											* inverse alpha-level for use on dst-pixel	
-	perm #@0567,d7,d1									* put alpha-level (BYTE#0 from d7) in BYTE#0 position and keep alpha-src-pixel colors in BYTE1/2/3 unchanged
-	move.l d1,d7										* move d1 to d7 to clear d1 for use on dst-pixel
-	unpack1632 -2(a1),d0:d1								* unpack dst-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	pmula d7,d0,d1										* apply inverse-alpha-level on dst-pixel and add alpha-src-pixel to alpha-dst-pixel
-	pack3216 d1,d1,d1									* pack dest-pixels from d1 and d1 from ARGB into R5G6B5 d1
-	move.w d1,(a1)                                    	* move d1 to dst-pixel
-	
-.BlitTrans:
-	addq.l #2,a0                                        * increase ao source pointer  
-	addq.l #2,a1                                        * increase a1 destination pointer  
-
-.GoLoopWidth16bit:
-	dbra d2,.LoopWidth16bit                             * d2 = decrease width loop counter 
-	add.l d5,a0 										* a0 = add source pitch d5 to source pointer (modulo)
-	add.l d6,a1 										* a1 = add destination pitch d6 to destination pointer (modulo)
-
-.EndLoopHeight:
-	dbra d4,.LoopHeight                                 * d0 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d2/d3/d4/d5/d6/d7/a2		    		* Restore all registers from Stack
+.Block:
+	V_LOADP 0,0											* V0 = src pixels
+	V_UNPACKPIX 0,2
+	V_MULA 12,2,2										* V2:V3 = src * A >> 8
+	V_MULA 12,3,3
+	V_OR 11,2,2											* with 255 - A in the alpha byte
+	V_OR 11,3,3
+	V_LOAD 1,1											* V1 = dst pixels
+	V_UNPACKPIX 1,4
+	V_MULA 2,4,4										* V4:V5 = src part + (dst * (255 - A) >> 8)
+	V_MULA 3,5,5
+	V_PACKPIX 6,5,4										* V6 = the result in R5G6B5
+	V_EOR 14,0,7
+	V_ISZERO 7,7
+	V_BSEL 1,7,6										* transparent source pixel: keep dst
 	rts
 
 
@@ -1420,43 +1391,34 @@ _ApolloBlitAlphaConstLoop:
 	CNOP 0,4
 
 _ApolloBlitAlphaKeyTransLoop:
-	movem.l a2/d7/d6/d5/d4/d3/d2,-(sp)			      	* Save registers to Stack
-	lsl.l #1,d5											* d5 = convert spitch from pixel WORDS to BYTES
-	lsl.l #1,d6 										* d6 = convert dpitch from pixel WORDS to BYTES 
-	perm #@3000,d7,d7									* d1 = BYTE#1 = alpha-level (A) for use with pmula on dst
-	bra.s .EndLoopHeight
-
-.LoopHeight:
-	move.l d3,d2										* d3 = width loop counter = reset each height loop from d2
-	bra.s .GoLoopWidth16bit                             * if h > 0 start width loop by jumping to .LoopWidth
-
-.LoopWidth16bit:
-	move.w (a0)+,d0                                     * copy from src-pixel and increase source pointer
-	cmp.w a2,d0                                         * check if d0 source-pixel = a2 alpha color
-  	beq .BlitAlpha                                      * if true jump to alpha blend routine .BlitAlpha else continue
-	cmp.w #$f81f,d0                                     * check if d0 source-pixel = $f81f transparency color
-    beq .BlitTrans                                      * if true jump to .BlitTrans else continue
-	move.w d0,(a1)                                      * copy to dst-pixel
-
-.BlitTrans:
-	addq.l #2,a1                                        * increase a1 destination pointer
-
-.GoLoopWidth16bit:
-	dbra d2,.LoopWidth16bit                             * d2 = decrease width loop counter
-	add.l d5,a0 										* a0 = add source pitch d5 to source pointer (modulo)
-	add.l d6,a1 										* a1 = add destination pitch d6 to destination pointer (modulo)
-
-.EndLoopHeight:
-	dbra d4,.LoopHeight                                 * d0 = decrease height loop counter and jump to .LoopHeight
-	movem.l (sp)+,d2/d3/d4/d5/d6/d7/a2		    		* Restore all registers from Stack
+	movem.l d7/d6/d5/d4/d3,-(sp)				      	* Save registers to Stack
+	ror.l #8,d7
+	andi.l #$ff000000,d7								* d7 = alpha-level A << 24
+	V_SPLATL 7,12										* V12 = A << 24
+	move.l a2,d0
+	V_SPLATW 0,11										* V11 = the alpha color
+	V_SPLATWI 1,13
+	V_SPLATWI $f81f,14
+	V_SPLATWI 0,15
+	BLIT_SETUP 0
+	BLIT_ROWS .Block,0
+	movem.l (sp)+,d3/d4/d5/d6/d7			    		* Restore all registers from Stack
 	rts
 
-.BlitAlpha:
-	unpack1632 -2(a1),d0:d1								* unpack dst-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	pmula d7,d0,d1										* apply alpha-level to dst-pixel and store result in d1
-	pack3216 d1,d1,d1									* pack dest-pixels from d1 and d1 from ARGB into R5G6B5 d1
-    move.w d1,(a1)+                                     * move d1 to dst-pixel and increase destination pointer
-	bra.s .GoLoopWidth16bit                             * continue loop to .EndLoopWidth
+.Block:
+	V_LOADP 0,6											* V6 = src pixels
+	V_LOAD 1,1											* V1 = dst pixels
+	V_UNPACKPIX 1,4
+	V_MULA 12,4,4
+	V_MULA 12,5,5
+	V_PACKPIX 2,5,4										* V2 = dst * A >> 8
+	V_EOR 11,6,3
+	V_EOR 14,6,7
+	V_ISZERO 3,3										* V3 = source is the alpha color
+	V_ISZERO 7,7										* V7 = source is transparent
+	V_BSEL 1,7,6										* transparent: keep dst
+	V_BSEL 2,3,6										* alpha color: the darkened dst
+	rts
 
 
 *********************************************************
@@ -1473,21 +1435,35 @@ _ApolloBlitAlphaKeyTransLoop:
 	CNOP 0,4
 
 _ApolloBlitAlphaHorizontalLineLoop:
-	movem.l d7/d6/d3,-(sp)						      	* Save registers to Stack
-	perm #@3000,d7,d7									* d7 = BYTE#1 = alpha-level (A) for use with pmula on src-pixel
-	bra.s .EndLoopWidth16bit
+	movem.l d7/d3,-(sp)							      	* Save registers to Stack
+	ror.l #8,d7
+	andi.l #$ff000000,d7								* d7 = alpha-level A << 24
+	V_SPLATL 7,12										* V12 = A << 24
+	V_SPLATL 6,11										* V11 = the color to be added
+	moveq #7,d1
+	and.l d3,d1
+	add.l d1,d1											* d1 = bytes after the last block of 8 pixels
+	lsr.w #3,d3											* d3 = blocks of 8 pixels
+	bra.s .GoLoopWidth16Byte
 
-.LoopWidth16bit:
-	unpack1632 -2(a0),d0:d1								* unpack src-pixels with 2 byte left-shift to get our src-pixel in lower d0 word
-	pmula d7,d0,d0										* multiply with alpha level to src-pixel in d0
-	add.l d6,d0											* add source color to src-pixel in d0
-	pack3216 d0,d0,d0									* pack dest-pixels from d0 and d0 from ARGB into R5G6B5 d0
-	move.w d0,(a1)+                                    	* move d0 to dst-pixel and increase dst-pixel pointer
-	addq.w #2,a0										* increase src-pixel pointer
+.LoopWidth16Byte:
+	bsr.s .Block
+	V_STOREP 6,1										* 8 pixels to (a1)+
+.GoLoopWidth16Byte:
+	dbra d3,.LoopWidth16Byte
+	bsr.s .Block
+	V_STOREC 1,6,1										* the last 0-14 bytes
+	movem.l (sp)+,d3/d7						    		* Restore all registers from Stack
+	rts
 
-.EndLoopWidth16bit:
-	dbra d3,.LoopWidth16bit                             * d3 = decrease width loop counter 
-	movem.l (sp)+,d3/d6/d7					    		* Restore all registers from Stack
+.Block:
+	V_LOADP 0,0											* V0 = src pixels
+	V_UNPACKPIX 0,2
+	V_MULA 12,2,2										* V2:V3 = src * A >> 8
+	V_MULA 12,3,3
+	V_ADDUSB 11,2,2										* + color, stops at 255
+	V_ADDUSB 11,3,3
+	V_PACKPIX 6,3,2
 	rts
 
 
@@ -1561,4 +1537,3 @@ _ApolloGetMouseDelta:
 
 .Exit:
     rts
-
