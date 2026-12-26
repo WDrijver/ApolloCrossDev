@@ -9,6 +9,12 @@ The progress tracker for the toolchain. Keep it current.
 
 ## Open items
 
+- [ ] ApolloLib with 128-bit AMMX (core 12969 and newer): converted and
+      tested on a V4, draft PR open. Programs with ApolloLib built in need
+      a rebuild; copies of ApolloLib in other repositories need this
+      version first.
+- [ ] vasm: mnemonics for 128-bit AMMX, so the `V_` macros in
+      `ApolloCrossDev_LibASM.s` can go.
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
 - [ ] `move2.b` generation (README roadmap).
 - [ ] GCC 13.x / 15.2: still beta; decide what "out of beta" needs.
