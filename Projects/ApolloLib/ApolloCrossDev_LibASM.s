@@ -460,6 +460,30 @@ _ApolloCopyLongs:
 
 
 *************************************************************
+* ApolloCopyLongsToPort                                     *
+*************************************************************
+* a0 = src = source pointer                                 *
+* a1 = port = data register, the same for every LONG        *
+* d3 = size = block size in Bytes                           *
+*************************************************************
+
+	XDEF _ApolloCopyLongsToPort
+	CNOP 0,4
+
+_ApolloCopyLongsToPort:
+	move.l d3,d0
+	lsr.l  #2,d0					* d0 = number of LONGs
+	bra.s  .GoLoopPort
+
+.LoopPort:
+	move.l (a0)+,(a1)				* the register steps its address by itself
+
+.GoLoopPort:
+	dbra.l d0,.LoopPort
+	rts
+
+
+*************************************************************
 * ApolloFillLongs                                           *
 *************************************************************
 * a1 = dst = destination pointer							*
