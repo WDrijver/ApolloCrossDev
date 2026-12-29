@@ -17,6 +17,9 @@ The progress tracker for the toolchain. Keep it current.
       the core developer.
 - [ ] vasm: mnemonics for 128-bit AMMX, so the `V_` macros in
       `ApolloCrossDev_LibASM.s` can go.
+- [ ] C++ exceptions: two fixes for GCC-6.50-Dev (`bbb-eh-handler-live-fix`,
+      `libgcc-unwind-fpu-regs-fix`). Stable and Base probably have the same
+      faults: not checked.
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
 - [ ] MOVE3Q (decoder sheet of core 13012): `-mmove3q` in GCC-6.50-Dev, `move3q`
       in vasm and gas. Core 13020 stores nothing

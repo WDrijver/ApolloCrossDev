@@ -156,6 +156,17 @@ echo -e "\e[0m\e[36mApplying the m68k memset fill word fix"
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# bbb-opts: registers that only an exception handler reads lost their loads (-fbbb=e), so a C++
+# program that catches an exception could crash. See the patch's header.
+echo -e "\e[0m\e[36mApplying the exception handler fix for bbb-opts"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/bbb-eh-handler-live-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
+# libgcc: catching an exception overwrote saved FPU registers. See the patch's header.
+echo -e "\e[0m\e[36mApplying the exception unwinder fix for FPU registers"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/libgcc-unwind-fpu-regs-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 echo -e "\e[0m\e[36mOverview of the Applied Patches: \e[0m"
 git diff --stat 
 
