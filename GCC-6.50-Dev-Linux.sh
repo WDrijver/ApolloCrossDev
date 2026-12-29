@@ -168,6 +168,12 @@ git apply $ARCHIVES/patches/binutils-68080-new-fpu.patch >>$LOGFILES/part4.log 2
 echo -e "\e[0m\e[36mOverview of the Applied Patches: \e[0m"
 git -C $SOURCES/amiga-gcc/projects/gcc diff --stat 
 
+# clib2: arc4random() declared with another type than newlib's, so clib2 did not build
+# (since clib2 3e42d58 of 2026-12-27). See the patch's header.
+echo -e "\e[0m\e[36mApplying the clib2 arc4random type fix"
+cd $SOURCES/amiga-gcc/projects/clib2
+git apply $ARCHIVES/patches/clib2-arc4random-type-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 # ira: buffer overruns that crash it on macOS (FORTIFY trap, exit code 133, on every
 # hunk file) and silently corrupt memory on Linux. See the patch's header.
 echo -e "\e[0m\e[36mApplying the ira buffer overrun fixes\e[0m"

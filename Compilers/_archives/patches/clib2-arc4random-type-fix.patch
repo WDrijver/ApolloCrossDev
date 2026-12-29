@@ -1,0 +1,62 @@
+clib2: declare arc4random() and arc4random_uniform() with newlib's type
+
+clib2 commit 3e42d58 (2026-12-27, "aligned_alloc()") added these two functions to
+stdlib.h with "unsigned long". The include path of this toolchain also reaches newlib's
+stdlib.h (clib2's stdlib.h has "#include_next <stdlib.h>"), which declares them with
+__uint32_t. That is "unsigned int" here, so every file that includes stdlib.h stops:
+
+  include/stdlib.h:196:32: error: conflicting types for 'arc4random'
+
+"make clib2" fails, the install script goes on ("make all -k"), and the installed
+toolchain has no clib2 at all: "-mcrt=clib2" then finds no headers and no library.
+
+Reproducer: make clib2 with clib2 4294e71 or any version since 3e42d58.
+
+Fix: use __uint32_t in the declarations and the definitions. Both types are 32 bits,
+so the generated code is the same.
+
+diff --git a/library/include/stdlib.h b/library/include/stdlib.h
+index 77e7997..69d3c30 100644
+--- a/library/include/stdlib.h
++++ b/library/include/stdlib.h
+@@ -192,9 +192,9 @@ extern __stdargs int rand_r(unsigned int * seed);
+ /****************************************************************************/
+ 
+ /* Random numbers that need no seed; they are not cryptographically secure.
+-   The 32 bit type is unsigned long, as in newlib's declarations above. */
+-extern __stdargs unsigned long arc4random(void);
+-extern __stdargs unsigned long arc4random_uniform(unsigned long upper_bound);
++   The type is that of newlib's declarations above. */
++extern __stdargs __uint32_t arc4random(void);
++extern __stdargs __uint32_t arc4random_uniform(__uint32_t upper_bound);
+ extern __stdargs void arc4random_buf(void * buffer, size_t length);
+ 
+ /****************************************************************************/
+diff --git a/library/stdlib_arc4random.c b/library/stdlib_arc4random.c
+index cbfd13d..77fe95e 100644
+--- a/library/stdlib_arc4random.c
++++ b/library/stdlib_arc4random.c
+@@ -235,7 +235,7 @@ _rs_random_u32(uint32_t *val)
+ 	rs->rs_have -= sizeof(*val);
+ }
+ 
+-__stdargs unsigned long
++__stdargs __uint32_t
+ arc4random(void)
+ {
+ 	uint32_t val;
+diff --git a/library/stdlib_arc4random_uniform.c b/library/stdlib_arc4random_uniform.c
+index 21ed30b..8110b84 100644
+--- a/library/stdlib_arc4random_uniform.c
++++ b/library/stdlib_arc4random_uniform.c
+@@ -29,8 +29,8 @@
+  * [2**32 % upper_bound, 2**32) which maps back to [0, upper_bound)
+  * after reduction modulo upper_bound.
+  */
+-__stdargs unsigned long
+-arc4random_uniform(unsigned long upper_bound)
++__stdargs __uint32_t
++arc4random_uniform(__uint32_t upper_bound)
+ {
+ 	unsigned long r, min;
+ 
