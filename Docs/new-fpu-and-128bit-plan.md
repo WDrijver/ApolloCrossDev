@@ -13,7 +13,8 @@ before.
 - **Old FPU**: the 68881 instructions, opcodes `$F2xx`/`$F3xx`, FP0-FP7.
 - **New FPU**: the three-operand instructions, opcodes `$FCxx`/`$FDxx`,
   FP0-FP31 (decoder sheet 5 of 2026-12-25, NEWFPU tab).
-- **Measured** means on a V4 with core 12952 (it reports 12953). **Counted**
+- **Measured** means on a V4 with core 12952 (it reports 12953), unless core
+  13020 is named (2026-12-29). **Counted**
   means in the code of 287 C files (msun, Lua, zlib, jpeg, timidity).
   **Estimate** means neither: measure before relying on it.
 
@@ -34,7 +35,7 @@ before.
 
 ### A1. In the code the compiler generates
 
-Counted at `-O2 -m68080 -m68881 -mnew-fpu`.
+Counted at `-O2 -m68080 -m68881` (the new FPU is on by default).
 
 | What | Count | Where in GCC | Why | New-FPU replacement | Effort |
 |---|---|---|---|---|---|
@@ -131,10 +132,56 @@ numbers that look like code):
 - libnix takes `sin`, `exp`, `log` and `pow` from
   mathieeedoubtrans.library, so they are as good as that library.
 
-@@ACC@@
+**Accuracy.** Measured on a V4 with core 13020 (2026-12-29), 1,500 values a
+function, against MPFR. The numbers are the largest error in units in the last
+place (ulp) of a double; 0.5 is perfect.
+
+| | newlib old | newlib new | clib2 old | clib2 new | libnix old and new |
+|---|---|---|---|---|---|
+| `sin` | 1.1 | 1.1 | 9.8e9 | 1.1 | 1.1 |
+| `cos` | 1.1 | 1.1 | 2.7e10 | 1.1 | 1.1 |
+| `tan` | 136 | 136 | 4.0e17 | 136 | 1.2 |
+| `asin` | 328 | 328 | 2.1e6 | 1.7e5 | 1.0 |
+| `acos` | 170 | 170 | 3.1e6 | 3.5e5 | 1.0 |
+| `atan` | 1,431 | 1,431 | 2.1e6 | 1,431 | 1.0 |
+| `atan2` | 7,526 | 7,526 | 2.1e6 | 7,526 | 7,526 |
+| `sinh` | 1,976 | 2,001 | 6.1e6 | 2,001 | 2.8 |
+| `cosh` | 1,044 | 1,044 | 2.1e6 | 1,044 | 1.9 |
+| `tanh` | 6,749 | 6,749 | 7.7e6 | 6,749 | 2.3 |
+| `exp` | 348 | 335 | 2.1e6 | 335 | 1.1 |
+| `log` | 782 | 782 | 1.4e7 | 782 | 1.0 |
+| `log10` | 356 | 356 | 2.7e7 | 356 | 1.0 |
+| `pow` | 348 | 373 | 373 | 373 | 1.1 |
+| `sqrt` | 0.5 | 0.5 | 1.6e6 | 1.6e6 | 1.0 |
+| `hypot` | 32 | 1.1 | 1.7e6 | 1.7e6 | 1.8 |
+| `log2` | 5,773 | 5,773 | 3.5e7 | 5,773 | 5,773 |
+| `cbrt` | 2,572 | 2,572 | 2,572 | 2,572 | 2,572 |
+| `powf` (float ulp) | 1.0 | 3.0 | 1.0 | 1.0 | 0.5 |
+
+- The core itself, the same with old and new instructions: `+` and `-` 1.0
+  (truncated), `*` 0.52, `/` 8,405, the square root instruction 1.6e6.
+- The new set is better than the old one or about equal. Slightly worse:
+  `sinh`, `pow` and `powf` of newlib.
+- `rint` is wrong for some values in every set, old and new: it uses the
+  rounding trick below.
+- Digits: `strtod("0.3")` of newlib is right to 12 digits, old and new. The
+  `printf` of libnix is right to 16 digits, old and new. The old clib2 set is
+  right to about 10 digits in both; the new one passes all these checks at
+  `-O2` and `-Os`. In the old sets `strtold` (newlib) and `printf` and `scanf`
+  of `long double` (libnix) fail; in the new sets they work.
+- `printf` of libnix hangs on a denormal, old and new: the core treats
+  denormals as 0 and `__vfprintf_total_size.c` loops until they grow.
+
+**C++ exceptions, an older fault of the compiler.** `opt_elim_dead_assign` in
+`bbb-opts.c` (`-fbbb=e`) doesn't know that a call can go on in an exception
+handler. It deletes loads of registers that only the handler uses, and the
+program jumps to a wrong address. Old and new FPU code have it alike, also
+the compiler before these patches. Until it is fixed, compile C++ code that
+catches exceptions with `-fbbb=abcfhilmnprs0z`.
 
 **Rebuilding alone is not enough for the maths.** `fadd` and `fsub` truncate,
-`fdiv` has about 40 correct bits and `fsqrt` about 29 to 32 (measured). msun
+`fdiv` has about 40 correct bits and `fsqrt` about 32 (measured on core 13020,
+the same with the old and the new instructions). msun
 code assumes correct rounding, for example when it adds and subtracts
 `0x1.8p52` to round. The rewritten functions in ApolloOS show what is needed:
 an exact residual step after a division or square root, and `fintrzn` instead
@@ -144,19 +191,20 @@ option that adds one correction step to `/` and `sqrt()`, off under
 
 ## B. The conversion plan
 
-Each step is its own change, off by default, and ends with a test on a V4.
+Steps 1 to 3 and 9 are done; step 4 is measured, not corrected. Each further
+step is its own change and ends with a test on a V4.
 
 | Step | What | Test that must pass | Effort |
 |---|---|---|---|
-| 1 | Run the install script from start to finish with the two patches, on macOS and Linux | Without the option, the code of the 287 files is identical to today (`sweep.sh default`: passed for the manual build) | Small |
-| 2 | Multilib for `-mnew-fpu`: libgcc, libnix, newlib libc | No `$F2xx`/`$F3xx` in the new directory except `fbcc`/`fscc`. The compiler test program gives the same bits as before | Medium |
-| 3 | `-mlong-double-64` with it | No `fmove.x` in the 287 files; `printf`, `scanf` and struct tests | Medium |
-| 4 | Maths library: rebuild, then correct the functions that need rounding | Every function against a host reference with exact arithmetic: 100,000 random values plus the special cases. Report the largest error in units in the last place, old against new | Large |
+| 1 | **Done on macOS; the Linux script has only had a syntax check.** Run the install script from start to finish with the patches | With `-mno-new-fpu` and for other CPUs, the code of the 287 files is identical to the compiler without the patches: passed | Small |
+| 2 | **Done.** A library set for the new FPU: libgcc, libstdc++, libobjc, newlib, libnix, clib2 | No `$F2xx`/`$F3xx` in the new directory except `fbcc`/`fscc` and control registers: passed (A4) | Medium |
+| 3 | **Done.** 64-bit `long double` with it | No `fmove.x` in the 287 files; `printf`, `scanf` and struct tests: passed, apart from last digits (A4) | Medium |
+| 4 | Maths library: rebuilt and measured (A4). To do: correct the functions that need rounding | Every function against a host reference with exact arithmetic: 100,000 random values plus the special cases. Report the largest error in units in the last place, old against new | Large |
 | 5 | `-mnew-fpu-precise` for `/` and `sqrt()` | As step 4, and the cycle cost | Medium |
 | 6 | FP8-FP13 by default (`-mnew-fpu-regs=14`) | A stress run with several FPU programs at once. Only on an OS that saves FP8-FP31 at a task switch (ApolloOS from the redesign branch) | Small |
 | 7 | FP14-FP31 | `bbb-opts.c` keeps registers in 32-bit masks; widen them to 64 bits first (C6) | Large |
 | 8 | `fbcc`/`fscc`, once the core has an instruction for it | Compare matrix: smaller, equal, larger, NaN, infinities, signed zero | Small |
-| 9 | Rebuild SDL, SDL_mixer and the other libraries | Listening test and a timing before and after | Small |
+| 9 | **Rebuilt.** SDL, SDL_mixer and the other libraries | To do: listening test and a timing before and after | Small |
 
 **How to test on a V4**
 
@@ -333,19 +381,20 @@ block reordering from moving such a block away.
 ## D. Proposed order
 
 1. Review PR #45 (C1).
-2. Step 1 of the conversion plan: the full install run.
+2. Conversion step 4: correct the maths functions, starting with `sqrt()` and
+   division, because the others use them.
 3. C4, C2 and the assembler names for C3 and C4: small, and useful for
    everyone on Core 12900 and newer.
-4. Conversion steps 2 to 4: the libraries.
-5. C3, then the C5 header.
-6. 64-bit register masks in `bbb-opts.c`. They open FP14-FP31, D8-D31 and
+4. C3, then the C5 header.
+5. 64-bit register masks in `bbb-opts.c`. They open FP14-FP31, D8-D31 and
    V0-V31.
 
 ## Questions for the core developer
 
 1. Will the new FPU get a branch, or a compare that sets the integer flags?
    When will the old `fbcc` go away?
-2. Is the precision of `fdiv`, `fsqrt` and the truncating `fadd`/`fsub` final?
+2. Is the precision of `fdiv`, `fsqrt` and the truncating `fadd`/`fsub` final
+   (unchanged in core 13020)?
    This decides how much of the maths library must be rewritten.
 3. Will `fstore.s` round, and will "store, round to zero" do so? Then a C cast
    needs one instruction instead of two.
