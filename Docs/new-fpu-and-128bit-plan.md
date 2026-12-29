@@ -172,15 +172,22 @@ place (ulp) of a double; 0.5 is perfect.
 - `printf` of libnix hangs on a denormal, old and new: the core treats
   denormals as 0 and `__vfprintf_total_size.c` loops until they grow.
 
-**C++ exceptions, two older faults.** Old and new FPU code have them alike, also
-the compiler before these patches. The fixes come in a pull request of their
-own.
+**C++ exceptions: three older faults, fixed.** Not caused by the new FPU: old
+FPU code has them alike, and so has the compiler before these patches. Each fix
+is a patch file with an example in its header.
 
-- `bbb-opts.c` doesn't know that a call can go on in an exception handler. It
-  deletes loads of registers that only the handler uses, and the program jumps
-  to a wrong address.
-- The unwinder in libgcc (`uw_install_context_1`) writes over the saved FPU
-  registers, so a `double` kept in a register can be wrong after a `catch`.
+- `bbb-opts.c` didn't know that a call can go on in an exception handler. It
+  deleted loads of registers that only the handler uses, and the program jumped
+  to a wrong address (`bbb-eh-handler-live-fix`).
+- The unwinder in libgcc (`uw_install_context_1`) wrote over the saved FPU
+  registers, so a `double` kept in a register could be wrong after a `catch`
+  (`libgcc-unwind-fpu-regs-fix`).
+- The exception tables could start on an address that isn't a multiple of 4.
+  The unwinder then missed saved registers or found no handler: wrong values
+  or an abort, depending on the size of the code
+  (`dwarf2out-eh-frame-align-fix`).
+
+C++ code and libraries built before these fixes must be compiled again.
 
 **Rebuilding alone is not enough for the maths.** `fadd` and `fsub` truncate,
 `fdiv` has about 40 correct bits and `fsqrt` about 32 (measured on core 13020,

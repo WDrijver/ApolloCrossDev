@@ -1,0 +1,29 @@
+dwarf2out: align the exception tables (.eh_frame data) to 4 bytes.
+
+On m68k-amigaos the unwind tables follow the code in .text. They started with
+".align 2" (2 bytes), but the length that GCC writes in the table's header
+counts the padding for a start on a multiple of 4. When the code ended on
+4n+2, the length was 2 too small and the unwinder ran the last two header
+bytes (0x50 0x50) as instructions: "advance 16", twice. It then looked 32
+bytes too far in each function and could miss its saved registers.
+
+Whether a program had the fault depended on the size of its code, not on the
+FPU or the CPU option.
+
+Check: "m68k-amigaos-g++ -O2 -S" on a file with a try/catch must show
+".align 4" before __EH_FRAME_BEGIN__. With ".align 2", a double kept in a
+register over a catch could be wrong.
+
+diff --git a/gcc/dwarf2out.c b/gcc/dwarf2out.c
+index 126bd2862..3472ddc74 100644
+--- a/gcc/dwarf2out.c
++++ b/gcc/dwarf2out.c
+@@ -485,7 +485,7 @@ switch_to_eh_frame_section (bool back ATTRIBUTE_UNUSED)
+       "\t.long\t__EH_FRAME_BEGIN__\n", asm_out_file);
+       switch_to_section (eh_frame_section);
+       fputs(
+-      "\t.text\n\t.align 2\n"
++      "\t.text\n\t.align 4\n"
+       "\t__EH_FRAME_BEGIN__:\n", asm_out_file);
+ 
+ #endif

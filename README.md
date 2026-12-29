@@ -79,7 +79,8 @@ use them. Such a program stops on an older core.
 - Still old instructions, because the core has no new form: branches and sets on an FPU compare (fbcc, fscc) and moves of
   the FPU control registers.
 - Accuracy on core 13020: better than the old libraries or about equal; in newlib pow, powf and sinh are slightly worse.
-- C++ programs that catch exceptions can crash or give wrong doubles, with the old FPU too: see ROADMAP.md.
+- C++ exceptions: compile C++ programs and libraries again. Code from earlier builds of this compiler can crash, abort or
+  give wrong doubles after a catch, with the old FPU too.
 - A 68881 instruction in your own asm() statements stays what it is. Test __M68K_NEW_FPU__ to write both versions.
 - GCC-6.50-Stable, GCC 13 and GCC 15 are not changed.
 Background, measurements and plan: Docs/new-fpu-and-128bit-plan.md
