@@ -76,6 +76,9 @@ use them. Such a program stops on an older core.
 - Rebuild all C and C++ files of a program together: long double is 64 bits with the new FPU, 96 bits with -mno-new-fpu.
 - Nothing changes for other CPUs, or for -m68080 without an FPU option (no FPU instructions).
 - -fbaserel32 and -resident32 still use the old FPU instructions.
+- A branch on the result of a load or calculation has no ftst before it: these instructions set the FPU flags themselves.
+  Checked on core 13035. Core 12953 did not set them, the cores in between are not known. For a core that does not, add
+  -mnew-fpu-features=2043 (the default without bit 2048) to your own code; the libraries are built with the default.
 - Still old instructions, because the core has no new form: branches and sets on an FPU compare (fbcc, fscc) and moves of
   the FPU control registers.
 - Accuracy on core 13020: better than the old libraries or about equal; in newlib pow, powf and sinh are slightly worse.

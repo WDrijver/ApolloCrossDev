@@ -22,9 +22,11 @@ The patterns are in config/m68k/newfpu.md: real three-operand patterns, no tied
 operand. The 68881 patterns get TARGET_OLD_68881 as their condition.
 
 Facts of the core that the code depends on:
-- fcmp and ftst set the FPSR for fbcc. Nothing relies on what the other
-  instructions do to it: the decoder sheet says fload, fadd, fsub, fmul and fneg
-  set it too, core 12953 did not;
+- fcmp and ftst set the FPSR for fbcc. fload, fadd, fsub, fmul, fdiv, fsqrt,
+  fneg, fabs, fint and fintrz set it for their result too, fstore, fstorem and
+  floadm leave it alone (checked on core 13035). So there is no ftst after an
+  operation whose result is tested. Core 12953 did not set it, the cores in
+  between are not known: -mnew-fpu-features=2043 keeps every ftst;
 - fstore.l rounds to nearest, also in the form that the decoder sheet calls
   "round to zero": a C cast is fintrz + fstore.l;
 - registers are doubles; fstore.s truncates to single, and so do the 68881
@@ -64,7 +66,7 @@ combinations of options in two orders. A test program gives the bits of the host
 build in an interpreter. Results on a V4: Docs/new-fpu-and-128bit-plan.md.
 
 diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
-index e2da7b051..b763dbd74 100644
+index e2da7b0..b763dbd 100644
 --- a/gcc/bbb-opts.c
 +++ b/gcc/bbb-opts.c
 @@ -1590,6 +1590,9 @@ insn_info::scan ()
@@ -114,7 +116,7 @@ index e2da7b051..b763dbd74 100644
  	continue;
  
 diff --git a/gcc/config/m68k/constraints.md b/gcc/config/m68k/constraints.md
-index a077ad079..28638621d 100644
+index a077ad0..2863862 100644
 --- a/gcc/config/m68k/constraints.md
 +++ b/gcc/config/m68k/constraints.md
 @@ -169,3 +169,8 @@
@@ -127,7 +129,7 @@ index a077ad079..28638621d 100644
 +  (and (match_code "mem")
 +       (match_test "m68k_newfpu_mem_p (op)")))
 diff --git a/gcc/config/m68k/m68k-protos.h b/gcc/config/m68k/m68k-protos.h
-index 04376ac07..fc36907b1 100644
+index 04376ac..fc36907 100644
 --- a/gcc/config/m68k/m68k-protos.h
 +++ b/gcc/config/m68k/m68k-protos.h
 @@ -89,6 +89,18 @@ extern enum attr_op_mem m68k_sched_attr_op_mem (rtx_insn *);
@@ -150,7 +152,7 @@ index 04376ac07..fc36907b1 100644
  						   machine_mode, rtx);
  extern enum reg_class m68k_preferred_reload_class (rtx, enum reg_class);
 diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
-index c572adf8b..740842cf6 100644
+index c572adf..d2e2bab 100644
 --- a/gcc/config/m68k/m68k.c
 +++ b/gcc/config/m68k/m68k.c
 @@ -76,7 +76,8 @@ enum reg_class regno_reg_class[] =
@@ -219,7 +221,7 @@ index c572adf8b..740842cf6 100644
 +#if defined(TARGET_AMIGAOS)
 +      else if (flag_pic > 3 && !(m68k_new_fpu_features & NEWFPU_EA_FULL))
 +	error ("-mnew-fpu with -fbaserel32 needs 32 bit displacements "
-+	       "(-mnew-fpu-features=0x7ff)");
++	       "(-mnew-fpu-features=0xfff)");
 +#endif
 +    }
 +
@@ -338,19 +340,94 @@ index c572adf8b..740842cf6 100644
    if (FP_REGNO_P (REGNO (XEXP (XVECEXP (pattern, 0, first), store_p))))
      {
        if (store_p)
-@@ -4708,6 +4797,11 @@ notice_update_cc (rtx exp, rtx insn)
+@@ -4685,6 +4774,76 @@ output_addsi3 (rtx *operands)
+   return "add%.l %2,%0";
+ }
+ 
++/* The flags after DEST = SRC with a new FPU instruction (-mnew-fpu).  A load
++   or an operation sets the FPSR for its result, as ftst of the result does,
++   if the core has NEWFPU_FLAGS.  A store leaves the FPSR alone.  Only the
++   result register is remembered in cc_status, never the source.  */
++static void
++m68k_newfpu_update_cc (rtx dest, rtx src)
++{
++  bool fpsr_p = (cc_status.value1 && FP_REG_P (cc_status.value1)
++		 && !cc_status.value2);
++
++  if (!NEWFPU_HAS (NEWFPU_FLAGS))
++    {
++      CC_STATUS_INIT;
++      return;
++    }
++
++  /* A store.  Integer flags can be gone: it can use move.l.  */
++  if (!FP_REG_P (dest))
++    {
++      if (!fpsr_p)
++	CC_STATUS_INIT;
++      return;
++    }
++
++  /* A copy to the same register gives no instruction.  The value and the
++     flags stay, only the mode can be a new one.  */
++  if ((REG_P (src) && REGNO (src) == REGNO (dest))
++      || ((GET_CODE (src) == FLOAT_EXTEND || GET_CODE (src) == FLOAT_TRUNCATE)
++	  && REG_P (XEXP (src, 0)) && REGNO (XEXP (src, 0)) == REGNO (dest)))
++    {
++      if (GET_CODE (src) == FLOAT_TRUNCATE && GET_MODE (dest) == SFmode
++	  && TARGET_NEW_FPU_CONVERT)
++	/* fstore.s and fload.s: the last one sets the flags.  */
++	;
++      else if (!fpsr_p || REGNO (cc_status.value1) != REGNO (dest))
++	{
++	  CC_STATUS_INIT;
++	  return;
++	}
++    }
++
++  switch (GET_CODE (src))
++    {
++    case REG: case MEM: case CONST_DOUBLE:
++      /* XFmode is loaded with the old fmove.x.  */
++      if (GET_MODE (src) == XFmode && !FP_REG_P (src))
++	{
++	  CC_STATUS_INIT;
++	  return;
++	}
++      break;
++    case PLUS: case MINUS: case MULT: case DIV:
++    case NEG: case ABS: case SQRT: case FIX:
++    case FLOAT: case FLOAT_EXTEND: case FLOAT_TRUNCATE:
++      break;
++    case UNSPEC:
++      if (XINT (src, 1) == UNSPEC_NEWFPU_EXACT
++	  || XINT (src, 1) == UNSPEC_NEWFPU_RINT)
++	break;
++      /* Fall through.  */
++    default:
++      CC_STATUS_INIT;
++      return;
++    }
++
++  cc_status.flags = CC_IN_68881;
++  cc_status.value1 = dest;
++  cc_status.value2 = 0;
++}
++
+ /* Store in cc_status the expressions that the condition codes will
+    describe after execution of an instruction whose pattern is EXP.
+    Do not alter them if the instruction would not alter the cc's.  */
+@@ -4708,6 +4867,9 @@ notice_update_cc (rtx exp, rtx insn)
  	  if (cc_status.value2 && modified_in_p (cc_status.value2, insn))
  	    cc_status.value2 = 0;
  	}
-+      /* The new FPU instructions: assume nothing about the flags after a
-+	 load, store or operation.  Only fcmp and ftst are used for them.  */
 +      else if (TARGET_NEW_FPU
 +	       && (FP_REG_P (SET_DEST (exp)) || FP_REG_P (SET_SRC (exp))))
-+	CC_STATUS_INIT;
++	m68k_newfpu_update_cc (SET_DEST (exp), SET_SRC (exp));
        /* fmoves to memory or data registers do not set the condition
  	 codes.  */
        else if (FP_REG_P (SET_SRC (exp))
-@@ -4754,6 +4848,10 @@ notice_update_cc (rtx exp, rtx insn)
+@@ -4754,6 +4916,10 @@ notice_update_cc (rtx exp, rtx insn)
  	 the returned value, as for the plain call_value above.  */
        if (GET_CODE (src) == CALL)
  	CC_STATUS_INIT;
@@ -361,7 +438,7 @@ index c572adf8b..740842cf6 100644
        else if (ADDRESS_REG_P (dest))
  	CC_STATUS_INIT;
        else if (dest != pc_rtx)
-@@ -4977,7 +5075,7 @@ standard_68881_constant_p (rtx x)
+@@ -4977,7 +5143,7 @@ standard_68881_constant_p (rtx x)
  
    /* fmovecr must be emulated on the 68040 and 68060, so it shouldn't be
       used at all on those chips.  Also 68080 is faster with the real constants. */
@@ -370,7 +447,7 @@ index c572adf8b..740842cf6 100644
      return 0;
  
    if (! inited_68881_table)
-@@ -5026,6 +5124,431 @@ floating_exact_log2 (rtx x)
+@@ -5026,6 +5192,431 @@ floating_exact_log2 (rtx x)
    return 0;
  }
  
@@ -802,7 +879,7 @@ index c572adf8b..740842cf6 100644
  /* A C compound statement to output to stdio stream STREAM the
     assembler syntax for an instruction operand X.  X is an RTL
     expression.
-@@ -6015,6 +6538,14 @@ m68k_regno_mode_ok (int regno, machine_mode mode)
+@@ -6015,6 +6606,14 @@ m68k_regno_mode_ok (int regno, machine_mode mode)
        if (regno + GET_MODE_SIZE (mode) / 4 <= 16)
  	return !frame_pointer_needed || regno != FRAME_POINTER_REGNUM;
      }
@@ -817,7 +894,7 @@ index c572adf8b..740842cf6 100644
    else if (FP_REGNO_P (regno))
      {
        /* FPU registers, hold float or complex float of long double or
-@@ -7431,6 +7962,9 @@ m68k_conditional_register_usage (void)
+@@ -7431,6 +8030,9 @@ m68k_conditional_register_usage (void)
          if (TEST_HARD_REG_BIT (x, i))
  	  fixed_regs[i] = call_used_regs[i] = 1;
      }
@@ -828,7 +905,7 @@ index c572adf8b..740842cf6 100644
      fixed_regs[PIC_REG] = call_used_regs[PIC_REG] = 1;
  
 diff --git a/gcc/config/m68k/m68k.h b/gcc/config/m68k/m68k.h
-index bf5c4b7bd..cb660cfcd 100644
+index bf5c4b7..11009ce 100644
 --- a/gcc/config/m68k/m68k.h
 +++ b/gcc/config/m68k/m68k.h
 @@ -152,6 +152,9 @@ along with GCC; see the file COPYING3.  If not see
@@ -841,7 +918,7 @@ index bf5c4b7bd..cb660cfcd 100644
        if (TARGET_COLDFIRE)						\
  	{								\
  	  const char *tmp;						\
-@@ -263,11 +266,35 @@ along with GCC; see the file COPYING3.  If not see
+@@ -263,11 +266,36 @@ along with GCC; see the file COPYING3.  If not see
  #define TARGET_COLDFIRE		((m68k_cpu_flags & FL_COLDFIRE) != 0)
  #define TARGET_COLDFIRE_FPU	(m68k_fpu == FPUTYPE_COLDFIRE)
  #define TARGET_68881		(m68k_fpu == FPUTYPE_68881)
@@ -868,6 +945,7 @@ index bf5c4b7bd..cb660cfcd 100644
 +#define NEWFPU_CMP		0x100	/* fcmp and ftst set the FPSR for fbcc */
 +#define NEWFPU_COPY		0x200	/* fload fpa,fpd */
 +#define NEWFPU_STOREM		0x400	/* fstorem.d, floadm.d */
++#define NEWFPU_FLAGS		0x800	/* loads and operations set the FPSR */
 +#define NEWFPU_HAS(X)		((m68k_new_fpu_features & (X)) != 0)
  #define TARGET_FIDOA		((m68k_cpu_flags & FL_FIDOA) != 0)
  #define TARGET_CAS		((m68k_cpu_flags & FL_CAS) != 0)
@@ -878,7 +956,7 @@ index bf5c4b7bd..cb660cfcd 100644
  
  #define TARGET_ISAAPLUS		((m68k_cpu_flags & FL_ISA_APLUS) != 0)
  #define TARGET_ISAB		((m68k_cpu_flags & FL_ISA_B) != 0)
-@@ -311,15 +338,18 @@ along with GCC; see the file COPYING3.  If not see
+@@ -311,15 +339,18 @@ along with GCC; see the file COPYING3.  If not see
  /* target machine storage layout */
  
  /* "long double" is the same as "double" on ColdFire and fido
@@ -900,7 +978,7 @@ index bf5c4b7bd..cb660cfcd 100644
  
  #define BITS_BIG_ENDIAN 1
  #define BYTES_BIG_ENDIAN 1
-@@ -362,8 +392,12 @@ along with GCC; see the file COPYING3.  If not see
+@@ -362,8 +393,12 @@ along with GCC; see the file COPYING3.  If not see
     the address registers numbers 010-017 (8-15),
     and the 68881 floating point registers numbers 020-027 (16-23).
     We also have a fake `arg-pointer' register 030 (24) used for
@@ -915,7 +993,7 @@ index bf5c4b7bd..cb660cfcd 100644
  
  /* All m68k targets (except AmigaOS) use %a5 as the PIC register  */
  #define PIC_OFFSET_TABLE_REGNUM				\
-@@ -387,7 +421,11 @@ along with GCC; see the file COPYING3.  If not see
+@@ -387,7 +422,11 @@ along with GCC; see the file COPYING3.  If not see
    0, 0, 0, 0, 0, 0, 0, 0,      \
                                 \
    /* Arg pointer.  */          \
@@ -928,7 +1006,7 @@ index bf5c4b7bd..cb660cfcd 100644
  
  /* 1 for registers not available across function calls.
     These must include the FIXED_REGISTERS and also any
-@@ -407,7 +445,10 @@ along with GCC; see the file COPYING3.  If not see
+@@ -407,7 +446,10 @@ along with GCC; see the file COPYING3.  If not see
    1, 1, 0, 0, 0, 0, 0, 0,       \
                                  \
    /* Arg pointer.  */           \
@@ -940,7 +1018,7 @@ index bf5c4b7bd..cb660cfcd 100644
  
  #define REG_ALLOC_ORDER		\
  { /* d0/d1/a0/a1 */		\
-@@ -416,8 +457,10 @@ along with GCC; see the file COPYING3.  If not see
+@@ -416,8 +458,10 @@ along with GCC; see the file COPYING3.  If not see
    2, 3, 4, 5, 6, 7,		\
    /* a2-a7/arg */		\
    10, 11, 12, 13, 14, 15, 24,	\
@@ -953,7 +1031,7 @@ index bf5c4b7bd..cb660cfcd 100644
  }
  
  /* On the m68k, ordinary registers hold 32 bits worth;
-@@ -486,11 +529,11 @@ enum reg_class {
+@@ -486,11 +530,11 @@ enum reg_class {
    {0x00000000},  /* NO_REGS */		\
    {0x000000ff},  /* DATA_REGS */	\
    {0x0100ff00},  /* ADDR_REGS */	\
@@ -969,7 +1047,7 @@ index bf5c4b7bd..cb660cfcd 100644
  }
  
  extern enum reg_class regno_reg_class[];
-@@ -693,8 +736,18 @@ __transfer_from_trampoline ()					\
+@@ -693,8 +737,18 @@ __transfer_from_trampoline ()					\
  /* True for integer registers, D0 through D7 and A0 through A7.  */
  #define INT_REGNO_P(REGNO)	IN_RANGE (REGNO, 0, 15)
  
@@ -990,7 +1068,7 @@ index bf5c4b7bd..cb660cfcd 100644
  
  #define REGNO_OK_FOR_INDEX_P(REGNO)			\
    (INT_REGNO_P (REGNO)					\
-@@ -884,7 +937,9 @@ do { if (cc_prev_status.flags & CC_IN_68881)			\
+@@ -884,7 +938,9 @@ do { if (cc_prev_status.flags & CC_IN_68881)			\
   REGISTER_PREFIX"a6", REGISTER_PREFIX"sp",			\
   REGISTER_PREFIX"fp0", REGISTER_PREFIX"fp1", REGISTER_PREFIX"fp2", \
   REGISTER_PREFIX"fp3", REGISTER_PREFIX"fp4", REGISTER_PREFIX"fp5", \
@@ -1001,7 +1079,7 @@ index bf5c4b7bd..cb660cfcd 100644
  
  #define M68K_FP_REG_NAME REGISTER_PREFIX"fp"
  
-@@ -916,7 +971,8 @@ do { if (cc_prev_status.flags & CC_IN_68881)			\
+@@ -916,7 +972,8 @@ do { if (cc_prev_status.flags & CC_IN_68881)			\
     numbers because that maps to numbers beyond FIRST_PSEUDO_REGISTER.
     Instead use the identity mapping.  */
  #define DWARF_FRAME_REGNUM(REG) \
@@ -1012,7 +1090,7 @@ index bf5c4b7bd..cb660cfcd 100644
  /* The return column was originally 24, but gcc used 25 for a while too.
     Define both registers 24 and 25 as Pmode ones and use 24 in our own
 diff --git a/gcc/config/m68k/m68k.md b/gcc/config/m68k/m68k.md
-index 2626991a6..713c7c728 100644
+index 2626991..713c7c7 100644
 --- a/gcc/config/m68k/m68k.md
 +++ b/gcc/config/m68k/m68k.md
 @@ -127,6 +127,8 @@
@@ -1839,7 +1917,7 @@ index 2626991a6..713c7c728 100644
 +;; The three-operand FPU instructions of the 68080 (-mnew-fpu).
 +(include "newfpu.md")
 diff --git a/gcc/config/m68k/m68k.opt b/gcc/config/m68k/m68k.opt
-index 54343ef96..47f20ae42 100644
+index 54343ef..6b6a24b 100644
 --- a/gcc/config/m68k/m68k.opt
 +++ b/gcc/config/m68k/m68k.opt
 @@ -245,3 +245,19 @@ v    be verbose\n
@@ -1860,10 +1938,10 @@ index 54343ef96..47f20ae42 100644
 +With -mnew-fpu, convert the result of every float operation to single precision (slower). Default: only at conversions from double to float.
 +
 +mnew-fpu-features=
-+Target RejectNegative Joined UInteger Var(m68k_new_fpu_features) Init(0x7fb)
-+With -mnew-fpu, set what the core supports: 1=d16(An) 2=d8(An,Xn) 4=full extension 8=absolute 16=pc-relative 32=long/single immediate 64=double immediate 128=Dn 256=fcmp/ftst set FPSR 512=fload fpa,fpd 1024=fstorem/floadm.
++Target RejectNegative Joined UInteger Var(m68k_new_fpu_features) Init(0xffb)
++With -mnew-fpu, set what the core supports: 1=d16(An) 2=d8(An,Xn) 4=full extension 8=absolute 16=pc-relative 32=long/single immediate 64=double immediate 128=Dn 256=fcmp/ftst set FPSR 512=fload fpa,fpd 1024=fstorem/floadm 2048=loads and operations set FPSR (no ftst after them; checked on core 13035, core 12953 did not set it). Default 4091; 2043 is the default without 2048.
 diff --git a/gcc/config/m68k/m68kamigaos.h b/gcc/config/m68k/m68kamigaos.h
-index 68c1f9004..a564b7f29 100644
+index 68c1f90..a564b7f 100644
 --- a/gcc/config/m68k/m68kamigaos.h
 +++ b/gcc/config/m68k/m68kamigaos.h
 @@ -518,7 +518,8 @@ if (target_flags & (MASK_RESTORE_A4|MASK_ALWAYS_RESTORE_A4)) \
@@ -1891,10 +1969,10 @@ index 68c1f9004..a564b7f29 100644
     that can be used in various specifications like CC1_SPEC.  Its definition
 diff --git a/gcc/config/m68k/newfpu.md b/gcc/config/m68k/newfpu.md
 new file mode 100644
-index 000000000..31750f7eb
+index 0000000..325df20
 --- /dev/null
 +++ b/gcc/config/m68k/newfpu.md
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,363 @@
 +;; The three-operand FPU instructions of the 68080 ($FCxx/$FDxx), -mnew-fpu.
 +;; Copyright (C) 2026 Free Software Foundation, Inc.
 +;;
@@ -1961,10 +2039,11 @@ index 000000000..31750f7eb
 +}
 +  [(set_attr "type" "fmove")])
 +
-+;; Compare and test.  The result goes to the FPSR, for fbcc and fscc.  The
-+;; decoder sheet says that fload, fadd, fsub, fmul and fneg set the condition
-+;; codes too, core 12953 did not.  Nothing here relies on either: see
-+;; notice_update_cc.
++;; Compare and test.  The result goes to the FPSR, for fbcc and fscc.  Loads
++;; and operations set the FPSR for their result too (checked on core 13035;
++;; core 12953 did not, the cores in between are not known), fstore, fstorem and
++;; floadm leave it alone.  final leaves out an ftstn of the last result, see
++;; m68k_newfpu_update_cc.  -mnew-fpu-features without NEWFPU_FLAGS keeps it.
 +
 +(define_insn "*newfpu_tst<mode>"
 +  [(set (cc0)
@@ -2258,7 +2337,7 @@ index 000000000..31750f7eb
 +  "* return m68k_newfpu_output_load (\"fintn\", operands, 1, \",%0\");"
 +  [(set_attr "type" "fneg")])
 diff --git a/gcc/config/m68k/t-amigaos b/gcc/config/m68k/t-amigaos
-index 637d724c5..4105f246e 100755
+index 637d724..4105f24 100755
 --- a/gcc/config/m68k/t-amigaos
 +++ b/gcc/config/m68k/t-amigaos
 @@ -42,9 +42,17 @@ amigacollect2.o: amigacollect2.c
@@ -2283,7 +2362,7 @@ index 637d724c5..4105f246e 100755
 +                      *mcpu=68080 *mcpu=68080/m68881 *mcpu=68080/mnew-fpu \
 +                      fbaserel32/mcpu=68080/m68881/mnew-fpu
 diff --git a/gcc/doc/invoke.texi b/gcc/doc/invoke.texi
-index 9081fe46b..929776de9 100644
+index 9081fe4..cff492a 100644
 --- a/gcc/doc/invoke.texi
 +++ b/gcc/doc/invoke.texi
 @@ -804,6 +804,7 @@ Objective-C and Objective-C++ Dialects}.
@@ -2294,7 +2373,7 @@ index 9081fe46b..929776de9 100644
  -malign-int  -mstrict-align  -msep-data  -mno-sep-data @gol
  -mshared-library-id=n  -mid-shared-library  -mno-id-shared-library @gol
  -mxgot -mno-xgot}
-@@ -17192,6 +17193,36 @@ and above, and for ColdFire devices that have an FPU@.  It defines the
+@@ -17192,6 +17193,39 @@ and above, and for ColdFire devices that have an FPU@.  It defines the
  macro @code{__HAVE_68881__} on M680x0 targets and @code{__mcffpu__}
  on ColdFire targets.
  
@@ -2327,12 +2406,15 @@ index 9081fe46b..929776de9 100644
 +@item -mnew-fpu-features=@var{mask}
 +@opindex mnew-fpu-features
 +What the core supports, for tests.  See @file{config/m68k/m68k.opt}.
++@option{-mnew-fpu-features=2043} is the default without bit 2048: an
++@code{ftst} before every branch on a result, for a core whose loads and
++operations do not set the floating-point condition codes.
 +
  @item -msoft-float
  @opindex msoft-float
  Do not generate floating-point instructions; use library calls instead.
 diff --git a/gcc/gcc.c b/gcc/gcc.c
-index 586f40df0..afdaa7310 100644
+index 586f40d..afdaa73 100644
 --- a/gcc/gcc.c
 +++ b/gcc/gcc.c
 @@ -10139,6 +10139,43 @@ driver_get_configure_time_options (void (*cb) (const char *option,
@@ -2380,7 +2462,7 @@ index 586f40df0..afdaa7310 100644
    char * p;
    if (standard_libexec_prefix)
 diff --git a/gcc/reload1.c b/gcc/reload1.c
-index 3e58a78aa..3cada9cee 100644
+index 3e58a78..3cada9c 100644
 --- a/gcc/reload1.c
 +++ b/gcc/reload1.c
 @@ -824,6 +824,7 @@ fix_invalid_addresses (rtx_insn * insn)
