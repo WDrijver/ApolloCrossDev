@@ -309,6 +309,7 @@ uint8_t ApolloKeyboardToUnicode(uint8_t KeyboardAmiga);
 void ApolloCopyBlock( _A0(uint8_t *s), _A1(uint8_t *d), _D3(ULONG size));
 void ApolloCopyBlock32(_A0(uint8_t *s), _A1(uint8_t *d), _D3(ULONG size));
 void ApolloCopyLongs(_A0(uint8_t *s), _A1(uint8_t *d), _D3(ULONG size));
+void ApolloCopyLongsToPort(_A0(uint8_t *s), _A1(uint8_t *port), _D3(ULONG size));	// every LONG to the same register
 void ApolloFillLongs(_A1(uint8_t *d), _D4(ULONG value), _D3(ULONG size));
 
 void ApolloEndianSwapWordBuffer(_A0(uint8_t *s), _D0(uint32_t l));
