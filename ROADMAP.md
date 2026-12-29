@@ -35,6 +35,9 @@ The progress tracker for the toolchain. Keep it current.
       come in a pull request of their own.
 - [ ] libnix `printf` hangs on denormal doubles on a V4 (the core treats them
       as 0, and `__vfprintf_total_size.c` loops on them). Not new.
+- [ ] newlib `setjmp`/`longjmp` with the old FPU code don't save FP2-FP7: doubles
+      kept in registers can be wrong after a `longjmp`. Not new; the new-FPU set
+      does save them.
 - [ ] clib2 in the Stable and Base scripts: probably stops at the
       `arc4random` type like Dev did (fixed there in PR #50). Not run yet.
 - [ ] GCC 13.x / 15.2: still beta; decide what "out of beta" needs.

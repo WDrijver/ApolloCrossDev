@@ -169,6 +169,8 @@ cd $SOURCES/amiga-gcc/projects/newlib-cygwin
 git apply $ARCHIVES/patches/newlib-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 cd $SOURCES/amiga-gcc/projects/libnix
 git apply $ARCHIVES/patches/libnix-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+# The stack swap at startup changed a2: programs with their own __stack stopped before main(). See the patch's header.
+git apply $ARCHIVES/patches/libnix-stackswap-regs-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 cd $SOURCES/amiga-gcc/projects/clib2
 git apply $ARCHIVES/patches/clib2-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 

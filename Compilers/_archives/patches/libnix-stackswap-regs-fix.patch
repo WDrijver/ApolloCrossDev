@@ -1,0 +1,38 @@
+libnix: the stack swap at startup changed a2 behind the compiler's back.
+
+StackSwap() loads its arguments into a2 and a6 with asm statements that don't
+say so, and doesn't save them. A caller that doesn't use a2 itself then
+returns with a changed a2. __stkinit() is called from __callfuncs(), which
+walks the list of startup functions with a2: the program stops before main().
+
+The existing libraries happen to save a2 in __stkinit(). The new-FPU set
+(-m68080) does not: there a program with its own __stack that is larger
+than the stack it was started with stops at startup.
+
+Example (-noixemul -m68080 -m68881, started with a stack below 1 MB):
+
+    #include <stdio.h>
+    unsigned long __stack = 1048576;
+    extern void __stkinit (void);
+    void *x = __stkinit;
+    int main (void) { printf ("main reached\n"); return 0; }
+
+--- a/sources/misc/swapstack.c
++++ b/sources/misc/swapstack.c
+@@ -52,11 +52,12 @@
+ 	Enable();
+ }
+ 
+-// performs no push/pop of a2/a6, it's not necessary...
++// __stkswap takes its arguments in a2/a6. The clobbers make the compiler save
++// both: without them the caller of __stkinit could get back a changed a2.
+ __attribute((noinline)) void StackSwap(volatile struct StackSwapStruct *newStack) {
+-	asm("move.l %0,a2"::"r" (newStack));
+-	asm("move.l %0,a6"::"r" (SysBase));
+-	__stkswap();
++	asm volatile("move.l %0,a2\n\tmove.l %1,a6\n\tjbsr ___stkswap"
++		:: "r" (newStack), "r" (SysBase)
++		: "d0", "d1", "a0", "a1", "a2", "a6", "cc", "memory");
+ }
+ 
+ /*
