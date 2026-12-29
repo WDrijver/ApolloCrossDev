@@ -92,3 +92,13 @@ line.
 - Patched against stock on 10 real sources with `-m68020`: byte-identical.
 
 Not reported to Frank Wille yet.
+
+## Added in ApolloCrossDev: MOVE3Q (2026-12-29)
+
+`vasm2_0g-apollo-move3q.patch`, applied after the two above, changes only `cpus/m68k/opcodes.h`:
+
+- `move3q #x,<memory>` (also spelled `mov3q`) writes -1 or 1 to 7 as a long, in one word. It needs
+  a 68080 core that has it: it is in the decoder sheet of core 13012, but core 13020 does not store
+  anything yet (measured on a V4, 2026-12-29). vasm never turns a `move.l` into it by itself.
+- `move.l` to and from `b0`-`b7` is an error now. Its opcodes became MOVE3Q and MOVE.B in core 13011.
+- The LineA `mov3q` (cores 10280-10904) is gone.

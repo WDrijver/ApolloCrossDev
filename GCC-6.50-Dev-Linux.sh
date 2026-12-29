@@ -171,6 +171,14 @@ echo -e "\e[0m\e[36mApplying the ira buffer overrun fixes\e[0m"
 cd $SOURCES/amiga-gcc/projects/ira
 git apply $ARCHIVES/patches/ira-macos-fortify-fixes.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# m68k: -mmove3q, small constants to memory with MOVE3Q (no core stores correctly yet), and
+# the assembler/disassembler side in binutils. Off by default. See the patches' headers.
+echo -e "\e[0m\e[36mApplying the m68k -mmove3q patches\e[0m"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/m68k-move3q.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+cd $SOURCES/amiga-gcc/projects/binutils
+git apply $ARCHIVES/patches/binutils-68080-move3q.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 # Apply Patches for ISL
 echo -e "\e[0m\e[36mApplying Patches for ISL"
 cd $ARCHIVES/isl
@@ -195,6 +203,8 @@ cd vasm
 patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-pcdest.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 # -m68080: sub.l #w stays sub (addiw.l #-w inverts C and X); move.l #-128..127,Dn becomes moveq
 patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-subflags-moveq.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
+# -m68080: move3q; move.l with b0-b7 is an error, its opcodes are MOVE3Q and MOVE.B now
+patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-move3q.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 make CPU=m68k SYNTAX=mot >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 cp -f vasmm68k_mot $PREFIX/bin/vasmm68k_mot >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 cp -f vobjdump $PREFIX/bin/vobjdump >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log

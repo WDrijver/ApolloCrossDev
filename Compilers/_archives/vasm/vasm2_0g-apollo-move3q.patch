@@ -1,0 +1,47 @@
+MOVE3Q for -m68080, and no more B register moves on its opcodes.
+
+MOVE3Q #x,<ea> (0001 xxx0 01 + ea, one word) writes a long of -1 or 1 to 7 to
+memory; field value 0 stands for -1. It is in the 68080 decoder sheet of core
+13012 (core 13020 does not store anything yet: V4 test, 2026-12-29) and took over opcodes that vasm still used for the B registers:
+
+    move.l (a0)+,b0    ->  1058   on core 13011+: move3q #-1,(a0)+
+    move.l b0,(a0)+    ->  10C8   on core 13011+: a MOVE.B
+
+vasm gave no warning. Both forms are now an error ("illegal operand types");
+load A8-A15 through A0-A7 with LEA instead.
+
+New: move3q, with mov3q as a second name, for memory destinations. The old
+LineA form of mov3q (A050, cores 10280-10904 only) is gone. move.l is never
+turned into move3q by itself: older cores run other code for these words.
+ColdFire mov3q is unchanged.
+
+--- a/cpus/m68k/opcodes.h
++++ b/cpus/m68k/opcodes.h
+@@ -1644,16 +1644,13 @@
+   "mov",      {R_,_MASK},   {{SEA,NOP},        {0xad00,0},1|L|S_NONE,mgas|mcfmac|mcfemac},
+   "mov",      {IM,_MASK},   {{SEA,NOP},        {0xad00,0},1|L|S_NONE,mgas|mcfmac|mcfemac},
+   "mov3q",    {QI,AL},      {{M3Q,SEA},        {0xa140,0},1|L|S_NONE,mcfb|mcfc},
+-  "mov3q",    {QI,AL},      {{M3Q,SEA},        {0xa040,0},1|L|S_NONE,apollo},
+-  "mov3q",    {QI,VX},      {{M3Q,SEA},        {0xa040,0},2|L|S_NONE,apollo|mbanked},
++  "mov3q",    {QI,AM},      {{M3Q,SEA},        {0x1040,0},1|L|S_NONE,apollo},
+   "movclr",   {_ACCX,R_},   {{AHI,RL4},        {0xa1c0,0},1|L|S_NONE,mcfemac},
+   "move",     {A_,AL},      {{RLO,MEA},        {0x0008,0},1|WL|S_MOVE,m68000up|mcf},
+   "move",     {A_,NI},      {{RLO,MEA},        {0x0008,0},1|WL|S_MOVE,apollo},
+   "move",     {AY,A_},      {{SEA,RHI},        {0x0040,0},1|WL|S_MOVE,m68000up|mcf},
+   "move",     {DA,AD},      {{SEA,MEA},        {0x0000,0},1|BWL|S_MOVE,m68000up|mcf},
+   "move",     {DA,DN},      {{SEA,MEA},        {0x0000,0},1|BWL|S_MOVE,apollo},
+-  "move",     {B_,AD},      {{RLO,MEA},        {0x1008,0},1|L|S_NONE,apollo},
+-  "move",     {DA,B_},      {{SEA,RHI},        {0x1040,0},1|L|S_NONE,apollo},
+   "move",     {_CCR,D_},    {{NOP,SEA},        {0x42c0,0},1|W|S_NONE,mcf},
+   "move",     {_CCR,AD},    {{NOP,SEA},        {0x42c0,0},1|W|S_NONE,m68010up},
+   "move",     {_CCR,NI},    {{NOP,SEA},        {0x42c0,0},1|W|S_NONE,apollo},
+@@ -1690,8 +1687,7 @@
+   "move",     {VX,VX},      {{SEA,MEA},        {0x0000,0},2|BWL|S_MOVE,apollo|mbanked},
+   "move",     {VX,A_},      {{SEA,RHI},        {0x0040,0},2|WL|S_MOVE,apollo|mbanked},
+   "move",     {A_,VX},      {{RLO,MEA},        {0x0008,0},2|WL|S_MOVE,apollo|mbanked},
+-  "move",     {B_,VX},      {{RLO,MEA},        {0x1008,0},2|L|S_NONE,apollo|mbanked},
+-  "move",     {VX,B_},      {{SEA,RHI},        {0x1040,0},2|L|S_NONE,apollo|mbanked},
++  "move3q",   {QI,AM},      {{M3Q,SEA},        {0x1040,0},1|L|S_NONE,apollo},
+   "move2",    {AY,RR},      {{SEA,MV2},        {0x0e00,0x0011},2|BWL|S_STD,apollo},
+   "move2",    {RR,NI},      {{MV2,SEA},        {0x0e00,0x0811},2|BWL|S_STD,apollo},
+   "movea",    {AY,A_},      {{SEA,RHI},        {0x0040,0},1|WL|S_MOVE,m68000up|mcf},

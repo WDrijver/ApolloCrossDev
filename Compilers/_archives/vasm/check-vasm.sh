@@ -16,6 +16,11 @@ c() { # kind name cpu expected-hex source-line [source-line]
   if [ "$got" = "$want" ]; then echo "PASS $kind $name ($want)"
   else echo "FAIL $kind $name: got $got, want $want"; fail=$((fail+1)); fi
 }
+r() { # name cpu source-line: vasm must refuse the line
+  printf '%s\n' "$3" > "$T/t.s"
+  if "$V" -quiet "$2" -Fbin -o "$T/t.bin" "$T/t.s" >"$T/log" 2>&1
+  then echo "FAIL fix  $1: accepted"; fail=$((fail+1)); else echo "PASS fix  $1 (refused)"; fi
+}
 #  PC-relative destinations are opt-in (OPT OA+) on -m68080
 c fix  "move.b full-format source,label stays abs.l" -m68080 13f001b0 "	move.b	(table.l,d0.w),dest"
 c fix  "addq.l #1,label stays abs.l"                 -m68080 52b9     "	addq.l	#1,dest"
@@ -28,6 +33,20 @@ c ctrl "add.l #1000,d1 still becomes addiw.l"        -m68080 06c103e8     "	add.
 c fix  "move.l #5,d0 becomes moveq"                  -m68080 7005 "	move.l	#5,d0"
 c fix  "move.l #-128,d3 becomes moveq"               -m68080 7680 "	move.l	#-128,d3"
 c ctrl "move.l #128,d4 stays move.l"                 -m68080 283c00000080 "	move.l	#128,d4"
+#  MOVE3Q (sheet of core 13012): a long of -1 or 1 to 7 to memory, one word
+c fix  "move3q #1,(a0)"                              -m68080 1250 "	move3q	#1,(a0)"
+c fix  "move3q #-1,-(sp) writes field 0"             -m68080 1067 "	move3q	#-1,-(sp)"
+c fix  "mov3q.l #7,d16(a0)"                          -m68080 1e680004 "	mov3q.l	#7,4(a0)"
+c fix  "move3q #5,abs.l"                             -m68080 1a7912345678 "	move3q	#5,\$12345678"
+c ctrl "move.l #1,(a0) stays move.l"                 -m68080 20bc00000001 "	move.l	#1,(a0)"
+c ctrl "ColdFire mov3q is unchanged"                 -m5407  a350 "	mov3q	#1,(a0)"
+r "move3q to a data register"                        -m68080 "	move3q	#1,d0"
+r "move3q to an address register"                    -m68080 "	move3q	#1,a0"
+r "move3q #0"                                        -m68080 "	move3q	#0,(a0)"
+#  move.l with b0-b7: these opcodes are MOVE3Q and MOVE.B on core 13011+
+r "move.l (a0)+,b0"                                  -m68080 "	move.l	(a0)+,b0"
+r "move.l b0,(a0)+"                                  -m68080 "	move.l	b0,(a0)+"
+r "move.l d0,b1"                                     -m68080 "	move.l	d0,b1"
 #  other CPUs are unchanged
 c ctrl "-m68020 add.l stays add.l"                   -m68020 d2bc000003e8 "	add.l	#1000,d1"
 c ctrl "-m68020 label destination stays abs.l"       -m68020 13f001b0 "	move.b	(table.l,d0.w),dest"
