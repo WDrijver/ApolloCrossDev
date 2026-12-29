@@ -17,9 +17,10 @@ The progress tracker for the toolchain. Keep it current.
       the core developer.
 - [ ] vasm: mnemonics for 128-bit AMMX, so the `V_` macros in
       `ApolloCrossDev_LibASM.s` can go.
-- [ ] C++ exceptions: two fixes for GCC-6.50-Dev (`bbb-eh-handler-live-fix`,
-      `libgcc-unwind-fpu-regs-fix`). Stable and Base probably have the same
-      faults: not checked.
+- [ ] C++ exceptions: three fixes for GCC-6.50-Dev (`bbb-eh-handler-live-fix`,
+      `libgcc-unwind-fpu-regs-fix`, `dwarf2out-eh-frame-align-fix`). C++ code
+      must be compiled again. Stable and Base probably have the same faults:
+      not checked.
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
 - [ ] MOVE3Q (decoder sheet of core 13012): `-mmove3q` in GCC-6.50-Dev, `move3q`
       in vasm and gas. Core 13020 stores nothing
@@ -32,10 +33,6 @@ The progress tracker for the toolchain. Keep it current.
 - [ ] Accuracy of the maths libraries on the V4: division (about 40 bits) and
       square root (about 32 bits) limit them. Numbers and plan:
       `Docs/new-fpu-and-128bit-plan.md`, A4 and step 4.
-- [ ] C++ exceptions: `bbb-opts.c` deletes register loads that only a handler
-      uses (crash), and the unwinder of libgcc overwrites saved FPU registers
-      (wrong `double` values after a `catch`). Older than PR #47; the fixes
-      come in a pull request of their own.
 - [ ] libnix `printf` hangs on denormal doubles on a V4 (the core treats them
       as 0, and `__vfprintf_total_size.c` loops on them). Not new.
 - [ ] clib2 in the Stable and Base scripts: probably stops at the

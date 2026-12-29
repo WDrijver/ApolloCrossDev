@@ -169,6 +169,11 @@ echo -e "\033[0m\033[36m   * Applying the exception unwinder fix for FPU registe
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/libgcc-unwind-fpu-regs-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# Exception tables: a start on 4n+2 made the unwinder miss saved registers. See the patch's header.
+echo -e "\033[0m\033[36m   * Applying the exception table alignment fix"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/dwarf2out-eh-frame-align-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
 # m68k setmem: the fill word for an inline memset with a fill byte of 0x80-0xFF
 # overflowed an int; depending on the host compiler cc1 then hit an ICE. See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the m68k memset fill word fix"
