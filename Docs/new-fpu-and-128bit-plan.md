@@ -1,9 +1,14 @@
 # From the old FPU to the new FPU, and better 68080 / 128-bit AMMX code
 
-A plan for GCC 6.50 Dev, written 2026-12-26. It belongs to `-mnew-fpu`
-(`Compilers/_archives/patches/m68k-new-fpu.patch` and
-`binutils-68080-new-fpu.patch`, branch `claude/new-fpu`). The normal
-GCC-6.50-Dev is not changed by any of this.
+A plan for GCC 6.50 Dev, written 2026-12-26, updated 2026-12-29: parts A2 and
+A4 are done, and the new FPU is now the default for `-m68080` with an FPU.
+The patches are `m68k-new-fpu.patch`, `binutils-68080-new-fpu.patch`,
+`newlib-new-fpu.patch`, `libnix-new-fpu.patch` and `clib2-new-fpu.patch` in
+`Compilers/_archives/patches`.
+
+**FPU programs built with `-m68080 -m68881` need core 12969 or newer.** For
+older cores compile and link with `-mno-new-fpu`: same code and libraries as
+before.
 
 - **Old FPU**: the 68881 instructions, opcodes `$F2xx`/`$F3xx`, FP0-FP7.
 - **New FPU**: the three-operand instructions, opcodes `$FCxx`/`$FDxx`,
@@ -14,17 +19,12 @@ GCC-6.50-Dev is not changed by any of this.
 
 ## Summary
 
-1. With `-mnew-fpu`, the compiler itself emits almost only new FPU code:
-   11,978 new instructions against about 950 old ones (counted, `-O2`).
-   What is left is conditional branches and sets (`fbcc`/`fscc`), and
-   `long double` in memory (`fmove.x`).
-2. **Most of the old FPU code in a finished program comes from the prebuilt
-   libraries**, not from the compiler: libm alone has 11,561 old
-   instructions. They are also the part that gives wrong digits: on this core
-   `fmovem.x` and `fmove.x` to memory lose the low 5 bits of a double, and the
-   libraries save FP2-FP7 that way.
-3. So the order is: libraries first, `long double` second, and `fbcc` last,
-   because the core has no new instruction for it yet.
+1. **Done:** the compiler and all libraries it links use the new FPU. Only
+   conditional branches and sets (`fbcc`/`fscc`) and the moves of the control
+   registers are still old opcodes, because they have no new form.
+2. **Done:** `long double` is 64 bits with the new FPU. It is an ABI change:
+   rebuild all files of a program together.
+3. **Open:** the accuracy of the maths library: see "Accuracy" in A4.
 4. For integer and AMMX code, the best value for little work is: accept PR
    #45 (no memory-indirect operands), `moviw.l`, `clr16`/`move16` in
    `memset`/`memcpy`/struct copies, and a corrected pipeline model.
@@ -40,7 +40,7 @@ Counted at `-O2 -m68080 -m68881 -mnew-fpu`.
 |---|---|---|---|---|---|
 | `fbcc` (branch on an FPU compare) | 352 | `m68k.md`: the `beq` ... `bunge` patterns, `OUTPUT_JUMP` and `fj..` | NEWFPU has FCMP and FTST but no branch. `fcmpn` and `ftstn` set the FPSR, and `fbcc` reads it | None in sheet 5: a question for the core developer. For sign tests under `-ffast-math`: see A3 | Small once an instruction exists |
 | `fscc` (set on an FPU compare) | 46 | `m68k.md`: `cstore<mode>4` and the `s..` patterns | As above | As above | Small |
-| `fmove.x` with memory | 546 | `m68k.md`: `movxf`; `m68k_newfpu_mem_p` refuses XFmode | `long double` is a 12-byte XFmode value. NEWFPU has only long, single and double in memory | Make `long double` 64 bits: see A2 | Medium: an ABI change |
+| `fmove.x` with memory | 0 (was 546) | | Done: `long double` is 64 bits | | |
 | 68881 code in `asm` statements | a few | The user's source, `math-68881.h` | The compiler doesn't look inside `asm` | Rewrite `math-68881.h` for `__M68K_NEW_FPU__` | Small |
 
 Already converted, with nothing of the old form left in the count:
@@ -54,18 +54,15 @@ Already converted, with nothing of the old form left in the count:
 | Saving FP2-FP7 in prologue and epilogue (`fmovem.x`) | `fstorem.d` / `floadm.d`: exact, and 8 instead of 12 bytes a register | `m68k_newfpu_save_regs` |
 | `sin`, `cos`, `log`, `exp` ... under `-ffast-math` | Library calls. NEWFPU has none of them, and the old ones are inexact on this core: `flognp1` returns ln(x), and `ftan` of a NaN stops the core | `TARGET_OLD_68881` in `m68k.md` |
 
-### A2. `long double`
+### A2. `long double` (done)
 
 An FP register of this core holds a double. `fmove.x` to memory writes 8 of
-the 12 bytes and loses the low 5 bits (measured), so `long double` is now
-*less* exact than `double` once it passes through memory.
+the 12 bytes and loses the low 5 bits (measured), so `long double` was *less*
+exact than `double` once it passed through memory.
 
-Proposal: `-mlong-double-64`, on by default with `-mnew-fpu`. Set
-`LONG_DOUBLE_TYPE_SIZE` to 64 in `m68k.h`, and define `__LONG_DOUBLE_64__`
-for the headers. This removes all `fmove.x`, and the XFmode helpers of libgcc
-are no longer called. It is an ABI change for `long double` only: arguments,
-struct layout and `printf("%Lf")`. Libraries must be built the same way, so it
-belongs in the new multilib of A4. In new code, use `double`.
+Now `LONG_DOUBLE_TYPE_SIZE` is 64 with the new FPU, and an FP register counts
+as 8 bytes everywhere in the compiler, also for `__builtin_apply` and for the
+unwinder of C++ exceptions. `-mno-new-fpu` keeps the 96-bit type.
 
 ### A3. Conditional branches
 
@@ -98,33 +95,43 @@ Options, best first:
    the `fbcc`. The model has the FCMP latency; `fbcc` patterns are not tied to
    it. Look at this when the pipeline model is corrected (C2).
 
-### A4. In the prebuilt libraries
+### A4. In the prebuilt libraries (done)
 
-`-m68080 -m68881` links the `libm020/libm881` libraries (checked in a link
-map). `-print-multi-directory` prints `.`, which is misleading. Old FPU
-instructions in the installed libraries (counted; data that looks like code
-can add a few):
+There is a new library set for `-m68080 -m68881`, in
+`lib/libm020/libm881/libnfpu` (and `lib/libb/...` for `-fbaserel`). It is
+68080 code; the other sets are 68020 code and do not change. When the new FPU
+is on, the compiler passes `-fl libnfpu` to the linker. A library without a
+copy there comes from the parent folder, so a new library needs a second copy
+only if it has FPU code.
 
-| Library | Objects with old FPU | Instructions | Largest users |
-|---|---|---|---|
-| newlib `libm.a` | 246 of 346 | 11,561 | Bessel functions, `pow`, `lgamma` |
-| libnix `libm.a` | 164 of 222 | 3,018 | `erf`, `expm1`, `log1p`, `cbrt`, `printf` size count |
-| clib2 `libm.a` | 87 of 93 | 2,409 | `erf`, `expm1`, `tan` |
-| SDL_mixer | 11 of 21 | 2,032 | `effect_position` |
-| libgcc | 35 of 94 | 1,409 | complex multiply and divide (`_muldc3`, `_divdc3`, `_mulxc3` ...), `xfpgnulib` |
-| newlib `libc.a` | 42 of 431 | 374 | `dtoa`, `ecvtbuf`, `ldexp`, `modf` |
-| SDL | 3 of 60 | 251 | audio conversion, gamma, YUV |
+FPU instructions before and after (counted by opcode word; "tables" are
+numbers that look like code):
 
-libstdc++ was not counted: the disassembler reads it as one object. The other
-prebuilt libraries (freetype, vorbis, ffmpeg, timidity) were not counted.
+| Library | Old FPU, old set | Old FPU, new set | `fbcc`, `fscc`, control registers | New FPU |
+|---|---|---|---|---|
+| newlib `libm.a` | 11,207 | 0 (2 tables) | 364 | 10,138 |
+| newlib `libc.a` | 727 | 0 | 119 | 636 |
+| clib2 `libm.a` | 8,449 | 0 (4 tables) | 291 | 8,036 |
+| clib2 `libc.a` | 2 | 0 | 0 | 2 |
+| libnix `libm.a` | 2,929 | 0 (1 table) | 94 | 2,704 |
+| libgcc | 1,222 | 0 | 122 | 718 |
+| libstdc++ | 331 | 0 (11 tables) | 31 | 222 |
 
-| Part | Source | What to do | Effort |
-|---|---|---|---|
-| New multilib | `gcc/config/m68k/t-amigaos`: `MULTILIB_OPTIONS`, `MULTILIB_DIRNAMES`; the `-fl` rules in `m68kamigaos.h` (line 520) | Add a directory for `-m68080 -m68881 -mnew-fpu`. This also gives the libraries 68080 integer code for the first time: they are 68020 code now | Medium |
-| libgcc | `libgcc/libgcc2.c` (complex), `libgcc/config/m68k/fpgnulib.c` through `t-floatlib` | Rebuild. The C code needs no change. `fpgnulib.c` is soft-float: with an FPU only the integer/float helpers and the XFmode ones are used, and A2 makes the last ones unnecessary | Small |
-| newlib and libnix maths, libc `dtoa` | `newlib/libm/{math,common,complex}`, libnix `math` | Rebuild, then replace the functions that depend on correct rounding: see below | Large |
-| `sin`, `exp`, `log`, `pow` in libnix | They call mathieeedoubtrans.library | Nothing in the compiler: ApolloOS on the redesign branch already has these libraries on the new FPU | None |
-| SDL, SDL_mixer and other extras | The install scripts, part 6 | Rebuild with the option | Small |
+(An earlier version of this table gave 2,409 for clib2: that was wrong.)
+
+- `setjmp`/`longjmp` of the new sets save FP2-FP7 with `fstorem.d`. The old
+  newlib and libnix sets do not save them, which is an existing fault.
+- clib2's maths for the 68881 uses `fsin`, `fetox` and 80-bit registers. The
+  new set uses its portable C functions, those of the PowerPC build.
+- Porting libraries with FPU code get two copies: SDL, SDL_mixer, SDL_ttf,
+  Vorbis (3 libraries), PNG, JPEG and Lua. The others (Ogg, zlib, MiniZip,
+  FreeType, SDL_net, SDL_image, Timidity) have none and keep one copy.
+- `-fbaserel32` and `-resident32` have no FPU library set and stay on the old
+  FPU.
+- libnix takes `sin`, `exp`, `log` and `pow` from
+  mathieeedoubtrans.library, so they are as good as that library.
+
+@@ACC@@
 
 **Rebuilding alone is not enough for the maths.** `fadd` and `fsub` truncate,
 `fdiv` has about 40 correct bits and `fsqrt` about 29 to 32 (measured). msun
