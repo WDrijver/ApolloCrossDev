@@ -158,12 +158,6 @@ echo -e "\033[0m\033[36m   * Applying the m68k peephole2 overlapping copy fix"
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/m68k-peephole2-overlap-copy-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
-# m68k setmem: the fill word for an inline memset with a fill byte of 0x80-0xFF
-# overflowed an int; depending on the host compiler cc1 then hit an ICE. See the patch's header.
-echo -e "\033[0m\033[36m   * Applying the m68k memset fill word fix"
-cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
-
 # bbb-opts: registers that only an exception handler reads lost their loads (-fbbb=e), so a C++
 # program that catches an exception could crash. See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the exception handler fix for bbb-opts"
@@ -174,6 +168,12 @@ git apply $ARCHIVES/patches/bbb-eh-handler-live-fix.patch >>$LOGFILES/part4.log 
 echo -e "\033[0m\033[36m   * Applying the exception unwinder fix for FPU registers"
 cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/libgcc-unwind-fpu-regs-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+
+# m68k setmem: the fill word for an inline memset with a fill byte of 0x80-0xFF
+# overflowed an int; depending on the host compiler cc1 then hit an ICE. See the patch's header.
+echo -e "\033[0m\033[36m   * Applying the m68k memset fill word fix"
+cd $SOURCES/amiga-gcc/projects/gcc
+git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
 echo -e "\033[0m\033[36m   * Overview of the Applied Patches:\033[0m"
 git diff --stat 
