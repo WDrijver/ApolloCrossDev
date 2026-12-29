@@ -261,11 +261,14 @@ old_fpu_copy() {
   env PATH=$PREFIX/bin:$PATH make CC="$PREFIX/bin/$TARGET-gcc -mno-new-fpu" "$@"
 }
 
-# SDL itself: amiga-gcc builds it for the 68030
+# SDL itself: amiga-gcc builds it for the 68030. It is in $PREFIX/lib too, which the linker
+# searches first, so the new copy goes to both places
+mkdir -p $PREFIX/lib/libm020/libm881/libnfpu
 for d in $SOURCES/amiga-gcc/build*/libSDL12; do
   make -C $d clean >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
   make -C $d CPU=68080 PREFX=$PREFIX PREF=$PREFIX >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
   cp -f $d/libSDL.a $NFPU_LIB >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+  cp -f $d/libSDL.a $PREFIX/lib/libm020/libm881/libnfpu >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 done
 
 # Porting libs built from source (same CPU/FPU/libc as the Makefile template)
