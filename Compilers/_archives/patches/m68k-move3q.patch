@@ -1,0 +1,117 @@
+m68k: -mmove3q, use MOVE3Q of the 68080 to store small constants.
+
+MOVE3Q (68080 core 13011 and newer) writes a long of -1 or 1 to 7 to memory
+with one word. With -mmove3q GCC uses it for
+
+    move.l #x,<mem>    6 bytes + address  ->  2 bytes + address
+    pea x.w            4 bytes            ->  2 bytes (move3q #x,-(sp))
+
+through the existing ColdFire mov3q code, for memory destinations only.
+
+Off by default. On an older core the same words load one of A8-A15 from
+memory: no trap, but the constant is never stored. Needs -m68080 (an error
+otherwise) and binutils-68080-move3q.patch for the assembler.
+
+The condition codes after MOVE3Q are not to be used, so notice_update_cc
+forgets what it knows after a constant went to memory.
+
+Example:
+
+    extern void g (int, int);
+    void f (int *p) { *p = 1; g (7, -1); }
+
+Checked on 290 C files (FreeType, FLAC, Vorbis, zlib, Lua, MikMod; -O2
+-m68080 -m68881): without the option the output is identical to that of the
+unpatched compiler; with it 2870 MOVE3Q, code size 1483972 -> 1476248 bytes
+(-0.52%). Host check only: not yet run on a V4, no cycles measured.
+
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+index c572adf..64d78c1 100644
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -658,6 +658,9 @@ m68k_option_override (void)
+ 	      : (m68k_cpu_flags & FL_COLDFIRE) != 0 ? FPUTYPE_COLDFIRE
+ 		  : FPUTYPE_68881);
+ 
++  if (m68k_move3q_option && !TARGET_68080)
++    error ("-mmove3q needs -m68080");
++
+   /* Sanity check to ensure that msep-data and mid-shared-library are not
+    * both specified together.  Doing so simply doesn't make sense.
+    */
+@@ -3543,12 +3546,13 @@ output_move_const_into_data_reg (rtx *operands)
+     }
+ }
+ 
+-/* Return true if I can be handled by ISA B's mov3q instruction.  */
++/* Return true if I can be handled by ISA B's mov3q instruction, or by
++   MOVE3Q of the 68080 (core 13011 and newer, -mmove3q).  */
+ 
+ bool
+ valid_mov3q_const (HOST_WIDE_INT i)
+ {
+-  return TARGET_ISAB && (i == -1 || IN_RANGE (i, 1, 7));
++  return (TARGET_ISAB || TARGET_MOVE3Q) && (i == -1 || IN_RANGE (i, 1, 7));
+ }
+ 
+ /* Return an instruction to move CONST_INT OPERANDS[1] into OPERANDS[0].
+@@ -3568,7 +3572,9 @@ output_move_simode_const (rtx *operands)
+       && ((TARGET_68010 || TARGET_COLDFIRE)
+ 	  || !(MEM_P (dest) && MEM_VOLATILE_P (dest))))
+     return "clr%.l %0";
+-  else if (GET_MODE (dest) == SImode && valid_mov3q_const (src))
++  /* MOVE3Q of the 68080 only writes to memory.  */
++  else if (GET_MODE (dest) == SImode && valid_mov3q_const (src)
++	   && (TARGET_ISAB || MEM_P (dest)))
+     return "mov3q%.l %1,%0";
+   else if (src == 0 && ADDRESS_REG_P (dest))
+     return "sub%.l %0,%0";
+@@ -3576,7 +3582,7 @@ output_move_simode_const (rtx *operands)
+     return output_move_const_into_data_reg (operands);
+   else if (ADDRESS_REG_P (dest) && IN_RANGE (src, -0x8000, 0x7fff))
+     {
+-      if (valid_mov3q_const (src))
++      if (TARGET_ISAB && valid_mov3q_const (src))
+         return "mov3q%.l %1,%0";
+       return "move%.w %1,%0";
+     }
+@@ -4735,6 +4741,12 @@ notice_update_cc (rtx exp, rtx insn)
+ 		   || GET_CODE (SET_SRC (exp)) == MEM
+ 		   || GET_CODE (SET_SRC (exp)) == CONST_DOUBLE))
+ 	CC_STATUS_INIT;
++      /* MOVE3Q: the condition codes after it are not to be used.  A wider
++	 constant may be written with it as well, so look at every constant
++	 that goes to memory.  */
++      else if (TARGET_MOVE3Q && MEM_P (SET_DEST (exp))
++	       && CONST_INT_P (SET_SRC (exp)))
++	CC_STATUS_INIT;
+       else if (SET_DEST (exp) != pc_rtx)
+ 	{
+ 	  cc_status.flags = 0;
+diff --git a/gcc/config/m68k/m68k.h b/gcc/config/m68k/m68k.h
+index bf5c4b7..34f8772 100644
+--- a/gcc/config/m68k/m68k.h
++++ b/gcc/config/m68k/m68k.h
+@@ -260,6 +260,7 @@ along with GCC; see the file COPYING3.  If not see
+ #define TARGET_68040		((m68k_cpu_flags & FL_ISA_68040) != 0)
+ #define TARGET_68060		((m68k_cpu_flags & FL_ISA_68060) != 0)
+ #define TARGET_68080		((m68k_cpu_flags & FL_ISA_68080) != 0)
++#define TARGET_MOVE3Q		(m68k_move3q_option && TARGET_68080)
+ #define TARGET_COLDFIRE		((m68k_cpu_flags & FL_COLDFIRE) != 0)
+ #define TARGET_COLDFIRE_FPU	(m68k_fpu == FPUTYPE_COLDFIRE)
+ #define TARGET_68881		(m68k_fpu == FPUTYPE_68881)
+diff --git a/gcc/config/m68k/m68k.opt b/gcc/config/m68k/m68k.opt
+index 54343ef..876843c 100644
+--- a/gcc/config/m68k/m68k.opt
++++ b/gcc/config/m68k/m68k.opt
+@@ -81,6 +81,10 @@ m68080
+ Target RejectNegative Alias(mcpu=, 68080)
+ Generate code for a 68080.
+ 
++mmove3q
++Target Report Var(m68k_move3q_option) Init(0)
++Use MOVE3Q to store -1 and 1 to 7 as a long in memory (68080 core 13011 and newer).
++
+ m68302
+ Target RejectNegative Alias(mcpu=, 68302)
+ Generate code for a 68302.
