@@ -18,9 +18,10 @@ The progress tracker for the toolchain. Keep it current.
 - [ ] vasm: mnemonics for 128-bit AMMX, so the `V_` macros in
       `ApolloCrossDev_LibASM.s` can go.
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
-- [ ] MOVE3Q (core 13011 and newer): `-mmove3q` in GCC-6.50-Dev, `move3q`
-      in vasm and gas. To do: run on a V4; use `moviw.l` for the other small
-      constants; on by default once core 13011 is the minimum everywhere.
+- [ ] MOVE3Q (decoder sheet of core 13012): `-mmove3q` in GCC-6.50-Dev, `move3q`
+      in vasm and gas. Core 13020 stores nothing
+      (V4 test, 2026-12-29). To do: repeat the test on a core that stores; use `moviw.l` for the other small
+      constants; on by default once such a core is the minimum everywhere.
 - [ ] `move2.b` generation (README roadmap).
 - [ ] GCC 13.x / 15.2: still beta; decide what "out of beta" needs.
 - [ ] **Target exception (Willem):** proposed text for the hub

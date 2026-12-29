@@ -33,7 +33,7 @@ c ctrl "add.l #1000,d1 still becomes addiw.l"        -m68080 06c103e8     "	add.
 c fix  "move.l #5,d0 becomes moveq"                  -m68080 7005 "	move.l	#5,d0"
 c fix  "move.l #-128,d3 becomes moveq"               -m68080 7680 "	move.l	#-128,d3"
 c ctrl "move.l #128,d4 stays move.l"                 -m68080 283c00000080 "	move.l	#128,d4"
-#  MOVE3Q (core 13011+): a long of -1 or 1 to 7 to memory, one word
+#  MOVE3Q (sheet of core 13012): a long of -1 or 1 to 7 to memory, one word
 c fix  "move3q #1,(a0)"                              -m68080 1250 "	move3q	#1,(a0)"
 c fix  "move3q #-1,-(sp) writes field 0"             -m68080 1067 "	move3q	#-1,-(sp)"
 c fix  "mov3q.l #7,d16(a0)"                          -m68080 1e680004 "	mov3q.l	#7,4(a0)"

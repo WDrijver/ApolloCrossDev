@@ -1,7 +1,7 @@
 m68k: MOVE3Q of the 68080 in gas and objdump.
 
 move3q.l #x,<ea> (0001 xxx0 01 + ea) writes -1 or 1 to 7 as a long to memory;
-field value 0 stands for -1. 68080 core 13011 and newer. gas also takes the
+field value 0 stands for -1. Decoder sheet of core 13012. gas also takes the
 ColdFire spelling mov3q, which GCC writes with -mmove3q. Data and address
 registers and PC-relative destinations are refused, as on the core. ColdFire
 mov3q keeps its own opcode (A140).
@@ -68,7 +68,7 @@ index 7fe31646..13960e01 100644
  {"move", 2,	one(0047150),	one(0177770), "UdAs", m68000up },
  
  {"mov3ql", 2,	one(0120500),	one(0170700), "xd%s", mcfisa_b | mcfisa_c },
-+/* MOVE3Q of the 68080, core 13011 and newer: to memory only, 0 stands for -1.
++/* MOVE3Q of the 68080 (sheet of core 13012): to memory only, 0 stands for -1.
 +   GCC writes the ColdFire spelling mov3q.  */
 +{"move3ql", 2,	one(0010100),	one(0170700), "xd~s", m68080 },
 +{"mov3ql", 2,	one(0010100),	one(0170700), "xd~s", m68080 },
