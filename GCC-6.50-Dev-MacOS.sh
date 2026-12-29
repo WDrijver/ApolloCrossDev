@@ -165,7 +165,8 @@ cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
 # m68k: -mnew-fpu, code for the three-operand FPU instructions ($FCxx/$FDxx) of the
-# 68080 redesign core, and the assembler/disassembler side in binutils. Off by default.
+# 68080 (core 12969 and newer), and the assembler/disassembler side in binutils. On by default
+# for -m68080 with an FPU.
 # See the patches' headers.
 echo -e "\033[0m\033[36m   * Applying the m68k -mnew-fpu patches"
 cd $SOURCES/amiga-gcc/projects/gcc
