@@ -26,13 +26,28 @@ The progress tracker for the toolchain. Keep it current.
       (V4 test, 2026-12-29). To do: repeat the test on a core that stores; use `moviw.l` for the other small
       constants; on by default once such a core is the minimum everywhere.
 - [ ] `move2.b` generation (README roadmap).
+- [x] New FPU in GCC-6.50-Dev (PR #47): the default for `-m68080` with an
+      FPU, with 64-bit `long double` and its own library set. Programs need
+      core 12969 or newer; `-mno-new-fpu` gives the old code and libraries.
+- [ ] Accuracy of the maths libraries on the V4: division (about 40 bits) and
+      square root (about 32 bits) limit them. Numbers and plan:
+      `Docs/new-fpu-and-128bit-plan.md`, A4 and step 4.
+- [ ] C++ exceptions: `bbb-opts.c` deletes register loads that only a handler
+      uses (crash), and the unwinder of libgcc overwrites saved FPU registers
+      (wrong `double` values after a `catch`). Older than PR #47; the fixes
+      come in a pull request of their own.
+- [ ] libnix `printf` hangs on denormal doubles on a V4 (the core treats them
+      as 0, and `__vfprintf_total_size.c` loops on them). Not new.
+- [ ] clib2 in the Stable and Base scripts: probably stops at the
+      `arc4random` type like Dev did (fixed there in PR #50). Not run yet.
 - [ ] GCC 13.x / 15.2: still beta; decide what "out of beta" needs.
 - [ ] **Target exception (Willem):** proposed text for the hub
       instructions: "Exception, ApolloCrossDev: the repository's own code
       (install scripts, GCC/binutils patches, Python helpers) runs on the
       Ubuntu and macOS hosts; the V4 rule covers the generated code and
       the 68k examples in Projects/."
-- [ ] Linux end-to-end run of the Dev script after the latest fixes.
+- [ ] Linux end-to-end run of the Dev script after the latest fixes, now also
+      with the new-FPU and MOVE3Q patches.
 
 ## Decisions
 

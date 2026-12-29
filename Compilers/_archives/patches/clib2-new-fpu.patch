@@ -1,0 +1,498 @@
+clib2: a library set with the new FPU instructions of the 68080.
+
+- GNUmakefile.68k: the libraries once more with -m68080 -m68881 -mnew-fpu, for
+  lib/libm020/libm881/libnfpu and below lib/libb. The existing libraries do not change.
+- The maths functions for the 68881 use its fsin, fetox etc. and count on 80 bit
+  registers. The new instructions have neither, so with __M68K_NEW_FPU__ the
+  portable functions are compiled (those of the PowerPC build). fabs and sqrt use
+  the instruction.
+- setjmp/longjmp save and restore FP0-FP7 with fstorem.d/floadm.d. gcc does not
+  define __mc68020__ for -m68080, so ask for __M68K_NEW_FPU__ too: otherwise the
+  68000 version without FPU registers was used.
+- The functions of fenv.h keep the moves of FPCR and FPSR: they have no new form.
+Needs m68k-new-fpu.patch, binutils-68080-new-fpu.patch.
+
+diff --git a/library/GNUmakefile.68k b/library/GNUmakefile.68k
+index 0755f3a..59ea73c 100644
+--- a/library/GNUmakefile.68k
++++ b/library/GNUmakefile.68k
+@@ -98,6 +98,18 @@ CODE_TYPE	:= -m68000
+ CODE_FLAGS	:= -fbaserel -DSMALL_DATA -DUSE_64_BIT_INTS
+ endif
+ 
++# The new FPU instructions of the 68080, for libm020/libm881/libnfpu. All of the
++# libraries use the FPU, so there is no soft-float libm.
++ifeq (small_data_nfpu,$(TYPE))
++CODE_TYPE	:= -m68080 -m68881 -mnew-fpu
++CODE_FLAGS	:= -fbaserel -DSMALL_DATA -DM68020 -DUSE_64_BIT_INTS
++endif
++
++ifeq (large_data_nfpu,$(TYPE))
++CODE_TYPE	:= -m68080 -m68881 -mnew-fpu
++CODE_FLAGS	:= -DM68020 -DUSE_64_BIT_INTS
++endif
++
+ ifeq (small_data32,$(TYPE))
+ CODE_TYPE	:= -m68020-60
+ CODE_FLAGS	:= -fbaserel32 -DSMALL_DATA32 -DM68020 -DUSE_64_BIT_INTS
+@@ -1160,6 +1172,11 @@ else
+ LIBS := $(LIBS_68K)
+ endif
+ 
++LIBS_NFPU := $(filter-out $(LIBM_OBJS)/libm.a,$(LIBS_020))
++ifneq (,$(findstring nfpu,$(TYPE)))
++LIBS := $(LIBS_NFPU)
++endif
++
+ ##############################################################################
+ 
+ STARTUPS := nrcrt0.o nbcrt0.o nr32crt0.o nb32crt0.o ncrt0.o
+@@ -1176,7 +1193,9 @@ all: \
+ 	lib/libm.a \
+ 	lib/libb/libm.a \
+ 	lib/libb/libm020/libm.a \
+-	lib/libb32/libm020/libm.a
++	lib/libb32/libm020/libm.a \
++	lib/libm020/libm881/libnfpu/libm.a \
++	lib/libb/libm020/libm881/libnfpu/libm.a
+ 
+ ##############################################################################
+ 
+@@ -1189,7 +1208,7 @@ clean:
+ realclean:
+ 	$(MAKE) clean
+ 	-$(DELETE) lib small_data_020 small_data small_data32 large_data_020 \
+-		large_data
++		large_data small_data_nfpu large_data_nfpu
+ 
+ ##############################################################################
+ 
+@@ -1281,6 +1300,24 @@ lib/libm020/libm.a: lib lib/libm020 lib/libm020/libm881
+ 	@$(COPY) $(foreach file,$(LIBS_68K),large_data_020/$(file)) lib/libm020/libm881
+ 	@$(COPY) large_data_020/$(LIBM881_OBJS)/libm881.a lib/libm020/libm881/libm.a
+ 
++lib/libm020/libm881/libnfpu : lib/libm020/libm881
++	-$(MAKEDIR) $@
++
++lib/libb/libm020/libm881/libnfpu : lib/libb/libm020/libm881
++	-$(MAKEDIR) $@
++
++lib/libm020/libm881/libnfpu/libm.a: lib/libm020/libm881/libnfpu
++	$(MAKEDIR) large_data_nfpu
++	$(MAKE) TYPE=large_data_nfpu kitchen_sink
++	@$(COPY) $(foreach file,$(LIBS_NFPU),large_data_nfpu/$(file)) $(dir $@)
++	@$(COPY) large_data_nfpu/$(LIBM881_OBJS)/libm881.a $@
++
++lib/libb/libm020/libm881/libnfpu/libm.a: lib/libb/libm020/libm881/libnfpu
++	$(MAKEDIR) small_data_nfpu
++	$(MAKE) TYPE=small_data_nfpu kitchen_sink
++	@$(COPY) $(foreach file,$(LIBS_NFPU),small_data_nfpu/$(file)) $(dir $@)
++	@$(COPY) small_data_nfpu/$(LIBM881_OBJS)/libm881.a $@
++
+ lib/libm.a: lib
+ 	$(MAKEDIR) large_data 
+ 	$(MAKE) TYPE=large_data kitchen_sink
+diff --git a/library/fenv_feclearexcept.c b/library/fenv_feclearexcept.c
+index ab8d369..99f51b6 100644
+--- a/library/fenv_feclearexcept.c
++++ b/library/fenv_feclearexcept.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_fegetenv.c b/library/fenv_fegetenv.c
+index 524402e..ba1ade6 100644
+--- a/library/fenv_fegetenv.c
++++ b/library/fenv_fegetenv.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_fegetexceptflag.c b/library/fenv_fegetexceptflag.c
+index 314933b..b585400 100644
+--- a/library/fenv_fegetexceptflag.c
++++ b/library/fenv_fegetexceptflag.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_fegetround.c b/library/fenv_fegetround.c
+index e130b00..3f040f5 100644
+--- a/library/fenv_fegetround.c
++++ b/library/fenv_fegetround.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_feholdexcept.c b/library/fenv_feholdexcept.c
+index c26eb47..27c5e82 100644
+--- a/library/fenv_feholdexcept.c
++++ b/library/fenv_feholdexcept.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_feraiseexcept.c b/library/fenv_feraiseexcept.c
+index 1b264eb..79df7f5 100644
+--- a/library/fenv_feraiseexcept.c
++++ b/library/fenv_feraiseexcept.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_fesetenv.c b/library/fenv_fesetenv.c
+index e31c8f6..331fa29 100644
+--- a/library/fenv_fesetenv.c
++++ b/library/fenv_fesetenv.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_fesetexceptflag.c b/library/fenv_fesetexceptflag.c
+index ed490ec..7068a16 100644
+--- a/library/fenv_fesetexceptflag.c
++++ b/library/fenv_fesetexceptflag.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_fesetround.c b/library/fenv_fesetround.c
+index 31039cc..165eeca 100644
+--- a/library/fenv_fesetround.c
++++ b/library/fenv_fesetround.c
+@@ -8,7 +8,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -24,7 +24,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_fetestexcept.c b/library/fenv_fetestexcept.c
+index 4b1198b..02b4cf4 100644
+--- a/library/fenv_fetestexcept.c
++++ b/library/fenv_fetestexcept.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/fenv_feupdateenv.c b/library/fenv_feupdateenv.c
+index 039909a..9ebb09f 100644
+--- a/library/fenv_feupdateenv.c
++++ b/library/fenv_feupdateenv.c
+@@ -37,7 +37,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ #include "fenv_68881.h"
+ #endif /* M68881_FLOATING_POINT_SUPPORT */
+ 
+@@ -53,7 +53,7 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/math_fabs.c b/library/math_fabs.c
+index 85a83af..6d2b158 100644
+--- a/library/math_fabs.c
++++ b/library/math_fabs.c
+@@ -126,6 +126,18 @@ __fabs(double x)
+ 
+ /****************************************************************************/
+ 
++#if defined(__M68K_NEW_FPU__)
++
++INLINE STATIC const double
++__fabs(double x)
++{
++	return(__builtin_fabs(x));
++}
++
++#endif /* __M68K_NEW_FPU__ */
++
++/****************************************************************************/
++
+ #if defined(__PPC__)
+ 
+ /****************************************************************************/
+diff --git a/library/math_fp_support.h b/library/math_fp_support.h
+index 52e85db..3f83b42 100644
+--- a/library/math_fp_support.h
++++ b/library/math_fp_support.h
+@@ -39,6 +39,15 @@
+ /* If any of the three supported floating point support flavours is
+    enabled, make sure that the generic 'FLOATING_POINT_SUPPORT' symbol
+    is defined, too.*/
++/* The new FPU instructions of the 68080 (gcc: -mnew-fpu) work on doubles, and
++   have no sin() etc.  The functions for the M68881 count on its 80 bit registers.
++   So use the portable ones, which have the name of the other CPU with doubles. */
++#if defined(__M68K_NEW_FPU__) && defined(M68881_FLOATING_POINT_SUPPORT)
++#undef M68881_FLOATING_POINT_SUPPORT
++#define PPC_FLOATING_POINT_SUPPORT
++#define __expm1 expm1 /* math_kernel_expm1.c is not in the 68k makefile */
++#endif /* __M68K_NEW_FPU__ && M68881_FLOATING_POINT_SUPPORT */
++
+ #if (defined(IEEE_FLOATING_POINT_SUPPORT) || defined(M68881_FLOATING_POINT_SUPPORT) || defined(PPC_FLOATING_POINT_SUPPORT))
+ #define FLOATING_POINT_SUPPORT
+ #endif /* IEEE_FLOATING_POINT_SUPPORT || M68881_FLOATING_POINT_SUPPORT || PPC_FLOATING_POINT_SUPPORT */
+@@ -251,7 +260,7 @@ __finish_long_double(long double x)
+ #define __finish_double(x) ((double)(x))
+ #define __finish_float(x) ((float)(x))
+ #define __finish_long_double(x) ((long double)(x))
+-#if defined(__PPC__) && !defined(_SOFT_FLOAT)
++#if (defined(__PPC__) && !defined(_SOFT_FLOAT)) || defined(__M68K_NEW_FPU__)
+ #define __domain_error(x) (((x) - (x)) / ((x) - (x)))
+ #define __pole_error(x) (-1.0 / fabs(x))
+ #define __raise_invalid() do { volatile double __zero = 0.0; __zero = __zero / __zero; } while(0)
+diff --git a/library/math_init_exit.c b/library/math_init_exit.c
+index 049ea82..5ce17fc 100644
+--- a/library/math_init_exit.c
++++ b/library/math_init_exit.c
+@@ -126,7 +126,7 @@ MATH_CONSTRUCTOR(math_init)
+ 
+ 	ENTER();
+ 
+-	#if defined(M68881_FLOATING_POINT_SUPPORT)
++	#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__M68K_NEW_FPU__)
+ 	{
+ 		if(FLAG_IS_CLEAR(((struct ExecBase *)SysBase)->AttnFlags,AFF_68881))
+ 		{
+diff --git a/library/math_log.c b/library/math_log.c
+index 296577c..92c6baf 100644
+--- a/library/math_log.c
++++ b/library/math_log.c
+@@ -136,7 +136,7 @@ __log(double x)
+ 
+ /****************************************************************************/
+ 
+-#if defined(__PPC__)
++#if defined(__PPC__) || defined(__M68K_NEW_FPU__)
+ 
+ static const double
+ ln2_hi  =  6.93147180369123816490e-01,	/* 3fe62e42 fee00000 */
+diff --git a/library/math_pow.c b/library/math_pow.c
+index 7d08281..2a61186 100644
+--- a/library/math_pow.c
++++ b/library/math_pow.c
+@@ -119,7 +119,7 @@ __pow(double x,double y)
+ 
+ /****************************************************************************/
+ 
+-#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__PPC__)
++#if defined(M68881_FLOATING_POINT_SUPPORT) || defined(__PPC__) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+diff --git a/library/math_sqrt.c b/library/math_sqrt.c
+index 83134e6..57b8d58 100644
+--- a/library/math_sqrt.c
++++ b/library/math_sqrt.c
+@@ -146,6 +146,24 @@ __sqrt(double x)
+ 
+ /****************************************************************************/
+ 
++#if defined(__M68K_NEW_FPU__)
++
++INLINE STATIC const double
++__sqrt(double x)
++{
++	double result;
++
++	__asm ("fsqrtn %1,%0"
++	       : "=f" (result)
++	       : "f" (x));
++
++	return(result);
++}
++
++#endif /* __M68K_NEW_FPU__ */
++
++/****************************************************************************/
++
+ #ifdef __PPC__
+ 
+ static	const double	one	= 1.0, tiny=1.0e-300;
+diff --git a/library/stdlib_setjmp.c b/library/stdlib_setjmp.c
+index 97d5fce..5a707ab 100644
+--- a/library/stdlib_setjmp.c
++++ b/library/stdlib_setjmp.c
+@@ -45,7 +45,18 @@
+ 
+ /****************************************************************************/
+ 
+-#if defined(__mc68020__)
++/* The new FPU instructions of the 68080 store a register as a double. */
++#if defined(__M68K_NEW_FPU__)
++#define SAVE_FPU "fstoremd	fp0,#8,a0@(64:W)"
++#define RESTORE_FPU "floadmd	a0@(64:W),fp0,#8"
++#else
++#define SAVE_FPU "fmovemx	fp0-fp7,a0@(64:W)"
++#define RESTORE_FPU "fmovemx	a0@(64:W),fp0-fp7"
++#endif /* __M68K_NEW_FPU__ */
++
++/****************************************************************************/
++
++#if defined(__mc68020__) || defined(__M68K_NEW_FPU__)
+ 
+ /****************************************************************************/
+ 
+@@ -72,7 +83,7 @@ _setjmp:																			\n\
+ 	btst	#AFB_68881,a1@(AttnFlags:W)	| is there an FPU installed?				\n\
+ 	beq		l0							| skip the following if not					\n\
+ 																					\n\
+-	fmovemx	fp0-fp7,a0@(64:W)			| save all floating point registers			\n\
++"SAVE_FPU"						| save all floating point registers			\n\
+ 																					\n\
+ l0:	moveq	#0,d0						| always return 0							\n\
+ 	rts																				\n\
+@@ -105,7 +116,7 @@ l1:	moveal	"A4(_SysBase)",a1																	\n\
+ 	btst	#AFB_68881,a1@(AttnFlags:W)	| is there an FPU installed?							\n\
+ 	beq		l2							| skip the following if not								\n\
+ 																								\n\
+-	fmovemx	a0@(64:W),fp0-fp7			| restore all floating point registers					\n\
++"RESTORE_FPU"					| restore all floating point registers					\n\
+ 																								\n\
+ l2:	moveml	a0@(4:W),d1-d7				| restore all data registers							\n\
+ 	moveml	a0@(36:W),a1-a7				| restore almost all address registers, except for A0	\n\

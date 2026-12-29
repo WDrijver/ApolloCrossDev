@@ -1,0 +1,2393 @@
+m68k: use the three-operand FPU instructions of the 68080 (-mnew-fpu, default for
+-m68080 with an FPU).
+
+Core 12969 and newer of the 68080 have a second set of FPU instructions,
+$FCxx/$FDxx: fload, fstore, fadd/fsub/fmul/fdiv <ea>,FPb,FPd, fsqrt, fneg, fabs,
+fint, fintrz, fcmp, ftst, fstorem, floadm.
+
+-m68080 -m68881 (or -mhard-float) now means these instructions, so THE PROGRAM
+NEEDS CORE 12969 OR NEWER. For older cores add -mno-new-fpu: the code is then the
+same as before this patch. Nothing changes for other CPUs, for -m68080 without an
+FPU option (soft float), and for -mtune=68080. -fbaserel32 and -resident32 have no
+libraries for it and keep the 68881 code.
+
+  -mno-new-fpu              68881 code, for older cores
+  -mnew-fpu                 the default; defines __M68K_NEW_FPU__
+  -mnew-fpu-strict          convert every float result to single (fstore.s)
+  -mnew-fpu-regs=N          use FP0 to FP<N-1>, 8 (default) to 14; FP8 and up
+                            are scratch registers, the OS has to save them
+  -mnew-fpu-features=MASK   what the core supports, see m68k.opt
+
+The patterns are in config/m68k/newfpu.md: real three-operand patterns, no tied
+operand. The 68881 patterns get TARGET_OLD_68881 as their condition.
+
+Facts of the core that the code depends on:
+- fcmp and ftst set the FPSR for fbcc. Nothing relies on what the other
+  instructions do to it: the decoder sheet says fload, fadd, fsub, fmul and fneg
+  set it too, core 12953 did not;
+- fstore.l rounds to nearest, also in the form that the decoder sheet calls
+  "round to zero": a C cast is fintrz + fstore.l;
+- registers are doubles; fstore.s truncates to single, and so do the 68881
+  fmove.s; 68881 fsadd etc. do not round to single on this core. So float
+  results stay double by default, as with the 68881 code. Only a conversion
+  from double to float goes through fstore.s (not with -ffast-math);
+- fstorem/floadm .d save and restore up to 32 registers, ascending in memory.
+
+FP8-FP13 are hard registers 25-30, fixed unless -mnew-fpu-regs frees them. Not
+FP14-FP31: bbb-opts.c keeps the registers in 32 bit masks. An asm with an "f"
+operand never gets FP8 and up.
+
+ABI: long double is 64 bits, as double, because the new instructions have no
+extended format. Other types are passed as before. An FP register is 8 bytes for
+__builtin_apply and for the unwinder: with 12, a C++ exception would overwrite
+the next saved register.
+
+Libraries: a new multilib, libm020/libm881/libnfpu (and below libb), for
+"-m68080 -m68881 -mnew-fpu". The compiler driver passes "-fl libnfpu" to the linker
+when the new FPU is on; a library without a copy there comes from the parent
+directory. newlib, libnix and clib2 need their own patches (*-new-fpu.patch).
+
+Still 68881 opcodes: fbcc, fscc and the moves of FPCR/FPSR (no new form), and
+inline asm. sin, exp etc. are library calls.
+
+Needs binutils-68080-new-fpu.patch for the assembler.
+
+Also in reload1.c: the "pea" fixup of the AmigaOS port took a float addition
+that is stored to -(sp) for an address and emitted an exchange of an address
+register and an FP register (ICE "insn does not satisfy its constraints").
+
+Checked without a V4: with -mno-new-fpu at three option sets, for the 68000, 68020,
+68040 and 68060, and for soft float, the output for 287 C files (msun, lua, zlib,
+jpeg, timidity) is identical to that of the compiler without this patch. The
+compiler, the macro, sizeof (long double) and the linker option agree for 1,950
+combinations of options in two orders. A test program gives the bits of the host
+build in an interpreter. Results on a V4: Docs/new-fpu-and-128bit-plan.md.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+index e2da7b051..b763dbd74 100644
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -1590,6 +1590,9 @@ insn_info::scan ()
+       mark_def (9);
+       mark_def (16);
+       mark_def (17);
++      for (int i = FP8_REG; i <= FP13_REG; ++i)
++	if (!fixed_regs[i])
++	  mark_def (i);
+       /* also mark all registers as not renamable */
+       hard = use8;
+     }
+@@ -1687,7 +1690,7 @@ insn_info::scan_rtx (rtx x)
+   if (code == TRAP_IF)
+     {
+       /* mark all registers used. */
+-      hard = use8 = myuse8 = use16 = myuse16 = use32 = myuse32 = (1 << FIRST_PSEUDO_REGISTER) - 1;
++      hard = use8 = myuse8 = use16 = myuse16 = use32 = myuse32 = (1U << FIRST_PSEUDO_REGISTER) - 1;
+       return;
+     }
+ 
+@@ -4664,7 +4667,7 @@ track_regs ()
+ 	  ii.mark_visited ();
+ 	  ii.get_track_var ()->assign (track);
+ 
+-	  unsigned def = ii.get_def () & 0xffffff;
++	  unsigned def = ii.get_def () & 0x7effffff; // not cc0, not the arg pointer
+ 	  if (def)
+ 	    {
+ 	      // more than one register set? or mask from clobber?
+@@ -4879,7 +4882,7 @@ opt_elim_dead_assign (int blocked_regno)
+ 	continue;
+ 
+       // more than one register set? e.g. side effect move.l (a0)+,d0
+-      unsigned def = ii.get_def () & 0xffffff;
++      unsigned def = ii.get_def () & 0x7effffff; // not cc0, not the arg pointer
+       if ((def - 1) & def)
+ 	continue;
+ 
+@@ -5087,7 +5090,7 @@ opt_elim_dead_assign2 (int blocked_regno)
+ 	continue;
+ 
+       // more than one register set? e.g. side effect move.l (a0)+,d0
+-      unsigned def = ii.get_def () & 0xffffff;
++      unsigned def = ii.get_def () & 0x7effffff; // not cc0, not the arg pointer
+       if ((def - 1) & def)
+ 	continue;
+ 
+diff --git a/gcc/config/m68k/constraints.md b/gcc/config/m68k/constraints.md
+index a077ad079..28638621d 100644
+--- a/gcc/config/m68k/constraints.md
++++ b/gcc/config/m68k/constraints.md
+@@ -169,3 +169,8 @@
+   "Non-register operands allowed in clr."
+   (and (match_operand 0 "movsi_const0_operand")
+        (match_test "!REG_P (op)")))
++
++(define_memory_constraint "Am"
++  "Memory operand of a three-operand 68080 FPU instruction."
++  (and (match_code "mem")
++       (match_test "m68k_newfpu_mem_p (op)")))
+diff --git a/gcc/config/m68k/m68k-protos.h b/gcc/config/m68k/m68k-protos.h
+index 04376ac07..fc36907b1 100644
+--- a/gcc/config/m68k/m68k-protos.h
++++ b/gcc/config/m68k/m68k-protos.h
+@@ -89,6 +89,18 @@ extern enum attr_op_mem m68k_sched_attr_op_mem (rtx_insn *);
+ #endif /* RTX_CODE */
+ 
+ extern bool m68k_regno_mode_ok (int, machine_mode);
++extern bool m68k_newfpu_mem_p (rtx);
++extern const char *m68k_newfpu_output_copy (rtx *);
++extern const char *m68k_newfpu_output_load (const char *, rtx *, int, const char *);
++extern const char *m68k_newfpu_output_mov (rtx *);
++extern void m68k_newfpu_expand_float (machine_mode, machine_mode, rtx *);
++extern void m68k_newfpu_expand_fix (machine_mode, machine_mode, rtx *);
++extern void m68k_newfpu_expand_trunc (rtx *);
++#ifdef RTX_CODE
++extern void m68k_newfpu_expand_binop (enum rtx_code, machine_mode, rtx *);
++extern void m68k_newfpu_expand_unop (enum rtx_code, machine_mode, rtx *);
++extern void m68k_newfpu_split_sf (enum rtx_code, rtx *);
++#endif
+ extern enum reg_class m68k_secondary_reload_class (enum reg_class,
+ 						   machine_mode, rtx);
+ extern enum reg_class m68k_preferred_reload_class (rtx, enum reg_class);
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+index c572adf8b..740842cf6 100644
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -76,7 +76,8 @@ enum reg_class regno_reg_class[] =
+   ADDR_REGS, ADDR_REGS, ADDR_REGS, ADDR_REGS,
+   FP_REGS, FP_REGS, FP_REGS, FP_REGS,
+   FP_REGS, FP_REGS, FP_REGS, FP_REGS,
+-  ADDR_REGS
++  ADDR_REGS,
++  FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS
+ };
+ 
+ 
+@@ -149,6 +150,8 @@ static bool m68k_legitimate_address_p (machine_mode, rtx, bool);
+ static void m68k_option_override (void);
+ static void m68k_override_options_after_change (void);
+ static rtx find_addr_reg (rtx);
++static void m68k_newfpu_save_regs (rtx, HOST_WIDE_INT, unsigned int, bool, bool);
++static bool m68k_newfpu_addr_p (machine_mode, rtx, bool);
+ static const char *singlemove_string (rtx *);
+ static void m68k_output_mi_thunk (FILE *, tree, HOST_WIDE_INT,
+ 					  HOST_WIDE_INT, tree);
+@@ -370,6 +373,8 @@ static section * m68k_select_section (tree, int, unsigned HOST_WIDE_INT);
+ 
+ extern void m68k_function_arg_advance (cumulative_args_t, machine_mode, const_tree, bool);
+ extern rtx m68k_function_arg (cumulative_args_t, machine_mode, const_tree, bool);
++static rtx_insn *m68k_md_asm_adjust (vec<rtx> &, vec<rtx> &, vec<const char *> &,
++				     vec<rtx> &, HARD_REG_SET &);
+ extern cumulative_args_t m68k_pack_cumulative_args (CUMULATIVE_ARGS *);
+ extern tree m68k_handle_type_attribute(tree *, tree, tree, int, bool*);
+ 
+@@ -384,6 +389,9 @@ extern tree m68k_handle_type_attribute(tree *, tree, tree, int, bool*);
+ /* A C expression that controls whether a function argument is passed
+    in a register, and which register. */
+ 
++#undef TARGET_MD_ASM_ADJUST
++#define TARGET_MD_ASM_ADJUST m68k_md_asm_adjust
++
+ #undef TARGET_FUNCTION_ARG
+ #define TARGET_FUNCTION_ARG m68k_function_arg
+ 
+@@ -676,6 +684,34 @@ m68k_option_override (void)
+   if (TARGET_PCREL && !TARGET_68020 && flag_pic == 2)
+     error ("-mpcrel -fPIC is not currently supported on selected cpu");
+ 
++  /* The new FPU is the default for a 68080 with hard float.  Only the CPU
++     counts, not -mtune.  Not with -fbaserel32: see the error below.  */
++  if (!global_options_set.x_m68k_new_fpu_option)
++    {
++      m68k_new_fpu_option = TARGET_68080 && TARGET_HARD_FLOAT;
++#if defined(TARGET_AMIGAOS)
++      if (flag_pic > 3 && !(m68k_new_fpu_features & NEWFPU_EA_FULL))
++	m68k_new_fpu_option = 0;
++#endif
++    }
++
++  if (m68k_new_fpu_option)
++    {
++      if (!TARGET_68080)
++	error ("-mnew-fpu needs -m68080");
++      else if (!TARGET_HARD_FLOAT)
++	error ("-mnew-fpu needs hardware floating point (-m68881)");
++      else if ((~m68k_new_fpu_features & (NEWFPU_EA_D16 | NEWFPU_EA_ABS)) != 0)
++	error ("-mnew-fpu-features= needs 1 and 8");
++      else if (!IN_RANGE (m68k_new_fpu_regs, 8, 14))
++	error ("-mnew-fpu-regs= needs a number from 8 to 14");
++#if defined(TARGET_AMIGAOS)
++      else if (flag_pic > 3 && !(m68k_new_fpu_features & NEWFPU_EA_FULL))
++	error ("-mnew-fpu with -fbaserel32 needs 32 bit displacements "
++	       "(-mnew-fpu-features=0x7ff)");
++#endif
++    }
++
+ #if !defined(TARGET_AMIGAOS)
+   /* ??? A historic way of turning on pic, or is this intended to
+      be an embedded thing that doesn't have the same name binding
+@@ -947,6 +983,14 @@ m68k_compute_frame_layout (void)
+ 	      mask |= 1 << (regno - FP0_REG);
+ 	      saved++;
+ 	    }
++      /* FP8-FP13 (bits 8-13), in interrupt handlers.  */
++      if (!interrupt_thread)
++	for (regno = FP8_REG; regno <= FP13_REG; regno++)
++	  if (!fixed_regs[regno] && m68k_save_reg (regno, interrupt_handler))
++	    {
++	      mask |= 1 << (regno - FP8_REG + 8);
++	      saved++;
++	    }
+       current_frame.foffset = saved * (flag_no_x_mode ? 8 : TARGET_FP_REG_SIZE);
+       current_frame.offset += current_frame.foffset;
+     }
+@@ -1090,7 +1134,8 @@ m68k_emit_movem (rtx base, HOST_WIDE_INT offset,
+   machine_mode mode;
+ 
+   body = gen_rtx_PARALLEL (VOIDmode, rtvec_alloc (adjust_stack_p + count));
+-  mode = reg_raw_mode[regno];
++  mode = (TARGET_NEW_FPU && FP_REGNO_P (regno)
++	  ? DFmode : (machine_mode) reg_raw_mode[regno]);
+   i = 0;
+ 
+   if (adjust_stack_p)
+@@ -1227,7 +1272,10 @@ m68k_expand_prologue (void)
+   if (current_frame.fpu_mask)
+     {
+       gcc_assert (current_frame.fpu_no >= MIN_FMOVEM_REGS);
+-      if (TARGET_68881)
++      if (TARGET_NEW_FPU)
++	m68k_newfpu_save_regs (stack_pointer_rtx, 0, current_frame.fpu_mask,
++			       true, true);
++      else if (TARGET_68881)
+ 	{
+ 	  if (!flag_no_x_mode )
+ 	    m68k_set_frame_related
+@@ -1451,7 +1499,24 @@ m68k_expand_epilogue (bool sibcall_p)
+ 			 current_frame.reg_mask, false, false);
+     }
+ 
+-  if (current_frame.fpu_no > 0)
++  if (current_frame.fpu_no > 0 && TARGET_NEW_FPU)
++    {
++      if (big)
++	{
++	  rtx a1 = gen_rtx_REG (Pmode, A1_REG);
++	  emit_insn (gen_addsi3 (a1, a1, frame_pointer_rtx));
++	  m68k_newfpu_save_regs (a1, -(current_frame.foffset + fsize),
++				 current_frame.fpu_mask, false, false);
++	}
++      else if (restore_from_sp)
++	m68k_newfpu_save_regs (stack_pointer_rtx, 0, current_frame.fpu_mask,
++			       false, true);
++      else
++	m68k_newfpu_save_regs (frame_pointer_rtx,
++			       -(current_frame.foffset + fsize),
++			       current_frame.fpu_mask, false, false);
++    }
++  else if (current_frame.fpu_no > 0)
+     {
+       if (big)
+ 	m68k_emit_movem (gen_rtx_PLUS (Pmode,
+@@ -2791,7 +2856,18 @@ bool
+ m68k_legitimate_address_p (machine_mode mode, rtx x, bool strict_p)
+ {
+   struct m68k_address address;
+-  return m68k_decompose_address (mode, x, strict_p, &address);
++  if (!m68k_decompose_address (mode, x, strict_p, &address))
++    return false;
++
++  /* Floats in memory have to suit the FPU instructions: reload loads an FP
++     register from a legitimate address without looking at constraints.  */
++  if (TARGET_NEW_FPU && (mode == SFmode || mode == DFmode)
++#if defined(TARGET_AMIGAOS)
++      && !amiga_is_const_pic_ref (x)
++#endif
++      && !m68k_newfpu_addr_p (mode, x, strict_p))
++    return false;
++  return true;
+ }
+ 
+ /* Return true if X is a memory, describing its address in ADDRESS if so.
+@@ -4485,7 +4561,13 @@ m68k_movem_pattern_p (rtx pattern, rtx automod_base,
+       reg = XEXP (set, store_p);
+       if (!REG_P (reg)
+ 	  || !HARD_REGISTER_P (reg)
+-	  || GET_MODE (reg) != reg_raw_mode[REGNO (reg)])
++	  || GET_MODE (reg) != (TARGET_NEW_FPU && FP_REGNO_P (REGNO (reg))
++				? DFmode : reg_raw_mode[REGNO (reg)]))
++	return false;
++
++      /* fstorem and floadm: consecutive registers.  */
++      if (TARGET_NEW_FPU && FP_REGNO_P (REGNO (reg))
++	  && last_reg && REGNO (reg) != REGNO (last_reg) + 1)
+ 	return false;
+ 
+       if (last_reg)
+@@ -4576,6 +4658,13 @@ m68k_output_movem (rtx *operands, rtx pattern,
+   else
+     operands[0] = gen_rtx_POST_INC (Pmode, SET_DEST (XVECEXP (pattern, 0, 0)));
+   operands[1] = GEN_INT (mask);
++  if (TARGET_NEW_FPU
++      && FP_REGNO_P (REGNO (XEXP (XVECEXP (pattern, 0, first), store_p))))
++    {
++      operands[1] = XEXP (XVECEXP (pattern, 0, first), store_p);
++      operands[2] = GEN_INT (XVECLEN (pattern, 0) - first);
++      return store_p ? "fstorem%.d %1,%2,%a0" : "floadm%.d %a0,%1,%2";
++    }
+   if (FP_REGNO_P (REGNO (XEXP (XVECEXP (pattern, 0, first), store_p))))
+     {
+       if (store_p)
+@@ -4708,6 +4797,11 @@ notice_update_cc (rtx exp, rtx insn)
+ 	  if (cc_status.value2 && modified_in_p (cc_status.value2, insn))
+ 	    cc_status.value2 = 0;
+ 	}
++      /* The new FPU instructions: assume nothing about the flags after a
++	 load, store or operation.  Only fcmp and ftst are used for them.  */
++      else if (TARGET_NEW_FPU
++	       && (FP_REG_P (SET_DEST (exp)) || FP_REG_P (SET_SRC (exp))))
++	CC_STATUS_INIT;
+       /* fmoves to memory or data registers do not set the condition
+ 	 codes.  */
+       else if (FP_REG_P (SET_SRC (exp))
+@@ -4754,6 +4848,10 @@ notice_update_cc (rtx exp, rtx insn)
+ 	 the returned value, as for the plain call_value above.  */
+       if (GET_CODE (src) == CALL)
+ 	CC_STATUS_INIT;
++      else if (TARGET_NEW_FPU
++	       && (FP_REG_P (dest) || FLOAT_MODE_P (GET_MODE (dest))
++		   || FLOAT_MODE_P (GET_MODE (src))))
++	CC_STATUS_INIT;
+       else if (ADDRESS_REG_P (dest))
+ 	CC_STATUS_INIT;
+       else if (dest != pc_rtx)
+@@ -4977,7 +5075,7 @@ standard_68881_constant_p (rtx x)
+ 
+   /* fmovecr must be emulated on the 68040 and 68060, so it shouldn't be
+      used at all on those chips.  Also 68080 is faster with the real constants. */
+-  if (TUNE_68040_60 || TUNE_68080)
++  if (TUNE_68040_60 || TUNE_68080 || TARGET_NEW_FPU)
+     return 0;
+ 
+   if (! inited_68881_table)
+@@ -5026,6 +5124,431 @@ floating_exact_log2 (rtx x)
+   return 0;
+ }
+ 
++/* The three-operand FPU instructions of the 68080 (-mnew-fpu, newfpu.md).  */
++
++/* True if address ADDR of an operand of MODE can be used by a new FPU
++   instruction: the addressing modes that -mnew-fpu-features allows.  */
++static bool
++m68k_newfpu_addr_p (machine_mode mode, rtx addr, bool strict_p)
++{
++  struct m68k_address address;
++  int size = GET_MODE_SIZE (mode);
++
++#if defined(TARGET_AMIGAOS)
++  if (amiga_is_const_pic_ref (addr))
++    return NEWFPU_HAS (flag_pic == 3 ? NEWFPU_EA_D16 : NEWFPU_EA_FULL);
++#endif
++  if (CONSTANT_ADDRESS_P (addr))
++    return NEWFPU_HAS (TARGET_PCREL ? NEWFPU_EA_PCREL : NEWFPU_EA_ABS);
++
++  memset (&address, 0, sizeof address);
++  if (!m68k_decompose_address (mode, addr, strict_p, &address))
++    return false;
++  if (address.code == PRE_DEC || address.code == POST_INC)
++    return true;
++  if (address.code != UNKNOWN || !address.base)
++    return NEWFPU_HAS (NEWFPU_EA_FULL);
++
++  if (address.offset
++#if defined(TARGET_AMIGAOS)
++      && !(GET_CODE (address.offset) != CONST_INT && flag_pic == 3
++	   && !address.index)
++#endif
++      && (GET_CODE (address.offset) != CONST_INT
++	  || !(address.index
++	       ? IN_RANGE (INTVAL (address.offset), -0x80, 0x7f)
++	       : IN_RANGE (INTVAL (address.offset), -0x8000, 0x7fff - size))))
++    return NEWFPU_HAS (NEWFPU_EA_FULL);
++
++  if (address.index)
++    return NEWFPU_HAS (NEWFPU_EA_INDEX);
++  return !address.offset || NEWFPU_HAS (NEWFPU_EA_D16);
++}
++
++/* The memory constraint "Am".  XFmode has no new form.  */
++bool
++m68k_newfpu_mem_p (rtx op)
++{
++  return (GET_MODE (op) != XFmode
++	  && m68k_newfpu_addr_p (GET_MODE (op), XEXP (op, 0),
++				 reload_completed));
++}
++
++/* Output FP register to FP register, nothing if they are the same.  */
++const char *
++m68k_newfpu_output_copy (rtx *operands)
++{
++  if (REGNO (operands[0]) == REGNO (operands[1]))
++    return "";
++  return NEWFPU_HAS (NEWFPU_COPY) ? "fload %1,%0" : "fmove%.x %1,%0";
++}
++
++/* Output "MNEM.size <operand N>TAIL".  Operand N is an FP register, memory, a
++   data register (pair) or a constant.  What the core cannot take directly goes
++   over the stack.  */
++const char *
++m68k_newfpu_output_load (const char *mnem, rtx *operands, int n,
++			 const char *tail)
++{
++  static char buf[200];
++  rtx op = operands[n];
++  machine_mode mode = GET_MODE (op);
++  char size = mode == SFmode ? 's' : mode == DFmode ? 'd' : 'l';
++
++  if (FP_REG_P (op))
++    {
++      sprintf (buf, "%s %%%d%s", mnem, n, tail);
++      return buf;
++    }
++
++  if (GET_CODE (op) == CONST_DOUBLE)
++    {
++      const REAL_VALUE_TYPE *r = CONST_DOUBLE_REAL_VALUE (op);
++      HOST_WIDE_INT i;
++      long l[2];
++
++      if (mode == SFmode || exact_real_truncate (SFmode, r))
++	{
++	  REAL_VALUE_TO_TARGET_SINGLE (*r, l[0]);
++	  l[0] &= 0xffffffff;
++	  if (NEWFPU_HAS (NEWFPU_IMM_LONG))
++	    sprintf (buf, "%s.s #0x%lx%s", mnem, l[0], tail);
++	  else
++	    sprintf (buf, "move.l #0x%lx,-(sp)\n\t%s.s (sp)+%s", l[0], mnem,
++		     tail);
++	  return buf;
++	}
++      if (real_isinteger (r, &i) && i == (int) i && i != 0
++	  && NEWFPU_HAS (NEWFPU_IMM_LONG))
++	{
++	  sprintf (buf, "%s.l #%ld%s", mnem, (long) i, tail);
++	  return buf;
++	}
++      REAL_VALUE_TO_TARGET_DOUBLE (*r, l);
++      l[0] &= 0xffffffff;
++      l[1] &= 0xffffffff;
++      if (NEWFPU_HAS (NEWFPU_IMM_DOUBLE))
++	sprintf (buf, "%s.d #0x%lx%08lx%s", mnem, l[0], l[1], tail);
++      else
++	sprintf (buf, "move.l #0x%lx,-(sp)\n\tmove.l #0x%lx,-(sp)\n\t"
++		 "%s.d (sp)+%s", l[1], l[0], mnem, tail);
++      return buf;
++    }
++
++  if (REG_P (op) && size == 'd')
++    {
++      sprintf (buf, "move.l %%R%d,-(sp)\n\tmove.l %%%d,-(sp)\n\t%s.d (sp)+%s",
++	       n, n, mnem, tail);
++      return buf;
++    }
++
++  if ((REG_P (op) && !(DATA_REG_P (op) && NEWFPU_HAS (NEWFPU_DN)))
++      || (CONST_INT_P (op) && !NEWFPU_HAS (NEWFPU_IMM_LONG)))
++    {
++      sprintf (buf, "move.l %%%d,-(sp)\n\t%s.%c (sp)+%s", n, mnem, size, tail);
++      return buf;
++    }
++
++  sprintf (buf, "%s.%c %%%d%s", mnem, size, n, tail);
++  return buf;
++}
++
++/* Store FP register operand 1 to operand 0, memory or data register (pair).  */
++static const char *
++m68k_newfpu_output_store (rtx *operands)
++{
++  rtx op = operands[0];
++  machine_mode mode = GET_MODE (op);
++
++  if (mode == DFmode)
++    return (REG_P (op)
++	    ? "fstore%.d %1,%-\n\tmove%.l %+,%0\n\tmove%.l %+,%R0"
++	    : "fstore%.d %1,%0");
++  if (REG_P (op) && !(DATA_REG_P (op) && NEWFPU_HAS (NEWFPU_DN)))
++    return (mode == SFmode ? "fstore%.s %1,%-\n\tmove%.l %+,%0"
++	    : "fstore%.l %1,%-\n\tmove%.l %+,%0");
++  return mode == SFmode ? "fstore%.s %1,%0" : "fstore%.l %1,%0";
++}
++
++/* Moves and conversions with an FP register on one side: float, double or
++   signed long to or from an FP register.  */
++const char *
++m68k_newfpu_output_mov (rtx *operands)
++{
++  if (!FP_REG_P (operands[0]))
++    return m68k_newfpu_output_store (operands);
++  if (FP_REG_P (operands[1]))
++    return m68k_newfpu_output_copy (operands);
++  return m68k_newfpu_output_load ("fload", operands, 1, ",%0");
++}
++
++#define NEWFPU_REGNO(N) ((N) < 8 ? FP0_REG + (N) : FP8_REG + (N) - 8)
++
++/* Save (STORE_P) or restore the FP registers in MASK (bit 0 = FP0) in double
++   format at BASE + OFFSET, lowest register at the lowest address.  With
++   AUTOMOD use -(BASE) or (BASE)+.  Every run of consecutive registers is one
++   fstorem or floadm.  */
++static void
++m68k_newfpu_save_regs (rtx base, HOST_WIDE_INT offset, unsigned int mask,
++		       bool store_p, bool automod)
++{
++  int i, j, k, r;
++  int first[14], count[14], n = 0;
++
++  /* The hard register number is not consecutive from FP7 to FP8.  */
++  for (i = 0; i < 14; i = j)
++    {
++      for (j = i; j < 14 && (mask & (1 << j)) && (j == i || j != 8); j++)
++	;
++      if (j == i)
++	j++;
++      else
++	{
++	  first[n] = i;
++	  count[n++] = j - i;
++	}
++    }
++
++  for (k = 0; k < n; k++)
++    {
++      r = store_p && automod ? n - 1 - k : k;
++      if (count[r] > 1 && NEWFPU_HAS (NEWFPU_STOREM))
++	{
++	  rtx_insn *insn
++	    = m68k_emit_movem (base, automod && store_p ? -8 * count[r] : offset,
++			       count[r], NEWFPU_REGNO (first[r]),
++			       (1 << count[r]) - 1, store_p, automod);
++	  if (store_p)
++	    m68k_set_frame_related (insn);
++	  if (!automod)
++	    offset += 8 * count[r];
++	  continue;
++	}
++      for (i = 0; i < count[r]; i++)
++	{
++	  rtx reg, mem, addr;
++	  rtx_insn *insn;
++
++	  j = first[r] + (store_p && automod ? count[r] - 1 - i : i);
++	  if (automod)
++	    addr = (store_p ? gen_rtx_PRE_DEC (Pmode, base)
++		    : gen_rtx_POST_INC (Pmode, base));
++	  else
++	    {
++	      addr = plus_constant (Pmode, base, offset);
++	      offset += 8;
++	    }
++	  reg = gen_rtx_REG (DFmode, NEWFPU_REGNO (j));
++	  mem = gen_frame_mem (DFmode, addr);
++	  insn = emit_insn (store_p ? gen_rtx_SET (mem, reg)
++			    : gen_rtx_SET (reg, mem));
++	  if (store_p)
++	    m68k_set_frame_related (insn);
++	}
++    }
++}
++
++/* DEST = REG; DEST can be memory.  */
++static void
++m68k_newfpu_finish (rtx dest, rtx reg)
++{
++  if (dest != reg)
++    emit_move_insn (dest, reg);
++}
++
++/* True if the result of an operation in MODE must be converted to single: the
++   instructions always compute in double.  In theory rounding the double result
++   of + - * / and sqrt on floats to float gives the correctly rounded float
++   (53 >= 2 * 24 + 2); fstore.s of core 12953 truncates.  */
++static bool
++m68k_newfpu_round_p (machine_mode mode)
++{
++  return mode == SFmode && !TARGET_NEW_FPU_EXCESS;
++}
++
++static void
++m68k_newfpu_emit_op (rtx dest, rtx src)
++{
++  rtx set = gen_rtx_SET (dest, src);
++
++  if (GET_CODE (src) == FLOAT_TRUNCATE
++      ? GET_MODE (dest) == SFmode && TARGET_NEW_FPU_CONVERT
++      : m68k_newfpu_round_p (GET_MODE (dest)))
++    set = gen_rtx_PARALLEL (VOIDmode,
++		gen_rtvec (3, set,
++			   gen_rtx_CLOBBER (VOIDmode,
++					    gen_rtx_SCRATCH (SFmode)),
++			   gen_rtx_CLOBBER (VOIDmode,
++					    gen_rtx_SCRATCH (DFmode))));
++  emit_insn (set);
++}
++
++void
++m68k_newfpu_expand_binop (enum rtx_code code, machine_mode mode, rtx *operands)
++{
++  rtx a = operands[1], b = operands[2];
++  rtx dest = register_operand (operands[0], mode) ? operands[0]
++						   : gen_reg_rtx (mode);
++
++  if ((code == PLUS || code == MULT) && !REG_P (a) && REG_P (b))
++    std::swap (a, b);
++  a = force_reg (mode, a);
++  if (mode == XFmode)
++    b = force_reg (mode, b);
++  m68k_newfpu_emit_op (dest, gen_rtx_fmt_ee (code, mode, a, b));
++  m68k_newfpu_finish (operands[0], dest);
++}
++
++/* CODE is NEG, ABS, SQRT or FIX (round to an integer towards zero).  */
++void
++m68k_newfpu_expand_unop (enum rtx_code code, machine_mode mode, rtx *operands)
++{
++  rtx a = operands[1];
++  rtx dest = register_operand (operands[0], mode) ? operands[0]
++						   : gen_reg_rtx (mode);
++  rtx x;
++
++  if (mode == XFmode || CONSTANT_P (a))
++    a = force_reg (mode, a);
++  x = gen_rtx_fmt_e (code, mode, a);
++  if (code == SQRT)
++    m68k_newfpu_emit_op (dest, x);
++  else
++    emit_insn (gen_rtx_SET (dest, x));
++  m68k_newfpu_finish (operands[0], dest);
++}
++
++void
++m68k_newfpu_expand_trunc (rtx *operands)
++{
++  rtx a = force_reg (GET_MODE (operands[1]), operands[1]);
++  machine_mode mode = GET_MODE (operands[0]);
++  rtx x = gen_rtx_FLOAT_TRUNCATE (mode, a);
++
++  if (register_operand (operands[0], mode))
++    m68k_newfpu_emit_op (operands[0], x);
++  else
++    emit_insn (gen_rtx_SET (operands[0], x));
++}
++
++/* The instructions take only long integers.  */
++void
++m68k_newfpu_expand_float (machine_mode fmode, machine_mode imode, rtx *operands)
++{
++  rtx a = operands[1];
++  rtx dest = register_operand (operands[0], fmode) ? operands[0]
++						    : gen_reg_rtx (fmode);
++
++  if (imode != SImode)
++    a = convert_to_mode (SImode, force_reg (imode, a), 0);
++  if (!m68k_newfpu_round_p (fmode))
++    emit_insn (gen_rtx_SET (dest, gen_rtx_FLOAT (fmode, a)));
++  else if (imode != SImode)
++    /* Always exact, no rounding.  */
++    emit_insn (gen_rtx_SET (dest, gen_rtx_UNSPEC (SFmode, gen_rtvec (1, a),
++						  UNSPEC_NEWFPU_EXACT)));
++  else
++    {
++      rtx tmp = gen_reg_rtx (DFmode);
++      emit_insn (gen_rtx_SET (tmp, gen_rtx_FLOAT (DFmode, a)));
++      m68k_newfpu_emit_op (dest, gen_rtx_FLOAT_TRUNCATE (SFmode, tmp));
++    }
++  m68k_newfpu_finish (operands[0], dest);
++}
++
++/* Operand 1 has an integer value.  */
++void
++m68k_newfpu_expand_fix (machine_mode fmode, machine_mode imode, rtx *operands)
++{
++  rtx a = force_reg (fmode, operands[1]);
++
++  if (imode == SImode)
++    emit_insn (gen_rtx_SET (operands[0], gen_rtx_FIX (SImode, a)));
++  else
++    {
++      rtx tmp = gen_reg_rtx (SImode);
++      emit_insn (gen_rtx_SET (tmp, gen_rtx_FIX (SImode, a)));
++      emit_move_insn (operands[0], gen_lowpart (imode, tmp));
++    }
++}
++
++/* Split a float operation that needs rounding, after reload.  operands[0] is
++   the float result, in an FP register or in memory, operands[1] and [2] the
++   sources, then a data register and an FP register (one of them a scratch).
++   CODE is UNKNOWN for a plain double to float conversion.  */
++void
++m68k_newfpu_split_sf (enum rtx_code code, rtx *operands)
++{
++  bool binary = code != UNKNOWN && code != SQRT;
++  rtx dn = operands[binary ? 3 : 2];
++  rtx fpn = operands[binary ? 4 : 3];
++  rtx dest = operands[0];
++  rtx tmp;
++
++  if (code == UNKNOWN)
++    tmp = operands[1];
++  else
++    {
++      rtx x, a = gen_rtx_FLOAT_EXTEND (DFmode, operands[1]);
++
++      tmp = FP_REG_P (dest) ? gen_rtx_REG (DFmode, REGNO (dest)) : fpn;
++      if (!binary)
++	x = gen_rtx_SQRT (DFmode, a);
++      else if (GET_CODE (operands[2]) == CONST_DOUBLE)
++	x = gen_rtx_fmt_ee (code, DFmode, a,
++			    const_double_from_real_value
++			      (*CONST_DOUBLE_REAL_VALUE (operands[2]), DFmode));
++      else
++	x = gen_rtx_fmt_ee (code, DFmode, a,
++			    gen_rtx_FLOAT_EXTEND (DFmode, operands[2]));
++      emit_insn (gen_rtx_SET (tmp, x));
++    }
++
++  if (FP_REG_P (dest) && NEWFPU_HAS (NEWFPU_DN))
++    {
++      emit_insn (gen_rtx_SET (dn, gen_rtx_FLOAT_TRUNCATE (SFmode, tmp)));
++      emit_insn (gen_rtx_SET (dest, dn));
++    }
++  else
++    emit_insn (gen_rtx_SET (dest, gen_rtx_FLOAT_TRUNCATE (SFmode, tmp)));
++}
++
++/* Implement TARGET_MD_ASM_ADJUST.  An asm with an FP register operand can hold
++   68881 instructions, which know only FP0-FP7: keep the others away.  */
++static rtx_insn *
++m68k_md_asm_adjust (vec<rtx> &outputs, vec<rtx> &inputs,
++		    vec<const char *> &constraints, vec<rtx> &clobbers,
++		    HARD_REG_SET &clobbered_regs)
++{
++  unsigned int i;
++  int regno;
++  bool fp = false;
++  rtx x;
++
++  if (!TARGET_NEW_FPU || m68k_new_fpu_regs <= 8)
++    return NULL;
++
++  for (i = 0; i < constraints.length (); i++)
++    if (strchr (constraints[i], 'f'))
++      fp = true;
++
++  for (regno = FP8_REG; fp && regno <= FP13_REG; regno++)
++    {
++      bool used = fixed_regs[regno];
++
++      FOR_EACH_VEC_ELT (outputs, i, x)
++	used |= REG_P (x) && REGNO (x) == (unsigned) regno;
++      FOR_EACH_VEC_ELT (inputs, i, x)
++	used |= REG_P (x) && REGNO (x) == (unsigned) regno;
++      if (!used && !TEST_HARD_REG_BIT (clobbered_regs, regno))
++	{
++	  clobbers.safe_push (gen_rtx_REG (DFmode, regno));
++	  SET_HARD_REG_BIT (clobbered_regs, regno);
++	}
++    }
++  return NULL;
++}
++
+ /* A C compound statement to output to stdio stream STREAM the
+    assembler syntax for an instruction operand X.  X is an RTL
+    expression.
+@@ -6015,6 +6538,14 @@ m68k_regno_mode_ok (int regno, machine_mode mode)
+       if (regno + GET_MODE_SIZE (mode) / 4 <= 16)
+ 	return !frame_pointer_needed || regno != FRAME_POINTER_REGNUM;
+     }
++  else if (NEWFP_REGNO_P (regno))
++    {
++      /* FP8 and up, only float and double: long double needs fmove.x.  */
++      return ((GET_MODE_CLASS (mode) == MODE_FLOAT
++	       || GET_MODE_CLASS (mode) == MODE_COMPLEX_FLOAT)
++	      && GET_MODE_UNIT_SIZE (mode) <= 8
++	      && regno + GET_MODE_NUNITS (mode) <= FP13_REG + 1);
++    }
+   else if (FP_REGNO_P (regno))
+     {
+       /* FPU registers, hold float or complex float of long double or
+@@ -7431,6 +7962,9 @@ m68k_conditional_register_usage (void)
+         if (TEST_HARD_REG_BIT (x, i))
+ 	  fixed_regs[i] = call_used_regs[i] = 1;
+     }
++  if (TARGET_NEW_FPU)
++    for (i = 8; i < m68k_new_fpu_regs; i++)
++      fixed_regs[FP8_REG + i - 8] = 0;
+   if (flag_pic)
+     fixed_regs[PIC_REG] = call_used_regs[PIC_REG] = 1;
+ 
+diff --git a/gcc/config/m68k/m68k.h b/gcc/config/m68k/m68k.h
+index bf5c4b7bd..cb660cfcd 100644
+--- a/gcc/config/m68k/m68k.h
++++ b/gcc/config/m68k/m68k.h
+@@ -152,6 +152,9 @@ along with GCC; see the file COPYING3.  If not see
+       if (TARGET_68881)							\
+ 	builtin_define ("__HAVE_68881__");				\
+ 									\
++      if (TARGET_NEW_FPU)						\
++	builtin_define ("__M68K_NEW_FPU__");				\
++									\
+       if (TARGET_COLDFIRE)						\
+ 	{								\
+ 	  const char *tmp;						\
+@@ -263,11 +266,35 @@ along with GCC; see the file COPYING3.  If not see
+ #define TARGET_COLDFIRE		((m68k_cpu_flags & FL_COLDFIRE) != 0)
+ #define TARGET_COLDFIRE_FPU	(m68k_fpu == FPUTYPE_COLDFIRE)
+ #define TARGET_68881		(m68k_fpu == FPUTYPE_68881)
++/* The three-operand FPU instructions of the 68080 ($FCxx/$FDxx).  TARGET_68881
++   stays true with them: the registers, the ABI and fbcc/fscc are the same.  */
++#define TARGET_NEW_FPU		(TARGET_68881 && m68k_new_fpu_option)
++#define TARGET_OLD_68881	(TARGET_68881 && !TARGET_NEW_FPU)
++/* Float operations give a double in the register, as the old FPU of this core
++   does (fsadd does not round there).  -mnew-fpu-strict converts every result
++   to single with fstore.s.  */
++#define TARGET_NEW_FPU_EXCESS	(!m68k_new_fpu_strict)
++/* The value of a double to float conversion is a float: C needs that for casts
++   and assignments.  */
++#define TARGET_NEW_FPU_CONVERT	(m68k_new_fpu_strict || !flag_unsafe_math_optimizations)
++/* What the core can do, bits of -mnew-fpu-features=.  */
++#define NEWFPU_EA_D16		0x001	/* d16(An) */
++#define NEWFPU_EA_INDEX		0x002	/* d8(An,Xn.w/l*scale) */
++#define NEWFPU_EA_FULL		0x004	/* 68020 full extension words */
++#define NEWFPU_EA_ABS		0x008	/* abs.w, abs.l */
++#define NEWFPU_EA_PCREL		0x010	/* d16(pc) */
++#define NEWFPU_IMM_LONG		0x020	/* #imm for .l and .s */
++#define NEWFPU_IMM_DOUBLE	0x040	/* #imm for .d */
++#define NEWFPU_DN		0x080	/* Dn for .l and .s */
++#define NEWFPU_CMP		0x100	/* fcmp and ftst set the FPSR for fbcc */
++#define NEWFPU_COPY		0x200	/* fload fpa,fpd */
++#define NEWFPU_STOREM		0x400	/* fstorem.d, floadm.d */
++#define NEWFPU_HAS(X)		((m68k_new_fpu_features & (X)) != 0)
+ #define TARGET_FIDOA		((m68k_cpu_flags & FL_FIDOA) != 0)
+ #define TARGET_CAS		((m68k_cpu_flags & FL_CAS) != 0)
+ 
+ /* Size (in bytes) of FPU registers.  */
+-#define TARGET_FP_REG_SIZE	(TARGET_COLDFIRE ? 8 : 12)
++#define TARGET_FP_REG_SIZE	(TARGET_COLDFIRE || TARGET_NEW_FPU ? 8 : 12)
+ 
+ #define TARGET_ISAAPLUS		((m68k_cpu_flags & FL_ISA_APLUS) != 0)
+ #define TARGET_ISAB		((m68k_cpu_flags & FL_ISA_B) != 0)
+@@ -311,15 +338,18 @@ along with GCC; see the file COPYING3.  If not see
+ /* target machine storage layout */
+ 
+ /* "long double" is the same as "double" on ColdFire and fido
+-   targets.  */
++   targets, and with the new FPU instructions of the 68080, which have no
++   80 bit format.  */
+ 
+ #define LONG_DOUBLE_TYPE_SIZE			\
+-  ((TARGET_COLDFIRE || TARGET_FIDOA) ? 64 : 80)
++  ((TARGET_COLDFIRE || TARGET_FIDOA || TARGET_NEW_FPU) ? 64 : 80)
+ 
+ /* Set the value of FLT_EVAL_METHOD in float.h.  When using 68040 fp
+    instructions, we get proper intermediate rounding, otherwise we
+    get extended precision results.  */
+-#define TARGET_FLT_EVAL_METHOD ((TARGET_68040 || ! TARGET_68881) ? 0 : 2)
++#define TARGET_FLT_EVAL_METHOD						\
++  (TARGET_NEW_FPU ? (TARGET_NEW_FPU_EXCESS ? 1 : 0)			\
++   : (TARGET_68040 || ! TARGET_68881) ? 0 : 2)
+ 
+ #define BITS_BIG_ENDIAN 1
+ #define BYTES_BIG_ENDIAN 1
+@@ -362,8 +392,12 @@ along with GCC; see the file COPYING3.  If not see
+    the address registers numbers 010-017 (8-15),
+    and the 68881 floating point registers numbers 020-027 (16-23).
+    We also have a fake `arg-pointer' register 030 (24) used for
+-   register elimination.  */
+-#define FIRST_PSEUDO_REGISTER 25
++   register elimination.
++   FP8-FP13 of the 68080, for -mnew-fpu-regs, are 25-30.  The core has
++   FP0-FP31, but bbb-opts.c keeps registers and cc0 in 32 bit masks.  */
++#define FIRST_PSEUDO_REGISTER 31
++#define FP8_REG 25
++#define FP13_REG 30
+ 
+ /* All m68k targets (except AmigaOS) use %a5 as the PIC register  */
+ #define PIC_OFFSET_TABLE_REGNUM				\
+@@ -387,7 +421,11 @@ along with GCC; see the file COPYING3.  If not see
+   0, 0, 0, 0, 0, 0, 0, 0,      \
+                                \
+   /* Arg pointer.  */          \
+-  1 }
++  1,                           \
++                               \
++  /* FP8-FP13, freed by        \
++     -mnew-fpu-regs.  */       \
++  1, 1, 1, 1, 1, 1 }
+ 
+ /* 1 for registers not available across function calls.
+    These must include the FIXED_REGISTERS and also any
+@@ -407,7 +445,10 @@ along with GCC; see the file COPYING3.  If not see
+   1, 1, 0, 0, 0, 0, 0, 0,       \
+                                 \
+   /* Arg pointer.  */           \
+-  1 }
++  1,                            \
++                                \
++  /* FP8-FP13.  */              \
++  1, 1, 1, 1, 1, 1 }
+ 
+ #define REG_ALLOC_ORDER		\
+ { /* d0/d1/a0/a1 */		\
+@@ -416,8 +457,10 @@ along with GCC; see the file COPYING3.  If not see
+   2, 3, 4, 5, 6, 7,		\
+   /* a2-a7/arg */		\
+   10, 11, 12, 13, 14, 15, 24,	\
+-  /* fp0-fp7 */			\
+-  16, 17, 18, 19, 20, 21, 22, 23\
++  /* fp0-fp1, fp8-fp13 */	\
++  16, 17, 25, 26, 27, 28, 29, 30,\
++  /* fp2-fp7 */			\
++  18, 19, 20, 21, 22, 23	\
+ }
+ 
+ /* On the m68k, ordinary registers hold 32 bits worth;
+@@ -486,11 +529,11 @@ enum reg_class {
+   {0x00000000},  /* NO_REGS */		\
+   {0x000000ff},  /* DATA_REGS */	\
+   {0x0100ff00},  /* ADDR_REGS */	\
+-  {0x00ff0000},  /* FP_REGS */		\
++  {0x7eff0000},  /* FP_REGS */		\
+   {0x0100ffff},  /* GENERAL_REGS */	\
+-  {0x00ff00ff},  /* DATA_OR_FP_REGS */	\
+-  {0x01ffff00},  /* ADDR_OR_FP_REGS */	\
+-  {0x01ffffff},  /* ALL_REGS */		\
++  {0x7eff00ff},  /* DATA_OR_FP_REGS */	\
++  {0x7fffff00},  /* ADDR_OR_FP_REGS */	\
++  {0x7fffffff},  /* ALL_REGS */		\
+ }
+ 
+ extern enum reg_class regno_reg_class[];
+@@ -693,8 +736,18 @@ __transfer_from_trampoline ()					\
+ /* True for integer registers, D0 through D7 and A0 through A7.  */
+ #define INT_REGNO_P(REGNO)	IN_RANGE (REGNO, 0, 15)
+ 
+-/* True for floating point registers, FP0 through FP7.  */
+-#define FP_REGNO_P(REGNO)	IN_RANGE (REGNO, 16, 23)
++/* True for floating point registers, FP0 through FP7 and FP8 through FP13.  */
++#define FP_REGNO_P(REGNO)	\
++  (IN_RANGE (REGNO, 16, 23) || NEWFP_REGNO_P (REGNO))
++
++/* True for the registers that only the new FPU instructions reach.  */
++#define NEWFP_REGNO_P(REGNO)	IN_RANGE (REGNO, FP8_REG, FP13_REG)
++
++/* Save an FP register around a call with fstore.d, not with fmove.x.  */
++#define HARD_REGNO_CALLER_SAVE_MODE(REGNO, NREGS, MODE)			\
++  (TARGET_NEW_FPU && FP_REGNO_P (REGNO) && (NREGS) == 1			\
++   && ((MODE) == SFmode || (MODE) == DFmode || (MODE) == VOIDmode)	\
++   ? DFmode : choose_hard_reg_mode (REGNO, NREGS, false))
+ 
+ #define REGNO_OK_FOR_INDEX_P(REGNO)			\
+   (INT_REGNO_P (REGNO)					\
+@@ -884,7 +937,9 @@ do { if (cc_prev_status.flags & CC_IN_68881)			\
+  REGISTER_PREFIX"a6", REGISTER_PREFIX"sp",			\
+  REGISTER_PREFIX"fp0", REGISTER_PREFIX"fp1", REGISTER_PREFIX"fp2", \
+  REGISTER_PREFIX"fp3", REGISTER_PREFIX"fp4", REGISTER_PREFIX"fp5", \
+- REGISTER_PREFIX"fp6", REGISTER_PREFIX"fp7", REGISTER_PREFIX"argptr" }
++ REGISTER_PREFIX"fp6", REGISTER_PREFIX"fp7", REGISTER_PREFIX"argptr", \
++ REGISTER_PREFIX"fp8", REGISTER_PREFIX"fp9", REGISTER_PREFIX"fp10",	\
++ REGISTER_PREFIX"fp11", REGISTER_PREFIX"fp12", REGISTER_PREFIX"fp13" }
+ 
+ #define M68K_FP_REG_NAME REGISTER_PREFIX"fp"
+ 
+@@ -916,7 +971,8 @@ do { if (cc_prev_status.flags & CC_IN_68881)			\
+    numbers because that maps to numbers beyond FIRST_PSEUDO_REGISTER.
+    Instead use the identity mapping.  */
+ #define DWARF_FRAME_REGNUM(REG) \
+-  (INT_REGNO_P (REG) || FP_REGNO_P (REG) ? (REG) : INVALID_REGNUM)
++  (INT_REGNO_P (REG) || (FP_REGNO_P (REG) && !NEWFP_REGNO_P (REG))	\
++   ? (REG) : INVALID_REGNUM)
+ 
+ /* The return column was originally 24, but gcc used 25 for a while too.
+    Define both registers 24 and 25 as Pmode ones and use 24 in our own
+diff --git a/gcc/config/m68k/m68k.md b/gcc/config/m68k/m68k.md
+index 2626991a6..713c7c728 100644
+--- a/gcc/config/m68k/m68k.md
++++ b/gcc/config/m68k/m68k.md
+@@ -127,6 +127,8 @@
+    (UNSPEC_LOG1P 17)
+    (UNSPEC_LOG10 18)
+    (UNSPEC_LOG2	19)
++   (UNSPEC_NEWFPU_EXACT 21)
++   (UNSPEC_NEWFPU_RINT 22)
+   ])
+ 
+ ;; UNSPEC_VOLATILE usage:
+@@ -323,9 +325,11 @@
+   [(set (match_operand:DF 0 "push_operand"   "=m, m")
+ 	(match_operand:DF 1 "general_operand" "f, ro<>E"))]
+   ""
+-  "@
+-   fmove%.d %f1,%0
+-   #"
++{
++  if (which_alternative == 1)
++    return "#";
++  return TARGET_NEW_FPU ? "fstore%.d %f1,%0" : "fmove%.d %f1,%0";
++}
+   "&& reload_completed && (extract_constrain_insn_cached (insn), which_alternative == 1)"
+   [(const_int 0)]
+ {
+@@ -425,7 +429,7 @@
+   [(set (cc0)
+ 	(compare (match_operand:FP 0 "general_operand" "f<FP:dreg>m")
+ 		 (match_operand:FP 1 "const0_operand" "H")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   cc_status.flags = CC_IN_68881;
+   if (FP_REG_P (operands[0]))
+@@ -696,7 +700,11 @@
+ 		      (label_ref (match_operand 3 ""))
+ 		      (pc)))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  /* XFmode in memory has no new form.  */
++  if (TARGET_NEW_FPU && <MODE>mode == XFmode && !const0_operand (operands[2], XFmode))
++    operands[2] = force_reg (XFmode, operands[2]);
++})
+ 
+ (define_expand "cstore<mode>4"
+   [(set (cc0)
+@@ -706,14 +714,19 @@
+ 	(match_operator:QI 1 "m68k_cstore_comparison_operator"
+          [(cc0) (const_int 0)]))]
+   "TARGET_HARD_FLOAT && !(TUNE_68060 || TARGET_COLDFIRE_FPU)"
+-  "if (TARGET_COLDFIRE && operands[2] != const0_rtx)
+-     FAIL;")
++  {
++  if (TARGET_COLDFIRE && operands[2] != const0_rtx)
++    FAIL;
++  /* XFmode in memory has no new form.  */
++  if (TARGET_NEW_FPU && <MODE>mode == XFmode && !const0_operand (operands[3], XFmode))
++    operands[3] = force_reg (XFmode, operands[3]);
++})
+ 
+ (define_insn "*cmp<mode>_68881"
+   [(set (cc0)
+ 	(compare (match_operand:FP 0 "fp_src_operand" "f,f,<FP:dreg>mF")
+ 		 (match_operand:FP 1 "fp_src_operand" "f,<FP:dreg>mF,f")))]
+-  "TARGET_68881
++  "TARGET_OLD_68881
+    && (register_operand (operands[0], <MODE>mode)
+        || register_operand (operands[1], <MODE>mode))"
+   "@
+@@ -1235,7 +1248,7 @@
+ (define_insn ""
+   [(set (match_operand:SF 0 "nonimmediate_operand" "=rmf")
+ 	(match_operand:SF 1 "general_operand" "rmfF"))]
+-  "!TARGET_COLDFIRE"
++  "!TARGET_COLDFIRE && !TARGET_NEW_FPU"
+ {
+   if (FP_REG_P (operands[0]))
+     {
+@@ -1382,7 +1395,7 @@
+ 	(match_operand:DF 1 "general_operand" "*rf,m,0,*rofE<>"))]
+ ;  [(set (match_operand:DF 0 "nonimmediate_operand" "=rm,&rf,&rof<>")
+ ;	(match_operand:DF 1 "general_operand" "rf,m,rofF<>"))]
+-  "!TARGET_COLDFIRE"
++  "!TARGET_COLDFIRE && !TARGET_NEW_FPU"
+ {
+   if (FP_REG_P (operands[0]))
+     {
+@@ -1506,7 +1519,8 @@
+   if (FP_REG_P (operands[0]))
+     {
+       if (FP_REG_P (operands[1]))
+-	return "fmove%.x %1,%0";
++	return TARGET_NEW_FPU ? m68k_newfpu_output_copy (operands)
++			      : "fmove%.x %1,%0";
+       if (REG_P (operands[1]))
+ 	{
+ 	  rtx xoperands[2];
+@@ -2058,7 +2072,7 @@
+   [(set (match_operand:DF 0 "nonimmediate_operand" "=*fm,f")
+ 	(float_extend:DF
+ 	  (match_operand:SF 1 "general_operand" "f,dmF")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (FP_REG_P (operands[0]) && FP_REG_P (operands[1]))
+     {
+@@ -2111,14 +2125,20 @@
+ 	(float_truncate:SF
+ 	  (match_operand:DF 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_trunc (operands);
++      DONE;
++    }
++})
+ 
+ ;; On the '040 we can truncate in a register accurately and easily.
+ (define_insn ""
+   [(set (match_operand:SF 0 "nonimmediate_operand" "=f")
+ 	(float_truncate:SF
+ 	  (match_operand:DF 1 "general_operand" "fmG")))]
+-  "TARGET_68881 && (TARGET_68040 || TARGET_68060 || TARGET_68080)"
++  "TARGET_OLD_68881 && (TARGET_68040 || TARGET_68060 || TARGET_68080)"
+ {
+   if (FP_REG_P (operands[1]))
+     return "f%$move%.x %1,%0";
+@@ -2139,7 +2159,7 @@
+   [(set (match_operand:SF 0 "nonimmediate_operand" "=dm")
+ 	(float_truncate:SF
+ 	  (match_operand:DF 1 "general_operand" "f")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "fmove%.s %f1,%0"
+   [(set_attr "type" "fmove")])
+ 
+@@ -2155,12 +2175,18 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "")
+ 	(float:FP (match_operand:SI 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_float (<MODE>mode, SImode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "floatsi<mode>2_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(float:FP (match_operand:SI 1 "general_operand" "dmi")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "f<FP:round>move%.l %1,%0"
+   [(set_attr "type" "fmove")])
+ 
+@@ -2176,12 +2202,18 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "")
+ 	(float:FP (match_operand:HI 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_float (<MODE>mode, HImode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "floathi<mode>2_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(float:FP (match_operand:HI 1 "general_operand" "dmn")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "fmove%.w %1,%0"
+   [(set_attr "type" "fmove")])
+ 
+@@ -2197,12 +2229,18 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "")
+ 	(float:FP (match_operand:QI 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_float (<MODE>mode, QImode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "floatqi<mode>2_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(float:FP (match_operand:QI 1 "general_operand" "dmn")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "fmove%.b %1,%0"
+   [(set_attr "type" "fmove")])
+ 
+@@ -2224,7 +2262,7 @@
+ 	(fix:SI (fix:DF (match_operand:DF 1 "register_operand" "f"))))
+    (clobber (match_scratch:SI 2 "=d"))
+    (clobber (match_scratch:SI 3 "=d"))]
+-  "TARGET_68881 && TUNE_68040"
++  "TARGET_OLD_68881 && TUNE_68040"
+ {
+   CC_STATUS_INIT;
+   // if there is an overlap, find regs which aren't used in operands[0]
+@@ -2253,7 +2291,7 @@
+ 	(fix:HI (fix:DF (match_operand:DF 1 "register_operand" "f"))))
+    (clobber (match_scratch:SI 2 "=d"))
+    (clobber (match_scratch:SI 3 "=d"))]
+-  "TARGET_68881 && TUNE_68040"
++  "TARGET_OLD_68881 && TUNE_68040"
+ {
+   CC_STATUS_INIT;
+   // if there is an overlap, find regs which aren't used in operands[0]
+@@ -2282,7 +2320,7 @@
+ 	(fix:QI (fix:DF (match_operand:DF 1 "register_operand" "f"))))
+    (clobber (match_scratch:SI 2 "=d"))
+    (clobber (match_scratch:SI 3 "=d"))]
+-  "TARGET_68881 && TUNE_68040"
++  "TARGET_OLD_68881 && TUNE_68040"
+ {
+   CC_STATUS_INIT;
+   // if there is an overlap, find regs which aren't used in operands[0]
+@@ -2313,12 +2351,18 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "")
+ 	(fix:FP (match_operand:FP 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT && !TUNE_68040"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_unop (FIX, <MODE>mode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "ftrunc<mode>2_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(fix:FP (match_operand:FP 1 "general_operand" "f<FP:dreg>m")))]
+-  "TARGET_68881 && !TUNE_68040"
++  "TARGET_OLD_68881 && !TUNE_68040"
+ {
+   if (FP_REG_P (operands[1]))
+     return "fintrz%.x %f1,%0";
+@@ -2343,12 +2387,18 @@
+   [(set (match_operand:QI 0 "nonimmediate_operand" "")
+ 	(fix:QI (match_operand:FP 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_fix (<MODE>mode, QImode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "fix<mode>qi2_68881"
+   [(set (match_operand:QI 0 "nonimmediate_operand" "=dm")
+ 	(fix:QI (match_operand:FP 1 "general_operand" "f")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "fmove%.b %1,%0"
+   [(set_attr "type" "fmove")])
+ 
+@@ -2363,12 +2413,18 @@
+   [(set (match_operand:HI 0 "nonimmediate_operand" "")
+ 	(fix:HI (match_operand:FP 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_fix (<MODE>mode, HImode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "fix<mode>hi2_68881"
+   [(set (match_operand:HI 0 "nonimmediate_operand" "=dm")
+ 	(fix:HI (match_operand:FP 1 "general_operand" "f")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "fmove%.w %1,%0"
+   [(set_attr "type" "fmove")])
+ 
+@@ -2383,12 +2439,18 @@
+   [(set (match_operand:SI 0 "nonimmediate_operand" "")
+ 	(fix:SI (match_operand:FP 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_fix (<MODE>mode, SImode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "fix<mode>si2_68881"
+   [(set (match_operand:SI 0 "nonimmediate_operand" "=dm")
+ 	(fix:SI (match_operand:FP 1 "general_operand" "f")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "fmove%.l %1,%0"
+   [(set_attr "type" "fmove")])
+ 
+@@ -2914,14 +2976,20 @@
+ 	(plus:FP (match_operand:FP 1 "general_operand" "")
+ 		 (match_operand:FP 2 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  ""
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_binop (PLUS, <MODE>mode, operands);
++      DONE;
++    }
++}
+ [(set_attr "type" "falu")])
+ 
+ (define_insn "add<mode>3_floatsi_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(plus:FP (float:FP (match_operand:SI 2 "general_operand" "dmi"))
+ 		 (match_operand:FP 1 "general_operand" "0")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "f<FP:round>add%.l %2,%0"
+   [(set_attr "type" "falu")
+    (set_attr "opy" "2")])
+@@ -2930,7 +2998,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(plus:FP (float:FP (match_operand:HI 2 "general_operand" "dmn"))
+ 		 (match_operand:FP 1 "general_operand" "0")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "f<FP:round>add%.w %2,%0"
+   [(set_attr "type" "falu")
+    (set_attr "opy" "2")])
+@@ -2939,7 +3007,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(plus:FP (float:FP (match_operand:QI 2 "general_operand" "dmn"))
+ 		 (match_operand:FP 1 "general_operand" "0")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "f<FP:round>add%.b %2,%0"
+   [(set_attr "type" "falu")
+    (set_attr "opy" "2")])
+@@ -2948,7 +3016,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(plus:FP (match_operand:FP 1 "general_operand" "%0")
+ 		 (match_operand:FP 2 "general_operand" "f<FP:dreg>m<FP:const>")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (FP_REG_P (operands[2]))
+     return "f<FP:round>add%.x %2,%0";
+@@ -3141,13 +3209,19 @@
+ 	(minus:FP (match_operand:FP 1 "general_operand" "")
+ 		  (match_operand:FP 2 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_binop (MINUS, <MODE>mode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "sub<mode>3_floatsi_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(minus:FP (match_operand:FP 1 "general_operand" "0")
+ 		  (float:FP (match_operand:SI 2 "general_operand" "dmi"))))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "f<FP:round>sub%.l %2,%0"
+   [(set_attr "type" "falu")
+    (set_attr "opy" "2")])
+@@ -3156,7 +3230,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(minus:FP (match_operand:FP 1 "general_operand" "0")
+ 		  (float:FP (match_operand:HI 2 "general_operand" "dmn"))))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "f<FP:round>sub%.w %2,%0"
+   [(set_attr "type" "falu")
+    (set_attr "opy" "2")])
+@@ -3165,7 +3239,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(minus:FP (match_operand:FP 1 "general_operand" "0")
+ 		  (float:FP (match_operand:QI 2 "general_operand" "dmn"))))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "f<FP:round>sub%.b %2,%0"
+   [(set_attr "type" "falu")
+    (set_attr "opy" "2")])
+@@ -3174,7 +3248,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(minus:FP (match_operand:FP 1 "general_operand" "0")
+ 		  (match_operand:FP 2 "general_operand" "f<FP:dreg>m<FP:const>")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (FP_REG_P (operands[2]))
+     return "f<FP:round>sub%.x %2,%0";
+@@ -3457,13 +3531,19 @@
+ 	(mult:FP (match_operand:FP 1 "general_operand" "")
+ 		 (match_operand:FP 2 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_binop (MULT, <MODE>mode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "mul<mode>3_floatsi_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(mult:FP (float:FP (match_operand:SI 2 "general_operand" "dmi"))
+ 		 (match_operand:FP 1 "general_operand" "0")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   return (TARGET_68040 || TARGET_68060 || TARGET_68080)
+ 	 ? "f<FP:round>mul%.l %2,%0"
+@@ -3476,7 +3556,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(mult:FP (float:FP (match_operand:HI 2 "general_operand" "dmn"))
+ 		 (match_operand:FP 1 "general_operand" "0")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   return (TARGET_68040 || TARGET_68060 || TARGET_68080)
+ 	 ? "f<FP:round>mul%.w %2,%0"
+@@ -3489,7 +3569,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(mult:FP (float:FP (match_operand:QI 2 "general_operand" "dmn"))
+ 		 (match_operand:FP 1 "general_operand" "0")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   return (TARGET_68040 || TARGET_68060 || TARGET_68080)
+ 	 ? "f<FP:round>mul%.b %2,%0"
+@@ -3502,7 +3582,7 @@
+   [(set (match_operand:DF 0 "nonimmediate_operand" "=f")
+ 	(mult:DF (match_operand:DF 1 "general_operand" "%0")
+ 		 (match_operand:DF 2 "general_operand" "fmG")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (GET_CODE (operands[2]) == CONST_DOUBLE
+       && floating_exact_log2 (operands[2]) && !TUNE_68040_80)
+@@ -3523,7 +3603,7 @@
+   [(set (match_operand:SF 0 "nonimmediate_operand" "=f")
+ 	(mult:SF (match_operand:SF 1 "general_operand" "%0")
+ 		 (match_operand:SF 2 "general_operand" "fdmF")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (FP_REG_P (operands[2]))
+     return ((TARGET_68040 || TARGET_68060 || TARGET_68080)
+@@ -3539,7 +3619,7 @@
+   [(set (match_operand:XF 0 "nonimmediate_operand" "=f")
+ 	(mult:XF (match_operand:XF 1 "nonimmediate_operand" "%0")
+ 		 (match_operand:XF 2 "nonimmediate_operand" "fm")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   return "fmul%.x %f2,%0";
+ }
+@@ -3565,13 +3645,19 @@
+ 	(div:FP (match_operand:FP 1 "general_operand" "")
+ 		(match_operand:FP 2 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_binop (DIV, <MODE>mode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "div<mode>3_floatsi_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(div:FP (match_operand:FP 1 "general_operand" "0")
+ 		(float:FP (match_operand:SI 2 "general_operand" "dmi"))))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   return (TARGET_68040 || TARGET_68060 || TARGET_68080)
+ 	 ? "f<FP:round>div%.l %2,%0"
+@@ -3582,7 +3668,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(div:FP (match_operand:FP 1 "general_operand" "0")
+ 		(float:FP (match_operand:HI 2 "general_operand" "dmn"))))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   return (TARGET_68040 || TARGET_68060 || TARGET_68080)
+ 	 ? "f<FP:round>div%.w %2,%0"
+@@ -3593,7 +3679,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(div:FP (match_operand:FP 1 "general_operand" "0")
+ 		(float:FP (match_operand:QI 2 "general_operand" "dmn"))))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   return (TARGET_68040 || TARGET_68060 || TARGET_68080)
+ 	 ? "f<FP:round>div%.b %2,%0"
+@@ -3604,7 +3690,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(div:FP (match_operand:FP 1 "general_operand" "0")
+ 		(match_operand:FP 2 "general_operand" "f<FP:dreg>m<FP:const>")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (FP_REG_P (operands[2]))
+     return ((TARGET_68040 || TARGET_68060 || TARGET_68080)
+@@ -4178,6 +4264,11 @@
+ 	(neg:SF (match_operand:SF 1 "general_operand" "")))]
+   ""
+ {
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_unop (NEG, SFmode, operands);
++      DONE;
++    }
+   if (!TARGET_HARD_FLOAT)
+     {
+       rtx result;
+@@ -4203,6 +4294,11 @@
+ 	(neg:DF (match_operand:DF 1 "general_operand" "")))]
+   ""
+ {
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_unop (NEG, DFmode, operands);
++      DONE;
++    }
+   if (!TARGET_HARD_FLOAT)
+     {
+       rtx result;
+@@ -4235,6 +4331,11 @@
+ 	(neg:XF (match_operand:XF 1 "nonimmediate_operand" "")))]
+   ""
+ {
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_unop (NEG, XFmode, operands);
++      DONE;
++    }
+   if (!TARGET_68881)
+     {
+       rtx result;
+@@ -4267,7 +4368,7 @@
+ (define_insn "neg<mode>2_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f,d")
+ 	(neg:FP (match_operand:FP 1 "general_operand" "f<FP:dreg>m<FP:const>,0")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (DATA_REG_P (operands[0]))
+     {
+@@ -4300,12 +4401,18 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "")
+ 	(sqrt:FP (match_operand:FP 1 "general_operand" "")))]
+   "TARGET_HARD_FLOAT"
+-  "")
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_unop (SQRT, <MODE>mode, operands);
++      DONE;
++    }
++})
+ 
+ (define_insn "sqrt<mode>2_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(sqrt:FP (match_operand:FP 1 "general_operand" "f<FP:dreg>m")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (FP_REG_P (operands[1]))
+     return "f<FP:round>sqrt%.x %1,%0";
+@@ -4331,6 +4438,11 @@
+ 	(abs:SF (match_operand:SF 1 "general_operand" "")))]
+   ""
+ {
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_unop (ABS, SFmode, operands);
++      DONE;
++    }
+   if (!TARGET_HARD_FLOAT)
+     {
+       rtx result;
+@@ -4356,6 +4468,11 @@
+ 	(abs:DF (match_operand:DF 1 "general_operand" "")))]
+   ""
+ {
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_unop (ABS, DFmode, operands);
++      DONE;
++    }
+   if (!TARGET_HARD_FLOAT)
+     {
+       rtx result;
+@@ -4388,6 +4505,11 @@
+ 	(abs:XF (match_operand:XF 1 "nonimmediate_operand" "")))]
+   ""
+ {
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_unop (ABS, XFmode, operands);
++      DONE;
++    }
+   if (!TARGET_68881)
+     {
+       rtx result;
+@@ -4420,7 +4542,7 @@
+ (define_insn "abs<mode>2_68881"
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f,d")
+ 	(abs:FP (match_operand:FP 1 "general_operand" "f<FP:dreg>m<FP:const>,0")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (DATA_REG_P (operands[0]))
+     {
+@@ -6482,7 +6604,7 @@
+ (define_insn "*fsogt_1"
+   [(set (match_operand:QI 0 "register_operand" "=d")
+ 	(not:QI (unle:QI (cc0) (const_int 0))))]
+-  "TARGET_68881 && !TUNE_68060"
++  "TARGET_OLD_68881 && !TUNE_68060"
+ {
+   cc_status = cc_prev_status;
+   return "fsogt %0";
+@@ -6491,7 +6613,7 @@
+ (define_insn "*fsoge_1"
+   [(set (match_operand:QI 0 "register_operand" "=d")
+ 	(not:QI (unlt:QI (cc0) (const_int 0))))]
+-  "TARGET_68881 && !TUNE_68060"
++  "TARGET_OLD_68881 && !TUNE_68060"
+ {
+   cc_status = cc_prev_status;
+   return "fsoge %0";
+@@ -6500,7 +6622,7 @@
+ (define_insn "*fsolt_1"
+   [(set (match_operand:QI 0 "register_operand" "=d")
+ 	(not:QI (unge:QI (cc0) (const_int 0))))]
+-  "TARGET_68881 && !TUNE_68060"
++  "TARGET_OLD_68881 && !TUNE_68060"
+ {
+   cc_status = cc_prev_status;
+   return "fsolt %0";
+@@ -6509,7 +6631,7 @@
+ (define_insn "*fsole_1"
+   [(set (match_operand:QI 0 "register_operand" "=d")
+ 	(not:QI (ungt:QI (cc0) (const_int 0))))]
+-  "TARGET_68881 && !TUNE_68060"
++  "TARGET_OLD_68881 && !TUNE_68060"
+ {
+   cc_status = cc_prev_status;
+   return "fsole %0";
+@@ -8037,10 +8159,24 @@
+ })
+ 
+ 
+-(define_insn "extendsfxf2"
++(define_expand "extendsfxf2"
++  [(set (match_operand:XF 0 "nonimmediate_operand" "")
++	(float_extend:XF (match_operand:SF 1 "general_operand" "")))]
++  "TARGET_68881"
++{
++  if (TARGET_NEW_FPU && !register_operand (operands[0], XFmode))
++    {
++      rtx tmp = gen_reg_rtx (XFmode);
++      emit_insn (gen_extendsfxf2 (tmp, operands[1]));
++      emit_move_insn (operands[0], tmp);
++      DONE;
++    }
++})
++
++(define_insn "*extendsfxf2_68881"
+   [(set (match_operand:XF 0 "nonimmediate_operand" "=fm,f")
+ 	(float_extend:XF (match_operand:SF 1 "general_operand" "f,rmF")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (FP_REG_P (operands[0]) && FP_REG_P (operands[1]))
+     {
+@@ -8068,11 +8204,25 @@
+ })
+ 
+ 
+-(define_insn "extenddfxf2"
++(define_expand "extenddfxf2"
++  [(set (match_operand:XF 0 "nonimmediate_operand" "")
++	(float_extend:XF (match_operand:DF 1 "general_operand" "")))]
++  "TARGET_68881"
++{
++  if (TARGET_NEW_FPU && !register_operand (operands[0], XFmode))
++    {
++      rtx tmp = gen_reg_rtx (XFmode);
++      emit_insn (gen_extenddfxf2 (tmp, operands[1]));
++      emit_move_insn (operands[0], tmp);
++      DONE;
++    }
++})
++
++(define_insn "*extenddfxf2_68881"
+   [(set (match_operand:XF 0 "nonimmediate_operand" "=fm,f")
+ 	(float_extend:XF
+           (match_operand:DF 1 "general_operand" "f,rmE")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (FP_REG_P (operands[0]) && FP_REG_P (operands[1]))
+     {
+@@ -8103,11 +8253,23 @@
+   return "fmove%.x %f1,%0";
+ })
+ 
+-(define_insn "truncxfdf2"
++(define_expand "truncxfdf2"
++  [(set (match_operand:DF 0 "nonimmediate_operand" "")
++	(float_truncate:DF (match_operand:XF 1 "general_operand" "")))]
++  "TARGET_68881"
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_trunc (operands);
++      DONE;
++    }
++})
++
++(define_insn "*truncxfdf2_68881"
+   [(set (match_operand:DF 0 "nonimmediate_operand" "=m,!r")
+ 	(float_truncate:DF
+           (match_operand:XF 1 "general_operand" "f,f")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+ {
+   if (REG_P (operands[0]))
+     {
+@@ -8118,11 +8280,23 @@
+   return "fmove%.d %f1,%0";
+ })
+ 
+-(define_insn "truncxfsf2"
++(define_expand "truncxfsf2"
++  [(set (match_operand:SF 0 "nonimmediate_operand" "")
++	(float_truncate:SF (match_operand:XF 1 "general_operand" "")))]
++  "TARGET_68881"
++{
++  if (TARGET_NEW_FPU)
++    {
++      m68k_newfpu_expand_trunc (operands);
++      DONE;
++    }
++})
++
++(define_insn "*truncxfsf2_68881"
+   [(set (match_operand:SF 0 "nonimmediate_operand" "=dm")
+ 	(float_truncate:SF
+ 	  (match_operand:XF 1 "general_operand" "f")))]
+-  "TARGET_68881"
++  "TARGET_OLD_68881"
+   "fmove%.s %f1,%0")
+ 
+ ;; Unconditional traps are assumed to have (const_int 1) for the condition.
+@@ -9113,7 +9287,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "")
+         (unspec:FP [(match_operand:FP 1 "general_operand" "")] MONADS)
+    )]
+-  "TARGET_68881 && flag_unsafe_math_optimizations && ((!TARGET_68060 && !TARGET_68040) || TARGET_AMIGA)"
++  "TARGET_OLD_68881 && flag_unsafe_math_optimizations && ((!TARGET_68060 && !TARGET_68040) || TARGET_AMIGA)"
+   {
+     extern rtx singbas;
+ 	extern rtx doubbas;
+@@ -9251,7 +9425,7 @@
+   [(set (match_operand:FP 0 "nonimmediate_operand" "=f")
+ 	(unspec:FP
+ 	  [(match_operand:FP 1 "general_operand" "f<FP:dreg>m")] MONADS))]
+-  "TARGET_68881 && flag_unsafe_math_optimizations"
++  "TARGET_OLD_68881 && flag_unsafe_math_optimizations"
+ {
+   if (FP_REG_P (operands[1]))
+     return "f<monadm>%.x %1,%0";
+@@ -9268,7 +9442,7 @@
+      (set (match_operand:FP 1 "nonimmediate_operand" "f<FP:dreg>m")
+           (unspec:FP [(match_dup 2)] UNSPEC_SIN)
+      )])]
+-  "TARGET_68881 && flag_unsafe_math_optimizations && !TARGET_68060 && !TARGET_68040"
++  "TARGET_OLD_68881 && flag_unsafe_math_optimizations && !TARGET_68060 && !TARGET_68040"
+   "")
+   
+ ;; Operand 2 needs the same constraint as the other 68881 monadic ops: with none, reload
+@@ -9281,7 +9455,7 @@
+    (set (match_operand:FP 1 "nonimmediate_operand" "=f")
+         (unspec:FP [(match_dup 2)] UNSPEC_SIN)
+    )]
+-  "TARGET_68881 && flag_unsafe_math_optimizations"
++  "TARGET_OLD_68881 && flag_unsafe_math_optimizations"
+ {
+   if (FP_REG_P (operands[2]))
+     return "fsincos%.x %2,%0,%1";
+@@ -9289,3 +9463,5 @@
+     return "fsincos%.<FP:prec> %2,%0,%1";
+ })
+ 
++;; The three-operand FPU instructions of the 68080 (-mnew-fpu).
++(include "newfpu.md")
+diff --git a/gcc/config/m68k/m68k.opt b/gcc/config/m68k/m68k.opt
+index 54343ef96..47f20ae42 100644
+--- a/gcc/config/m68k/m68k.opt
++++ b/gcc/config/m68k/m68k.opt
+@@ -245,3 +245,19 @@ v    be verbose\n
+ V    be very verbose\n
+ x    dump insns\n
+ Default: -fbbb=+ which yields -fbbb=abcefhilmnprsz0
++
++mnew-fpu-regs=
++Target RejectNegative Joined UInteger Var(m68k_new_fpu_regs) Init(8)
++With -mnew-fpu, use FP0 to FP<N-1> (8 to 14). FP8 and up are scratch registers; the OS has to save them at a task switch.
++
++mnew-fpu
++Target Report Var(m68k_new_fpu_option) Init(0)
++Use only the three-operand FPU instructions of the 68080 redesign core (12969 and newer), with 64 bit long double. Default with -m68080 and hard float.
++
++mnew-fpu-strict
++Target Report Var(m68k_new_fpu_strict) Init(0)
++With -mnew-fpu, convert the result of every float operation to single precision (slower). Default: only at conversions from double to float.
++
++mnew-fpu-features=
++Target RejectNegative Joined UInteger Var(m68k_new_fpu_features) Init(0x7fb)
++With -mnew-fpu, set what the core supports: 1=d16(An) 2=d8(An,Xn) 4=full extension 8=absolute 16=pc-relative 32=long/single immediate 64=double immediate 128=Dn 256=fcmp/ftst set FPSR 512=fload fpa,fpd 1024=fstorem/floadm.
+diff --git a/gcc/config/m68k/m68kamigaos.h b/gcc/config/m68k/m68kamigaos.h
+index 68c1f9004..a564b7f29 100644
+--- a/gcc/config/m68k/m68kamigaos.h
++++ b/gcc/config/m68k/m68kamigaos.h
+@@ -518,7 +518,8 @@ if (target_flags & (MASK_RESTORE_A4|MASK_ALWAYS_RESTORE_A4)) \
+ #define LINK_CPU_SPEC \
+   "%{m6806*|mcpu=6806*:-fl libm060} " \
+   "%{m6802*|mc6802*|m6803*|m6804*|m6806*|m6808*|mcpu=6802*|mcpu=6803*|mcpu=6804*|mcpu=6806*|mcpu=6808*:-fl libm020} " \
+-  "%{mhard-float|m68881|mcpu=6804*|mcpu=6806*|mcpu=6808*:-fl libm881}"
++  "%{mhard-float|m68881|mcpu=6804*|mcpu=6806*|mcpu=6808*:-fl libm881} " \
++  "%:new_fpu_flavor(%{m*} %{fbaserel32} %{resident32}) "
+ 
+ #ifdef TARGET_AMIGAOS_VASM
+ #define LINK_COMMAND_SPEC \
+@@ -557,9 +558,11 @@ if (target_flags & (MASK_RESTORE_A4|MASK_ALWAYS_RESTORE_A4)) \
+ #endif
+ 
+ extern const char * amiga_m68k_prefix_func(int, const char **);
++extern const char * amiga_m68k_new_fpu_flavor(int, const char **);
+ 
+ #define EXTRA_SPEC_FUNCTIONS \
+-  { "sdk_root", amiga_m68k_prefix_func },
++  { "sdk_root", amiga_m68k_prefix_func }, \
++  { "new_fpu_flavor", amiga_m68k_new_fpu_flavor },
+ 
+ /* This macro defines names of additional specifications to put in the specs
+    that can be used in various specifications like CC1_SPEC.  Its definition
+diff --git a/gcc/config/m68k/newfpu.md b/gcc/config/m68k/newfpu.md
+new file mode 100644
+index 000000000..31750f7eb
+--- /dev/null
++++ b/gcc/config/m68k/newfpu.md
+@@ -0,0 +1,362 @@
++;; The three-operand FPU instructions of the 68080 ($FCxx/$FDxx), -mnew-fpu.
++;; Copyright (C) 2026 Free Software Foundation, Inc.
++;;
++;; This file is part of GCC.
++;;
++;; GCC is free software; you can redistribute it and/or modify it
++;; under the terms of the GNU General Public License as published by
++;; the Free Software Foundation; either version 3, or (at your option)
++;; any later version.
++;;
++;; GCC is distributed in the hope that it will be useful, but WITHOUT
++;; ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
++;; or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
++;; License for more details.
++;;
++;; You should have received a copy of the GNU General Public License
++;; along with GCC; see the file COPYING3.  If not see
++;; <http://www.gnu.org/licenses/>.
++
++;; An FP register holds a double.  Memory, data registers and immediates can be
++;; long, single or double.  SFmode operations are done in double.  With
++;; TARGET_NEW_FPU_EXCESS the result stays a double, otherwise it is converted
++;; (fstore.s to Dn or memory), split after reload.
++;; XFmode has no new form for memory: fmove.x stays (movxf).
++
++(define_mode_iterator NF [SF DF])
++(define_mode_iterator NFX [SF DF XF])
++(define_mode_iterator NFDX [DF XF])
++;; A double in a pair of data registers goes over the stack: do not ask for it.
++(define_mode_attr nfea [(SF "fdAm") (DF "fAm")])
++(define_mode_attr nfeaF [(SF "fdAmF") (DF "fAmF")])
++(define_mode_attr nfeanF [(SF "dAmF") (DF "AmF")])
++(define_code_iterator NFOP [plus minus mult div])
++(define_code_attr nfname [(plus "add") (minus "sub") (mult "mul") (div "div")])
++(define_code_attr nfcom [(plus "%") (minus "") (mult "%") (div "")])
++(define_code_attr nftype [(plus "falu") (minus "falu") (mult "fmul") (div "fdiv")])
++(define_code_iterator NFUN [neg abs fix])
++(define_code_attr nfun [(neg "fnegn") (abs "fabsn") (fix "fintrzn")])
++
++;; Moves.
++
++(define_insn "*newfpu_movsf"
++  [(set (match_operand:SF 0 "nonimmediate_operand" "=f,f,f,Am,d,rm")
++	(match_operand:SF 1 "general_operand" "f,Am,dF,f,f,rmF"))]
++  "TARGET_NEW_FPU"
++{
++  if (which_alternative < 5)
++    return m68k_newfpu_output_mov (operands);
++  if (operands[1] == CONST0_RTX (SFmode)
++      && !ADDRESS_REG_P (operands[0]))
++    return "clr%.l %0";
++  return "move%.l %1,%0";
++}
++  [(set_attr "type" "fmove")])
++
++(define_insn "*newfpu_movdf"
++  [(set (match_operand:DF 0 "nonimmediate_operand" "=f,f,f,Am,*r,rm,r,&ro<>")
++	(match_operand:DF 1 "general_operand" "f,Am,*rE,f,f,*r,m,*roE<>"))]
++  "TARGET_NEW_FPU"
++{
++  if (which_alternative < 5)
++    return m68k_newfpu_output_mov (operands);
++  return output_move_double (operands);
++}
++  [(set_attr "type" "fmove")])
++
++;; Compare and test.  The result goes to the FPSR, for fbcc and fscc.  The
++;; decoder sheet says that fload, fadd, fsub, fmul and fneg set the condition
++;; codes too, core 12953 did not.  Nothing here relies on either: see
++;; notice_update_cc.
++
++(define_insn "*newfpu_tst<mode>"
++  [(set (cc0)
++	(compare (match_operand:NF 0 "nonimmediate_operand" "<nfea>")
++		 (match_operand:NF 1 "const0_operand" "H")))]
++  "TARGET_NEW_FPU"
++{
++  cc_status.flags = CC_IN_68881;
++  if (!NEWFPU_HAS (NEWFPU_CMP))
++    return FP_REG_P (operands[0]) ? "ftst%.x %0" : "ftst%.<prec> %0";
++  return m68k_newfpu_output_load ("ftstn", operands, 0, "");
++}
++  [(set_attr "type" "ftst")])
++
++(define_insn "*newfpu_tstxf"
++  [(set (cc0)
++	(compare (match_operand:XF 0 "register_operand" "f")
++		 (match_operand:XF 1 "const0_operand" "H")))]
++  "TARGET_NEW_FPU"
++{
++  cc_status.flags = CC_IN_68881;
++  return NEWFPU_HAS (NEWFPU_CMP) ? "ftstn %0" : "ftst%.x %0";
++}
++  [(set_attr "type" "ftst")])
++
++(define_insn "*newfpu_cmp<mode>"
++  [(set (cc0)
++	(compare (match_operand:NF 0 "fp_src_operand" "f,f,<nfeanF>")
++		 (match_operand:NF 1 "fp_src_operand" "f,<nfeanF>,f")))]
++  "TARGET_NEW_FPU
++   && (register_operand (operands[0], <MODE>mode)
++       || register_operand (operands[1], <MODE>mode))"
++{
++  if (!NEWFPU_HAS (NEWFPU_CMP))
++    switch (which_alternative)
++      {
++      case 0: return "fcmp%.x %1,%0";
++      case 1: return "fcmp%.<prec> %f1,%0";
++      default: return "fcmp%.<prec> %f0,%1";
++      }
++  if (which_alternative == 2)
++    return m68k_newfpu_output_load ("fcmpn", operands, 0, ",%1");
++  return m68k_newfpu_output_load ("fcmpn", operands, 1, ",%0");
++}
++  [(set_attr "type" "fcmp")])
++
++(define_insn "*newfpu_cmpxf"
++  [(set (cc0)
++	(compare (match_operand:XF 0 "register_operand" "f")
++		 (match_operand:XF 1 "register_operand" "f")))]
++  "TARGET_NEW_FPU"
++{
++  return NEWFPU_HAS (NEWFPU_CMP) ? "fcmpn %1,%0" : "fcmp%.x %1,%0";
++}
++  [(set_attr "type" "fcmp")])
++
++;; Conversions between the float modes.
++
++(define_insn "*newfpu_extendsfdf"
++  [(set (match_operand:DF 0 "nonimmediate_operand" "=f,f,Am")
++	(float_extend:DF (match_operand:SF 1 "general_operand" "f,dAmF,f")))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_mov (operands);"
++  [(set_attr "type" "fmove")])
++
++(define_insn "*newfpu_extend<mode>xf"
++  [(set (match_operand:XF 0 "register_operand" "=f,f")
++	(float_extend:XF (match_operand:NF 1 "general_operand" "f,dAmF")))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_mov (operands);"
++  [(set_attr "type" "fmove")])
++
++(define_insn "*newfpu_truncxfdf"
++  [(set (match_operand:DF 0 "nonimmediate_operand" "=f,Am,r")
++	(float_truncate:DF (match_operand:XF 1 "register_operand" "f,f,f")))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_mov (operands);"
++  [(set_attr "type" "fmove")])
++
++;; To single.  FP register to FP register needs a data register.
++(define_insn_and_split "*newfpu_trunc<mode>sf_round"
++  [(set (match_operand:SF 0 "nonimmediate_operand" "=f,Am,d")
++	(float_truncate:SF (match_operand:NFDX 1 "register_operand" "f,f,f")))
++   (clobber (match_scratch:SF 2 "=d,X,X"))
++   (clobber (match_scratch:DF 3 "=X,X,X"))]
++  "TARGET_NEW_FPU && TARGET_NEW_FPU_CONVERT"
++  "#"
++  "&& reload_completed"
++  [(const_int 0)]
++{
++  m68k_newfpu_split_sf (UNKNOWN, operands);
++  DONE;
++}
++  [(set_attr "type" "fmove")])
++
++(define_insn "*newfpu_trunc<mode>sf"
++  [(set (match_operand:SF 0 "nonimmediate_operand" "=Am,d,f")
++	(float_truncate:SF (match_operand:NFDX 1 "register_operand" "f,f,f")))]
++  "TARGET_NEW_FPU"
++{
++  if (which_alternative == 2 && TARGET_NEW_FPU_CONVERT)
++    return "fstore%.s %1,%-\;fload%.s %+,%0";
++  return m68k_newfpu_output_mov (operands);
++}
++  [(set_attr "type" "fmove")])
++
++;; Conversions between integer and float.
++
++(define_insn "*newfpu_floatsi<mode>"
++  [(set (match_operand:NFX 0 "register_operand" "=f")
++	(float:NFX (match_operand:SI 1 "general_operand" "dAmi")))]
++  "TARGET_NEW_FPU && (<MODE>mode != SFmode || TARGET_NEW_FPU_EXCESS)"
++  "* return m68k_newfpu_output_mov (operands);"
++  [(set_attr "type" "fmove")])
++
++(define_insn "*newfpu_floatsisf_exact"
++  [(set (match_operand:SF 0 "register_operand" "=f")
++	(unspec:SF [(match_operand:SI 1 "nonimmediate_operand" "dAm")]
++		   UNSPEC_NEWFPU_EXACT))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_mov (operands);"
++  [(set_attr "type" "fmove")])
++
++;; Operand 1 has an integer value (fintrzn): fstore.l rounds to nearest, also
++;; in the form that the decoder sheet calls "round to zero" (core 12953).
++(define_insn "*newfpu_fix<mode>si"
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=d,Am")
++	(fix:SI (match_operand:NFX 1 "register_operand" "f,f")))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_mov (operands);"
++  [(set_attr "type" "fmove")])
++
++;; FD = FB op <ea>, no tied operand.
++
++(define_insn "*newfpu_<nfname><mode>3"
++  [(set (match_operand:NF 0 "register_operand" "=f")
++	(NFOP:NF (match_operand:NF 1 "register_operand" "<nfcom>f")
++		 (match_operand:NF 2 "general_operand" "<nfeaF>")))]
++  "TARGET_NEW_FPU && (<MODE>mode != SFmode || TARGET_NEW_FPU_EXCESS)"
++  "* return m68k_newfpu_output_load (\"f<nfname>\", operands, 2, \",%1,%0\");"
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++(define_insn "*newfpu_<nfname>xf3"
++  [(set (match_operand:XF 0 "register_operand" "=f")
++	(NFOP:XF (match_operand:XF 1 "register_operand" "<nfcom>f")
++		 (match_operand:XF 2 "register_operand" "f")))]
++  "TARGET_NEW_FPU"
++  "f<nfname> %2,%1,%0"
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++;; The canonical order of a commutative operation has the conversion first.
++(define_insn "*newfpu_<nfname><mode>3_float2"
++  [(set (match_operand:NFDX 0 "register_operand" "=f")
++	(NFOP:NFDX (match_operand:NFDX 1 "register_operand" "f")
++		   (float:NFDX (match_operand:SI 2 "nonimmediate_operand" "dAm"))))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"f<nfname>\", operands, 2, \",%1,%0\");"
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++(define_code_iterator NFCOM [plus mult])
++(define_insn "*newfpu_<nfname><mode>3_float1"
++  [(set (match_operand:NFDX 0 "register_operand" "=f")
++	(NFCOM:NFDX (float:NFDX (match_operand:SI 2 "nonimmediate_operand" "dAm"))
++		    (match_operand:NFDX 1 "register_operand" "f")))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"f<nfname>\", operands, 2, \",%1,%0\");"
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++(define_insn "*newfpu_<nfname>df3_ext2"
++  [(set (match_operand:DF 0 "register_operand" "=f")
++	(NFOP:DF (match_operand:DF 1 "register_operand" "f")
++		 (float_extend:DF (match_operand:SF 2 "nonimmediate_operand" "fdAm"))))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"f<nfname>\", operands, 2, \",%1,%0\");"
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++(define_insn "*newfpu_<nfname>df3_ext1c"
++  [(set (match_operand:DF 0 "register_operand" "=f")
++	(NFCOM:DF (float_extend:DF (match_operand:SF 2 "nonimmediate_operand" "fdAm"))
++		  (match_operand:DF 1 "register_operand" "f")))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"f<nfname>\", operands, 2, \",%1,%0\");"
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++(define_insn "*newfpu_<nfname>df3_ext1"
++  [(set (match_operand:DF 0 "register_operand" "=f")
++	(NFOP:DF (float_extend:DF (match_operand:SF 1 "register_operand" "f"))
++		 (match_operand:DF 2 "general_operand" "fAmF")))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"f<nfname>\", operands, 2, \",%1,%0\");"
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++(define_insn "*newfpu_<nfname>df3_ext12"
++  [(set (match_operand:DF 0 "register_operand" "=f")
++	(NFOP:DF (float_extend:DF (match_operand:SF 1 "register_operand" "f"))
++		 (float_extend:DF (match_operand:SF 2 "nonimmediate_operand" "fdAm"))))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"f<nfname>\", operands, 2, \",%1,%0\");"
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++(define_insn_and_split "*newfpu_<nfname>sf3_round"
++  [(set (match_operand:SF 0 "nonimmediate_operand" "=f,Am")
++	(NFOP:SF (match_operand:SF 1 "register_operand" "<nfcom>f,f")
++		 (match_operand:SF 2 "general_operand" "fdAmF,fdAmF")))
++   (clobber (match_scratch:SF 3 "=d,X"))
++   (clobber (match_scratch:DF 4 "=X,f"))]
++  "TARGET_NEW_FPU && !TARGET_NEW_FPU_EXCESS"
++  "#"
++  "&& reload_completed"
++  [(const_int 0)]
++{
++  m68k_newfpu_split_sf (<CODE>, operands);
++  DONE;
++}
++  [(set_attr "type" "<nftype>")
++   (set_attr "opy" "2")])
++
++;; One operand.
++
++(define_insn "*newfpu_<nfun><mode>2"
++  [(set (match_operand:NF 0 "register_operand" "=f")
++	(NFUN:NF (match_operand:NF 1 "nonimmediate_operand" "<nfea>")))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"<nfun>\", operands, 1, \",%0\");"
++  [(set_attr "type" "fneg")])
++
++(define_insn "*newfpu_<nfun>xf2"
++  [(set (match_operand:XF 0 "register_operand" "=f")
++	(NFUN:XF (match_operand:XF 1 "register_operand" "f")))]
++  "TARGET_NEW_FPU"
++  "<nfun> %1,%0"
++  [(set_attr "type" "fneg")])
++
++(define_insn "*newfpu_sqrt<mode>2"
++  [(set (match_operand:NF 0 "register_operand" "=f")
++	(sqrt:NF (match_operand:NF 1 "nonimmediate_operand" "<nfea>")))]
++  "TARGET_NEW_FPU && (<MODE>mode != SFmode || TARGET_NEW_FPU_EXCESS)"
++  "* return m68k_newfpu_output_load (\"fsqrtn\", operands, 1, \",%0\");"
++  [(set_attr "type" "fsqrt")])
++
++(define_insn "*newfpu_sqrtxf2"
++  [(set (match_operand:XF 0 "register_operand" "=f")
++	(sqrt:XF (match_operand:XF 1 "register_operand" "f")))]
++  "TARGET_NEW_FPU"
++  "fsqrtn %1,%0"
++  [(set_attr "type" "fsqrt")])
++
++(define_insn "*newfpu_sqrtdf2_ext"
++  [(set (match_operand:DF 0 "register_operand" "=f")
++	(sqrt:DF (float_extend:DF (match_operand:SF 1 "nonimmediate_operand" "fdAm"))))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"fsqrtn\", operands, 1, \",%0\");"
++  [(set_attr "type" "fsqrt")])
++
++(define_insn_and_split "*newfpu_sqrtsf2_round"
++  [(set (match_operand:SF 0 "nonimmediate_operand" "=f,Am")
++	(sqrt:SF (match_operand:SF 1 "nonimmediate_operand" "fdAm,fdAm")))
++   (clobber (match_scratch:SF 2 "=d,X"))
++   (clobber (match_scratch:DF 3 "=X,f"))]
++  "TARGET_NEW_FPU && !TARGET_NEW_FPU_EXCESS"
++  "#"
++  "&& reload_completed"
++  [(const_int 0)]
++{
++  m68k_newfpu_split_sf (SQRT, operands);
++  DONE;
++}
++  [(set_attr "type" "fsqrt")])
++
++;; Rounding to an integer value without a call: trunc and rint.
++
++(define_expand "btrunc<mode>2"
++  [(set (match_operand:NF 0 "register_operand" "")
++	(fix:NF (match_operand:NF 1 "register_operand" "")))]
++  "TARGET_NEW_FPU"
++  "")
++
++(define_insn "rint<mode>2"
++  [(set (match_operand:NF 0 "register_operand" "=f")
++	(unspec:NF [(match_operand:NF 1 "nonimmediate_operand" "<nfea>")]
++		   UNSPEC_NEWFPU_RINT))]
++  "TARGET_NEW_FPU"
++  "* return m68k_newfpu_output_load (\"fintn\", operands, 1, \",%0\");"
++  [(set_attr "type" "fneg")])
+diff --git a/gcc/config/m68k/t-amigaos b/gcc/config/m68k/t-amigaos
+index 637d724c5..4105f246e 100755
+--- a/gcc/config/m68k/t-amigaos
++++ b/gcc/config/m68k/t-amigaos
+@@ -42,9 +42,17 @@ amigacollect2.o: amigacollect2.c
+ ### end-GG-local
+ 
+ # Support for building multiple version of libgcc, libquadmath, libobjc and libstdc++-v3
+-MULTILIB_OPTIONS    = fbaserel/fbaserel32 mcpu=68020/mcpu=68060 m68881
+-MULTILIB_DIRNAMES   = libb libb32 libm020 libm060 libm881
++# libm020/libm881/libnfpu: the new FPU instructions of the 68080.  It is below
++# libm020/libm881, where the linker looks for what is not in libnfpu.
++MULTILIB_OPTIONS    = fbaserel/fbaserel32 mcpu=68020/mcpu=68060/mcpu=68080 m68881 mnew-fpu
++MULTILIB_DIRNAMES   = libb libb32 libm020 libm060 libm020 libm881 libnfpu
+ MULTILIB_EXTRA_OPTS = 
+ MULTILIB_EXCEPTIONS = fbaserel/m68881 fbaserel/mcpu=68060/m68881 \
+                       fbaserel32 fbaserel32/m68881 fbaserel32/mcpu=68060/m68881 \
+-                      m68881 mcpu=68060/m68881
++                      m68881 mcpu=68060/m68881 \
++                      mnew-fpu m68881/mnew-fpu \
++                      fbaserel/mnew-fpu fbaserel/m68881/mnew-fpu \
++                      fbaserel32/mnew-fpu fbaserel32/m68881/mnew-fpu \
++                      *mcpu=68020*/mnew-fpu *mcpu=68060*/mnew-fpu \
++                      *mcpu=68080 *mcpu=68080/m68881 *mcpu=68080/mnew-fpu \
++                      fbaserel32/mcpu=68080/m68881/mnew-fpu
+diff --git a/gcc/doc/invoke.texi b/gcc/doc/invoke.texi
+index 9081fe46b..929776de9 100644
+--- a/gcc/doc/invoke.texi
++++ b/gcc/doc/invoke.texi
+@@ -804,6 +804,7 @@ Objective-C and Objective-C++ Dialects}.
+ -mcfv4e  -mbitfield  -mno-bitfield  -mc68000  -mc68020 @gol
+ -mnobitfield  -mrtd  -mno-rtd  -mdiv  -mno-div  -mshort @gol
+ -mno-short  -mhard-float  -m68881  -msoft-float  -mpcrel @gol
++-mnew-fpu  -mnew-fpu-strict  -mnew-fpu-regs=@var{n}  -mnew-fpu-features=@var{mask} @gol
+ -malign-int  -mstrict-align  -msep-data  -mno-sep-data @gol
+ -mshared-library-id=n  -mid-shared-library  -mno-id-shared-library @gol
+ -mxgot -mno-xgot}
+@@ -17192,6 +17193,36 @@ and above, and for ColdFire devices that have an FPU@.  It defines the
+ macro @code{__HAVE_68881__} on M680x0 targets and @code{__mcffpu__}
+ on ColdFire targets.
+ 
++@item -mnew-fpu
++@opindex mnew-fpu
++Use the three-operand floating-point instructions of the Apollo 68080 redesign
++core (opcodes @code{$FCxx} and @code{$FDxx}) instead of the 68881 ones.  This
++is the default with @option{-m68080} and @option{-m68881} or
++@option{-mhard-float}, but not with @option{-fbaserel32} or
++@option{-resident32}.  The programs need core 12969 or newer: use
++@option{-mno-new-fpu} for older cores.  @code{long double} is the same as
++@code{double}; otherwise the calling convention does not change.  Branches
++and @code{fscc} on floating-point conditions still use 68881 instructions;
++@code{sin}, @code{exp} and so on are library calls.  The macro
++@code{__M68K_NEW_FPU__} is defined, and the linker looks for libraries in the
++directory @file{libm020/libm881/libnfpu} first.
++
++@item -mnew-fpu-strict
++@opindex mnew-fpu-strict
++With @option{-mnew-fpu}, convert the result of every @code{float} operation to
++single precision.  By default this is done only where the source converts a
++@code{double} to @code{float}, and results in registers keep double precision.
++
++@item -mnew-fpu-regs=@var{n}
++@opindex mnew-fpu-regs
++With @option{-mnew-fpu}, use the registers @code{fp0} to @code{fp}@var{n-1},
++@var{n} from 8 (the default) to 14.  @code{fp8} and up are scratch registers.
++The operating system has to preserve them when it switches tasks.
++
++@item -mnew-fpu-features=@var{mask}
++@opindex mnew-fpu-features
++What the core supports, for tests.  See @file{config/m68k/m68k.opt}.
++
+ @item -msoft-float
+ @opindex msoft-float
+ Do not generate floating-point instructions; use library calls instead.
+diff --git a/gcc/gcc.c b/gcc/gcc.c
+index 586f40df0..afdaa7310 100644
+--- a/gcc/gcc.c
++++ b/gcc/gcc.c
+@@ -10139,6 +10139,43 @@ driver_get_configure_time_options (void (*cb) (const char *option,
+ }
+ 
+ #if defined(TARGET_AMIGAOS)
++/* The linker option for the libraries with the new FPU instructions of the
++   68080.  They are used when the compiler uses these instructions, so this is
++   the decision of m68k_option_override: for each option the last one counts.
++   The linker looks in the parent directories for what is not there.  */
++const char * amiga_m68k_new_fpu_flavor(int argc, const char ** argv) {
++  bool cpu_set = false, cpu = false, arch = false, hard = false;
++  bool base32 = false, full_ea = false;
++  int new_fpu = -1;
++
++  for (int i = 0; i < argc; ++i) {
++    const char * o = argv[i];
++    if (*o == '-')
++      ++o;
++    if (!strncmp(o, "mcpu=", 5))
++      cpu_set = true, cpu = !strcmp(o + 5, "68080");
++    else if (!strncmp(o, "march=", 6))
++      arch = !strcmp(o + 6, "68080");
++    else if (!strcmp(o, "m68881") || !strcmp(o, "mhard-float"))
++      hard = true;
++    else if (!strcmp(o, "msoft-float"))
++      hard = false;
++    else if (!strcmp(o, "mnew-fpu"))
++      new_fpu = 1;
++    else if (!strcmp(o, "mno-new-fpu"))
++      new_fpu = 0;
++    else if (!strncmp(o, "mnew-fpu-features=", 18))
++      full_ea = (atoi(o + 18) & 4) != 0;
++    else if (!strcmp(o, "fbaserel32") || !strcmp(o, "resident32"))
++      base32 = true;
++  }
++  if (!cpu_set)
++    cpu = arch;
++  if (new_fpu < 0)
++    new_fpu = !base32 || full_ea;
++  return cpu && hard && new_fpu ? "-fl libnfpu" : NULL;
++}
++
+ const char * amiga_m68k_prefix_func(int argc, const char ** argv) {
+   char * p;
+   if (standard_libexec_prefix)
+diff --git a/gcc/reload1.c b/gcc/reload1.c
+index 3e58a78aa..3cada9cee 100644
+--- a/gcc/reload1.c
++++ b/gcc/reload1.c
+@@ -824,6 +824,7 @@ fix_invalid_addresses (rtx_insn * insn)
+ 	      darn_reload_did_not_catch_these(&XEXP(SET_DEST(set), 0), set, insn);
+ 	      if (GET_CODE(XEXP(dst, 0)) == PRE_DEC
+ 		  && GET_CODE(*src) == PLUS
++		  && GET_MODE(*src) == Pmode // not a float addition
+ 		  && REG_P(XEXP(*src, 0))
+ 		  && !ADDRESS_REGNO_P (REGNO (XEXP(*src, 0)))) // pea
+ 		darn_reload_did_not_catch_these(src, set, insn);
