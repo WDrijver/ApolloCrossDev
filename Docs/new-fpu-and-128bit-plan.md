@@ -172,12 +172,15 @@ place (ulp) of a double; 0.5 is perfect.
 - `printf` of libnix hangs on a denormal, old and new: the core treats
   denormals as 0 and `__vfprintf_total_size.c` loops until they grow.
 
-**C++ exceptions, an older fault of the compiler.** `opt_elim_dead_assign` in
-`bbb-opts.c` (`-fbbb=e`) doesn't know that a call can go on in an exception
-handler. It deletes loads of registers that only the handler uses, and the
-program jumps to a wrong address. Old and new FPU code have it alike, also
-the compiler before these patches. Until it is fixed, compile C++ code that
-catches exceptions with `-fbbb=abcfhilmnprs0z`.
+**C++ exceptions, two older faults.** Old and new FPU code have them alike, also
+the compiler before these patches. The fixes come in a pull request of their
+own.
+
+- `bbb-opts.c` doesn't know that a call can go on in an exception handler. It
+  deletes loads of registers that only the handler uses, and the program jumps
+  to a wrong address.
+- The unwinder in libgcc (`uw_install_context_1`) writes over the saved FPU
+  registers, so a `double` kept in a register can be wrong after a `catch`.
 
 **Rebuilding alone is not enough for the maths.** `fadd` and `fsub` truncate,
 `fdiv` has about 40 correct bits and `fsqrt` about 32 (measured on core 13020,

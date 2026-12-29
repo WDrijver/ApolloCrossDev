@@ -29,9 +29,10 @@ The progress tracker for the toolchain. Keep it current.
 - [ ] Accuracy of the maths libraries on the V4: division (about 40 bits) and
       square root (about 32 bits) limit them. Numbers and plan:
       `Docs/new-fpu-and-128bit-plan.md`, A4 and step 4.
-- [ ] C++ exceptions at `-O2`: `opt_elim_dead_assign` (`bbb-opts.c`) deletes
-      register loads that only an exception handler uses; the program then
-      crashes. Older than PR #47. Until fixed: `-fbbb=abcfhilmnprs0z`.
+- [ ] C++ exceptions: `bbb-opts.c` deletes register loads that only a handler
+      uses (crash), and the unwinder of libgcc overwrites saved FPU registers
+      (wrong `double` values after a `catch`). Older than PR #47; the fixes
+      come in a pull request of their own.
 - [ ] libnix `printf` hangs on denormal doubles on a V4 (the core treats them
       as 0, and `__vfprintf_total_size.c` loops on them). Not new.
 - [ ] clib2 in the Stable and Base scripts: probably stops at the
