@@ -172,6 +172,12 @@ cd $SOURCES/amiga-gcc/projects/gcc
 git apply $ARCHIVES/patches/m68k-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 cd $SOURCES/amiga-gcc/projects/binutils
 git apply $ARCHIVES/patches/binutils-68080-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+cd $SOURCES/amiga-gcc/projects/newlib-cygwin
+git apply $ARCHIVES/patches/newlib-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+cd $SOURCES/amiga-gcc/projects/libnix
+git apply $ARCHIVES/patches/libnix-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+cd $SOURCES/amiga-gcc/projects/clib2
+git apply $ARCHIVES/patches/clib2-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
 echo -e "\033[0m\033[36m   * Overview of the Applied Patches:\033[0m"
 git -C $SOURCES/amiga-gcc/projects/gcc diff --stat 
@@ -252,6 +258,28 @@ echo -e "\033[0m\033[36m  * SDL\033[0m"
 cp -r -f $PREFIX/include/SDL $PREFIX/$TARGET/include/SDL >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r -f $PREFIX/lib/libSDL* $PREFIX/$TARGET/lib >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+# -m68080 -m68881 means the new FPU instructions, which need core 12969 or newer.
+# So a library with FPU code gets two copies, and the linker takes the right one:
+#   lib/libm020/libm881/libnfpu  for -m68080 -m68881
+#   lib                          for -mno-new-fpu and for other CPUs, as before
+NFPU_LIB=$PREFIX/$TARGET/lib/libm020/libm881/libnfpu
+mkdir -p $NFPU_LIB
+# old_fpu_copy "<libraries>" <make arguments>: call it in the source folder of installed
+# libraries. Moves them to $NFPU_LIB, then builds and installs the copy for -mno-new-fpu.
+old_fpu_copy() {
+  for l in $1; do mv -f $PREFIX/$TARGET/lib/$l.a $NFPU_LIB; done
+  shift
+  make clean
+  env PATH=$PREFIX/bin:$PATH make CC="$PREFIX/bin/$TARGET-gcc -mno-new-fpu" "$@"
+}
+
+# SDL itself: amiga-gcc builds it for the 68030
+for d in $SOURCES/amiga-gcc/build*/libSDL12; do
+  make -C $d clean >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+  make -C $d CPU=68080 PREFX=$PREFIX PREF=$PREFIX >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+  cp -f $d/libSDL.a $NFPU_LIB >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+done
+
 # Porting libs built from source (same CPU/FPU/libc as the Makefile template)
 LIB_CFLAGS="-O2 -m68080 -m68881 -noixemul -fomit-frame-pointer"
 LIB_ENV="PATH=$PREFIX/bin:$PATH CC=$PREFIX/bin/$TARGET-gcc AR=$PREFIX/bin/$TARGET-ar RANLIB=$PREFIX/bin/$TARGET-ranlib STRIP=$PREFIX/bin/$TARGET-strip"
@@ -295,18 +323,21 @@ lib_unpack vorbis libvorbis-1.3.7.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" $LIB_DEPS ./configure $LIB_CONF --with-ogg=$PREFIX/$TARGET --disable-oggtest --disable-docs --disable-examples >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make -C lib install >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make -C include install >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+old_fpu_copy "libvorbis libvorbisenc libvorbisfile" -C lib install >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-pkgconfigDATA >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
 echo -e "\033[0m\033[36m  * PNG\033[0m"
 lib_unpack SDL_images libpng-1.6.59.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" $LIB_DEPS ./configure $LIB_CONF --disable-tools --disable-tests >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-libLTLIBRARIES install-pkgincludeHEADERS install-nodist_pkgincludeHEADERS install-pkgconfigDATA install-header-links install-library-links >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+old_fpu_copy "libpng16 libpng" install-libLTLIBRARIES install-library-links >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
 echo -e "\033[0m\033[36m  * JPEG\033[0m"
 lib_unpack SDL_images jpegsrc.v9f.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" ./configure $LIB_CONF >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-libLTLIBRARIES install-includeHEADERS >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -f jconfig.h $PREFIX/$TARGET/include >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+old_fpu_copy "libjpeg" install-libLTLIBRARIES >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
 echo -e "\033[0m\033[36m  * FreeType2\033[0m"
 lib_unpack freetype2 freetype-2.14.3.tar.gz
@@ -337,6 +368,8 @@ env $LIB_ENV CFLAGS="$LIB_CFLAGS" $LIB_DEPS SDL_CONFIG=$PREFIX/bin/$TARGET-sdl-c
 make build/libSDL_mixer.la >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r -f build/.libs/libSDL_mixer.a $PREFIX/$TARGET/lib >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r -f SDL_mixer.h $PREFIX/$TARGET/include/SDL >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+old_fpu_copy "libSDL_mixer" build/libSDL_mixer.la >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+cp -r -f build/.libs/libSDL_mixer.a $PREFIX/$TARGET/lib >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
 echo -e "\033[0m\033[36m  * SDL_net\033[0m"
 mkdir -p $SOURCES/SDL_net
@@ -353,6 +386,7 @@ echo -e "\033[0m\033[36m  * SDL_ttf\033[0m"
 lib_unpack SDL_ttf SDL_ttf-2.0.11.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" $LIB_DEPS SDL_CONFIG=$PREFIX/bin/$TARGET-sdl-config ./configure $LIB_CONF --disable-sdltest --without-x --with-freetype-prefix=$PREFIX/$TARGET >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-libLTLIBRARIES install-libSDL_ttfincludeHEADERS >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+old_fpu_copy "libSDL_ttf" install-libLTLIBRARIES >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
 echo -e "\033[0m\033[36m  * SDL_image\033[0m"
 lib_unpack SDL_images SDL_image-1.2.12.tar.gz
@@ -377,6 +411,10 @@ make >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r -f liblua.a $PREFIX/$TARGET/lib >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 mkdir -p $PREFIX/$TARGET/include/lua
 cp -r *.h $PREFIX/$TARGET/include/lua >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+# its Makefile says -m68040: the same again with the new FPU instructions
+make clean >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+make CC=$PREFIX/bin/$TARGET-gcc AR=$PREFIX/bin/$TARGET-ar RANLIB=$PREFIX/bin/$TARGET-ranlib MYCFLAGS=-m68080 liblua.a >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+cp -f liblua.a $NFPU_LIB >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
 echo -e "\033[0m\033[36m  * Timidity\033[0m"
 mkdir $SOURCES/timidity-source
