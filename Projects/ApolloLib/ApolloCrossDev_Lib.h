@@ -291,6 +291,12 @@ void ApolloShowPiP1( struct ApolloPicture *picture);
 void ApolloShowPiP2( struct ApolloPicture *picture);
 void ApolloHidePiP1();
 void ApolloHidePiP2();
+void ApolloSetPiP1( struct ApolloPicture *picture, int16_t x, int16_t y, uint16_t format, uint16_t clrkey);	// place, format, modulo, colour key: then ApolloShowPiP1
+void ApolloMovePiP1( struct ApolloPicture *picture, int16_t x, int16_t y);
+void ApolloFlipPiP1( struct ApolloPicture *picture);		// another picture of the same size
+void ApolloSetPiP2( struct ApolloPicture *picture, int16_t x, int16_t y, uint16_t format, uint16_t clrkey);	// place, format, modulo, colour key: then ApolloShowPiP2
+void ApolloMovePiP2( struct ApolloPicture *picture, int16_t x, int16_t y);
+void ApolloFlipPiP2( struct ApolloPicture *picture);		// another picture of the same size
 void ApolloShowPattern(uint8_t *buffer, uint16_t width, uint16_t height, uint8_t depth);
 //void ApolloBackupWBScreen(struct ApolloPicture *picture);
 

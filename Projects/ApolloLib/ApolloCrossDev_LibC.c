@@ -799,6 +799,66 @@ void ApolloHidePiP2()
 	*(volatile int16_t*)APOLLO_SAGA_PIP2_DMAROWS = 0;
 }
 
+// Place, format and modulo of a PiP. ApolloShowPiP1/2 switches it on afterwards.
+//
+//   picture->width     : pixels fetched per row, a multiple of 32: any other width comes out sheared
+//   picture->depth     : bits per pixel (16 for the YUV formats)
+//   picture->modulo    : bytes skipped after each row
+//   picture->buffer + picture->position : the first pixel; the PiP rounds this address down to 16 bytes
+//   x, y               : where that pixel lands on the screen (x from 2 up, y from 1 up)
+//   format             : APOLLO_SAGA_16_R5G6B5, APOLLO_SAGA_YUV_888, ... (+ APOLLO_SAGA_PIP_TRANSON)
+//   clrkey             : 0 = in front of the screen, 0x8RGB = only where the screen has that colour
+//
+// The last 3 columns fetched never show, so take the width at least 3 larger than what must be seen.
+// Measured with an HDMI capture of a 1280x720 screen on Core 12895 and 13020.
+
+#define APOLLO_PIP_X_CORRECTION 17
+#define APOLLO_PIP_Y_CORRECTION 1
+
+void ApolloFlipPiP1( struct ApolloPicture *picture)
+{
+	*(volatile uint32_t*)APOLLO_SAGA_PIP1_POINTER = (uint32_t)(picture->buffer + picture->position);
+}
+
+void ApolloMovePiP1( struct ApolloPicture *picture, int16_t x, int16_t y)
+{
+	*(volatile int16_t*)APOLLO_SAGA_PIP1_X_START = x + APOLLO_PIP_X_CORRECTION;
+	*(volatile int16_t*)APOLLO_SAGA_PIP1_X_STOP = x + APOLLO_PIP_X_CORRECTION + picture->width;
+	*(volatile int16_t*)APOLLO_SAGA_PIP1_Y_START = y - APOLLO_PIP_Y_CORRECTION;
+	*(volatile int16_t*)APOLLO_SAGA_PIP1_Y_STOP = y - APOLLO_PIP_Y_CORRECTION + picture->height;
+}
+
+void ApolloSetPiP1( struct ApolloPicture *picture, int16_t x, int16_t y, uint16_t format, uint16_t clrkey)
+{
+	ApolloFlipPiP1(picture);
+	ApolloMovePiP1(picture, x, y);
+	*(volatile uint16_t*)APOLLO_SAGA_PIP1_GFXMODE = format;
+	*(volatile uint16_t*)APOLLO_SAGA_PIP1_MODULO = picture->modulo;
+	*(volatile uint16_t*)APOLLO_SAGA_PIP1_CLRKEY = clrkey;
+}
+
+void ApolloFlipPiP2( struct ApolloPicture *picture)
+{
+	*(volatile uint32_t*)APOLLO_SAGA_PIP2_POINTER = (uint32_t)(picture->buffer + picture->position);
+}
+
+void ApolloMovePiP2( struct ApolloPicture *picture, int16_t x, int16_t y)
+{
+	*(volatile int16_t*)APOLLO_SAGA_PIP2_X_START = x + APOLLO_PIP_X_CORRECTION;
+	*(volatile int16_t*)APOLLO_SAGA_PIP2_X_STOP = x + APOLLO_PIP_X_CORRECTION + picture->width;
+	*(volatile int16_t*)APOLLO_SAGA_PIP2_Y_START = y - APOLLO_PIP_Y_CORRECTION;
+	*(volatile int16_t*)APOLLO_SAGA_PIP2_Y_STOP = y - APOLLO_PIP_Y_CORRECTION + picture->height;
+}
+
+void ApolloSetPiP2( struct ApolloPicture *picture, int16_t x, int16_t y, uint16_t format, uint16_t clrkey)
+{
+	ApolloFlipPiP2(picture);
+	ApolloMovePiP2(picture, x, y);
+	*(volatile uint16_t*)APOLLO_SAGA_PIP2_GFXMODE = format;
+	*(volatile uint16_t*)APOLLO_SAGA_PIP2_MODULO = picture->modulo;
+	*(volatile uint16_t*)APOLLO_SAGA_PIP2_CLRKEY = clrkey;
+}
+
 void ApolloShowPattern(uint8_t *buffer, uint16_t width, uint16_t height, uint8_t depth)
 {
     uint8_t d=depth/8;
