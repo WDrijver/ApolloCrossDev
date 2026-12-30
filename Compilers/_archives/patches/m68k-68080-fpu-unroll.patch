@@ -6,7 +6,8 @@ first one is still running. Unrolling without separate sums gains nothing.
 
 Only innermost loops of at most 20 instructions that add to or subtract from an
 FPU register, without calls, without stores and without another FPU value that is
-carried to the next turn. INTEGER LOOPS ARE NEVER UNROLLED by this.
+carried to the next turn. Not when at most 7 turns are possible (a constant count, or
+the size of the array): there adding up the sums costs more than it gains. INTEGER LOOPS ARE NEVER UNROLLED by this.
 
   -mfpu-unroll=2     the default with -O2, -m68080, the new FPU instructions and
                      -fassociative-math (part of -ffast-math)
@@ -20,7 +21,7 @@ With -funroll-loops GCC's own rules hold, as before. The order of the additions
 changes, which is what -fassociative-math allows; without it nothing changes.
 
 diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
-index 0215384..424afec 100644
+index 0215384..3cfe3da 100644
 --- a/gcc/config/m68k/m68k.c
 +++ b/gcc/config/m68k/m68k.c
 @@ -57,6 +57,7 @@ along with GCC; see the file COPYING3.  If not see
@@ -56,7 +57,7 @@ index 0215384..424afec 100644
    SUBTARGET_OVERRIDE_OPTIONS;
  
    /* Setup scheduling options.  */
-@@ -8006,32 +8025,109 @@ m68k_epilogue_uses (int regno ATTRIBUTE_UNUSED)
+@@ -8006,32 +8025,114 @@ m68k_epilogue_uses (int regno ATTRIBUTE_UNUSED)
  	      == m68k_fk_interrupt_handler));
  }
  
@@ -85,16 +86,21 @@ index 0215384..424afec 100644
 -      rtx set = single_set(insn);
 -      if (!set)
 -	continue;
++  /* Fewer than 8 turns: adding up the sums costs more than it gains.  */
++  HOST_WIDE_INT latch = get_max_loop_iterations_int (loop);
++  if (latch >= 0 && latch < 7)
++    return 0;
+ 
+-      rtx src = SET_SRC(set);
+-      if (GET_MODE(src) != DFmode && GET_MODE(src) != SFmode)
+-	continue;
 +  unsigned nsum = 0, nfpu = 0;
 +  bool ok = true;
 +  basic_block *body = get_loop_body (loop);
 +  bitmap_head set_regs, sums;
 +  bitmap_initialize (&set_regs, &bitmap_default_obstack);
 +  bitmap_initialize (&sums, &bitmap_default_obstack);
- 
--      rtx src = SET_SRC(set);
--      if (GET_MODE(src) != DFmode && GET_MODE(src) != SFmode)
--	continue;
++
 +  /* One block of work, and the empty latch.  */
 +  for (unsigned i = 0; ok && i < loop->num_nodes; i++)
 +    {
