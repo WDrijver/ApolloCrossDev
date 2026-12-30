@@ -22,6 +22,37 @@ LOGFILES=$PREFIX/_logs
 BUILDS=$PREFIX/_builds
 SOURCES=$PREFIX/_sources
 
+# fail "<part>" <log> "<reason>": say which part failed and where its log is, then stop with an error code
+fail() {
+  echo -e "\n\033[1m\033[31mFAILED: $1\033[0m"
+  echo -e "  $3"
+  if [ -s "$2" ]; then
+    echo "  Log: $2 (last lines:)"
+    tail -n 40 "$2" | tr '\r' '\n' | grep -v '% (' | tail -n 8 | cut -c1-200 | sed 's/^/    /'
+  fi
+  echo "  The installation is NOT complete."
+  exit 1
+}
+# need "<part>" <log> <files>: stop when a part did not make these files. The logs of a good
+# build have harmless errors too, so the results count and not the messages.
+need() {
+  local part=$1 log=$2 f missing=
+  shift 2
+  for f in "$@"; do [ -s "$f" ] || missing="$missing\n    $f"; done
+  [ -z "$missing" ] || fail "$part" "$log" "Not made:$missing"
+}
+
+# apply_patch <file in _archives/patches>: call it in the source folder that the patch is for
+apply_patch() {
+  git apply $ARCHIVES/patches/$1 >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log ||
+    fail "4. Patch $1" $LOGFILES/part4_err.log "The patch does not apply."
+}
+
+# make and configure cannot build in a folder with a space in its name
+case $WORKSPACE in *[[:space:]]*)
+  fail "0. Folder" "" "The path of this folder has a space in it: $WORKSPACE\n  Move ApolloCrossDev to a folder without spaces." ;;
+esac
+
 export PATH=$PREFIX/bin:$PATH
 
 # sudo only when a full Xcode is selected and its licence is not accepted yet
@@ -55,9 +86,28 @@ cd $SOURCES
 echo -e "\033[1m\033[37m2. Update Linux Packages\033[0m\033[36m"
 brew install gcc@12 bash wget make lhasa gmp mpfr libmpc flex gettext gnu-sed texinfo make automake autoconf bison >>$LOGFILES/part2.log 2>>$LOGFILES/part2_err.log
 
+# Homebrew's gcc-12 is older than macOS 27: it asks Apple's tools for a macOS version that does
+# not exist and cannot build anything. Then name the version of this Mac.
+host_gcc_works() {
+  local d r
+  d=$(mktemp -d)
+  echo 'int main(void) { return 0; }' > "$d/t.c"
+  gcc-12 "$d/t.c" -o "$d/t" >>$LOGFILES/part2.log 2>>$LOGFILES/part2_err.log; r=$?
+  rm -rf "$d"
+  return $r
+}
+if [ -z "$MACOSX_DEPLOYMENT_TARGET" ] && ! host_gcc_works; then
+  export MACOSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0
+  echo -e "\033[0m\033[36m   * gcc-12 needs MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET on this macOS\033[0m"
+fi
+host_gcc_works || fail "2. Packages" $LOGFILES/part2_err.log "gcc-12 cannot build a small C program."
+command -v gmake >/dev/null || fail "2. Packages" $LOGFILES/part2_err.log "gmake is missing."
+
 # PART 3: Clone Amiga-GCC
 echo -e "\033[1m\033[37m3. Clone Amiga-GCC (Stefan -Bebbo- Franke)\033[0m\033[36m"
 git clone --progress -b $BRANCH $MASTER 2>>$LOGFILES/part3_err.log
+
+need "3. Clone Amiga-GCC" $LOGFILES/part3_err.log $SOURCES/amiga-gcc/Makefile
 
 # Part 4: Compile Amiga-GCC
 echo -e "\033[1m\033[37m4. Compile Amiga-GCC\033[0m\033[36m"
@@ -70,115 +120,119 @@ echo -e "\033[0m\033[36m   * Clone Repos (>1 min)"
 # -k: a repository gone upstream (vbcc's master branch, 2026-10) no longer stops the others
 CC=gcc-12 CXX=g++-12 gmake update -k $CPU NDK=3.2 PREFIX=$PREFIX >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+for r in gcc binutils newlib-cygwin libnix clib2 ira; do
+  need "4. Clone Repos" $LOGFILES/part4_err.log $SOURCES/amiga-gcc/projects/$r/.git
+done
+
 # Apply Patches from Ioannis Kouretsidis (@JohnStuggi)
 echo -e "\033[0m\033[36m   * Applying Apollo 68080 Patches from Ioannis Kouretsidis (@JohnStuggi)\033[0m"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/q4d-candidate.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
-git apply $ARCHIVES/patches/q7k-post-q4d-candidate.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch q4d-candidate.patch
+apply_patch q7k-post-q4d-candidate.patch
 
 # Apply Patches from Morten (@Morten)
 echo -e "\033[0m\033[36m   * Applying Apollo 68080 Patches from Morten (@Morten)\033[0m"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/opt-absolute-volatile-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
-git apply $ARCHIVES/patches/opt-pipeline-cc0-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
-git apply $ARCHIVES/patches/opt-shift-lsr-signext-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
-git apply $ARCHIVES/patches/opt-shift-jump-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
-git apply $ARCHIVES/patches/opt-elim-shift-count-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
-git apply $ARCHIVES/patches/postinc-size-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
-git apply $ARCHIVES/patches/bbb-autoinc-direct-add-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch opt-absolute-volatile-fix.patch
+apply_patch opt-pipeline-cc0-fix.patch
+apply_patch opt-shift-lsr-signext-fix.patch
+apply_patch opt-shift-jump-fix.patch
+apply_patch opt-elim-shift-count-fix.patch
+apply_patch postinc-size-fix.patch
+apply_patch bbb-autoinc-direct-add-fix.patch
 
 # m68k backend fix: dbne_hi/dbge_hi with the loop counter in an address register (cmp.w there is
 # 32-bit: endless loops at -O2). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the m68k dbra HI address-register fix\033[0m"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-dbra-hi-addrreg-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch m68k-dbra-hi-addrreg-fix.patch
 
 # m68k backend fix: -mrtd crashed on every call (no call_pop patterns; bbb track_sp and
 # notice_update_cc did not know them either). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the m68k -mrtd call_pop fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-mrtd-call-pop.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch m68k-mrtd-call-pop.patch
 
 # m68k backend fix: sincos<mode>2_68881 had no constraint on its input operand (ICE in
 # print_operand_address2 with -m68881 -ffast-math). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the m68k sincos constraint fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-sincos-constraint-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch m68k-sincos-constraint-fix.patch
 
 # m68k btst fix: a one-bit test on a value in memory tested the wrong byte
 # (bit number below 0, e.g. "btst #-23,(a0)"). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the m68k btst memory offset fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-btst-mem-offset-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch m68k-btst-mem-offset-fix.patch
 
 # reload fix: a memory indirect operand on a stack slot (e.g. "add.l d2,([56,sp])") used the
 # offset at function entry, also while a call's arguments were pushed (issue #27). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the reload memory indirect stack offset fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/reload-ind-equiv-offset-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch reload-ind-equiv-offset-fix.patch
 
 # bbb fix: an insn already converted to a post increment was fixed up a second time by a later
 # search in the same pass (wrong offsets, a needed lea deleted). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the bbb auto-increment converted insn fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/bbb-autoinc-converted-insn-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch bbb-autoinc-converted-insn-fix.patch
 
 # bbb fix: stores forget cached memory values they may overwrite.
 echo -e "\033[0m\033[36m   * Applying the bbb invalidate_mem fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/bbb-invalidate-mem-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch bbb-invalidate-mem-fix.patch
 
 # bbb fix: an auto-increment fixup re-emitted an insn that no longer met its constraints
 # (ICE "insn does not satisfy its constraints", issue #33). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the bbb auto-increment fixup constraints fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/bbb-autoinc-fixup-constraints-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch bbb-autoinc-fixup-constraints-fix.patch
 
 # bbb fix: propagate_moves put a copy behind the jump that ends a basic block
 # (ICE in schedule_region, sched-rgn.c:3213). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the bbb propagate_moves basic block boundary fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/bbb-propagate-moves-bb-boundary-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch bbb-propagate-moves-bb-boundary-fix.patch
 
 # bbb fix: propagate_moves gave a loop exit the wrong value of the moved register
 # (issue #36). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the bbb propagate_moves loop exit fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/bbb-propagate-moves-addr-exit-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch bbb-propagate-moves-addr-exit-fix.patch
 
 # bbb fix: opt_strcpy deleted a load that a skipped copy still reads (stale
 # register, FreeType autohinter crash on the V4). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the bbb opt_strcpy skipped reader fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/bbb-strcpy-skipped-reader-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch bbb-strcpy-skipped-reader-fix.patch
 
 # m68k peephole2: two copies through post-increment pointers were merged into
 # one wide move even when the copies overlap (zlib inffast.c). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the m68k peephole2 overlapping copy fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-peephole2-overlap-copy-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch m68k-peephole2-overlap-copy-fix.patch
 
 # bbb-opts: registers that only an exception handler reads lost their loads (-fbbb=e), so a C++
 # program that catches an exception could crash. See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the exception handler fix for bbb-opts"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/bbb-eh-handler-live-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch bbb-eh-handler-live-fix.patch
 
 # libgcc: catching an exception overwrote saved FPU registers. See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the exception unwinder fix for FPU registers"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/libgcc-unwind-fpu-regs-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch libgcc-unwind-fpu-regs-fix.patch
 
 # Exception tables: a start on 4n+2 made the unwinder miss saved registers. See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the exception table alignment fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/dwarf2out-eh-frame-align-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch dwarf2out-eh-frame-align-fix.patch
 
 # m68k setmem: the fill word for an inline memset with a fill byte of 0x80-0xFF
 # overflowed an int; depending on the host compiler cc1 then hit an ICE. See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the m68k memset fill word fix"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch m68k-setmem-fill-word-fix.patch
 
 # m68k: -mnew-fpu, code for the three-operand FPU instructions ($FCxx/$FDxx) of the
 # 68080 (core 12969 and newer), and the assembler/disassembler side in binutils. On by default
@@ -186,17 +240,17 @@ git apply $ARCHIVES/patches/m68k-setmem-fill-word-fix.patch >>$LOGFILES/part4.lo
 # See the patches' headers.
 echo -e "\033[0m\033[36m   * Applying the m68k -mnew-fpu patches"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch m68k-new-fpu.patch
 cd $SOURCES/amiga-gcc/projects/binutils
-git apply $ARCHIVES/patches/binutils-68080-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch binutils-68080-new-fpu.patch
 cd $SOURCES/amiga-gcc/projects/newlib-cygwin
-git apply $ARCHIVES/patches/newlib-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch newlib-new-fpu.patch
 cd $SOURCES/amiga-gcc/projects/libnix
-git apply $ARCHIVES/patches/libnix-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch libnix-new-fpu.patch
 # The stack swap at startup changed a2: programs with their own __stack stopped before main(). See the patch's header.
-git apply $ARCHIVES/patches/libnix-stackswap-regs-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch libnix-stackswap-regs-fix.patch
 cd $SOURCES/amiga-gcc/projects/clib2
-git apply $ARCHIVES/patches/clib2-new-fpu.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch clib2-new-fpu.patch
 
 echo -e "\033[0m\033[36m   * Overview of the Applied Patches:\033[0m"
 git -C $SOURCES/amiga-gcc/projects/gcc diff --stat 
@@ -205,21 +259,21 @@ git -C $SOURCES/amiga-gcc/projects/gcc diff --stat
 # (since clib2 3e42d58 of 2026-12-27). See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the clib2 arc4random type fix"
 cd $SOURCES/amiga-gcc/projects/clib2
-git apply $ARCHIVES/patches/clib2-arc4random-type-fix.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch clib2-arc4random-type-fix.patch
 
 # ira: buffer overruns that crash it on macOS (FORTIFY trap, exit code 133, on every
 # hunk file) and silently corrupt memory on Linux. See the patch's header.
 echo -e "\033[0m\033[36m   * Applying the ira buffer overrun fixes\033[0m"
 cd $SOURCES/amiga-gcc/projects/ira
-git apply $ARCHIVES/patches/ira-macos-fortify-fixes.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch ira-macos-fortify-fixes.patch
 
 # m68k: -mmove3q, small constants to memory with MOVE3Q (no core stores correctly yet), and
 # the assembler/disassembler side in binutils. Off by default. See the patches' headers.
 echo -e "\e[0m\e[36mApplying the m68k -mmove3q patches\e[0m"
 cd $SOURCES/amiga-gcc/projects/gcc
-git apply $ARCHIVES/patches/m68k-move3q.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch m68k-move3q.patch
 cd $SOURCES/amiga-gcc/projects/binutils
-git apply $ARCHIVES/patches/binutils-68080-move3q.patch >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
+apply_patch binutils-68080-move3q.patch
 
 # Apply Patches for ISL
 echo -e "\033[0m\033[36m   * Applying Patches for ISL\033[0m"
@@ -233,6 +287,14 @@ CC=gcc-12 CXX=g++-12 gmake all -k $CPU NDK=3.2 SHELL=$(brew --prefix)/bin/bash P
 echo -e "\033[0m\033[36m   * Add LibDebug\033[0m"
 CC=gcc-12 CXX=g++-12 gmake libdebug $CPU PREFIX=$PREFIX >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+need "4. Build Amiga-GCC" $LOGFILES/part4.log \
+  $PREFIX/bin/$TARGET-{as,ld,ar,ranlib,objdump,gcc,g++} $PREFIX/libexec/gcc/$TARGET/6.5.0b/{cc1,cc1plus} \
+  $PREFIX/lib/gcc/$TARGET/6.5.0b/libgcc.a $PREFIX/lib/gcc/$TARGET/6.5.0b/libstdc++.a $PREFIX/lib/gcc/$TARGET/6.5.0b/libm020/libm881/libnfpu/{libgcc,libstdc++}.a \
+  $PREFIX/$TARGET/lib/{libc,libm,libamiga,libdebug}.a $PREFIX/$TARGET/lib/libm020/libm881/libnfpu/{libc,libm}.a \
+  $PREFIX/$TARGET/libnix/lib/libnix20.a $PREFIX/$TARGET/libnix/lib/libm020/libm881/libnfpu/libnix20.a \
+  $PREFIX/$TARGET/clib2/lib/libc.a $PREFIX/$TARGET/clib2/lib/libm020/libm881/libnfpu/libc.a \
+  $PREFIX/bin/{fd2pragma,fd2sfd,sfdc,ira} $PREFIX/lib/libSDL.a
+
 # Build Assembler (vasm)
 cd $ARCHIVES/vasm
 # start clean: stale objects would be newer than the extracted sources, so make would keep them
@@ -242,16 +304,18 @@ tar -xzf vasm.tar
 cd vasm
 # Apollo patches by Renaud Schweingruber (TuKo1982), see README-vasm-2.0g-apollo.md
 # -m68080: label destinations only become (d16,PC) with OPT OA+
-patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-pcdest.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
+patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-pcdest.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log || fail "4. Patch vasm2_0g-apollo-pcdest.patch" $LOGFILES/vasm.log "The patch does not apply."
 # -m68080: sub.l #w stays sub (addiw.l #-w inverts C and X); move.l #-128..127,Dn becomes moveq
-patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-subflags-moveq.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
+patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-subflags-moveq.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log || fail "4. Patch vasm2_0g-apollo-subflags-moveq.patch" $LOGFILES/vasm.log "The patch does not apply."
 # -m68080: move3q; move.l with b0-b7 is an error, its opcodes are MOVE3Q and MOVE.B now
-patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-move3q.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
+patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-move3q.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log || fail "4. Patch vasm2_0g-apollo-move3q.patch" $LOGFILES/vasm.log "The patch does not apply."
 make CPU=m68k SYNTAX=mot >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 cp -f vasmm68k_mot $PREFIX/bin/vasmm68k_mot >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 cp -f vobjdump $PREFIX/bin/vobjdump >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 cd $ARCHIVES/vasm
 rm -rf vasm
+
+need "4. Build vasm" $LOGFILES/vasm_err.log $PREFIX/bin/{vasmm68k_mot,vobjdump}
 
 # Build Linker (vlink)
 cd $ARCHIVES/vlink
@@ -261,6 +325,8 @@ make CPU=m68k >>$LOGFILES/vlink.log 2>>$LOGFILES/vlink_err.log
 cp -f vlink $PREFIX/bin/vlink >>$LOGFILES/vlink.log 2>>$LOGFILES/vlink_err.log
 cd $ARCHIVES/vlink
 rm -rf vlink
+
+need "4. Build vlink" $LOGFILES/vlink_err.log $PREFIX/bin/vlink
 
 # Part 5: MUI
 echo -e "\033[1m\033[37m5. Adding MUI5\033[0m\033[36m"
@@ -273,6 +339,8 @@ perl -pi -e 's/^(#define MUIMASTER_VMIN\s+)20\b/${1}19/' $PREFIX/$TARGET/include
 # Copy proto headers to be compatible with Amiga-GCC (MacOS only)
 cd $ARCHIVES/proto
 cp -r -f *.h $PREFIX/$TARGET/include/proto >>$LOGFILES/part5.log 2>>$LOGFILES/part5_err.log
+
+need "5. MUI5" $LOGFILES/part5_err.log $PREFIX/$TARGET/include/libraries/mui.h $PREFIX/$TARGET/include/mui/Urltext_mcc.h $PREFIX/$TARGET/lib/libmui.a
 
 # Part 6: PortLibs (amiga-gcc takes care of Open-GL, SDL and GDB - we add Freetype, ZLib and BZip2)
 echo -e "\033[1m\033[37m6. Adding Porting Libs: "
@@ -299,7 +367,7 @@ old_fpu_copy() {
   for l in $1; do mv -f $PREFIX/$TARGET/lib/$l.a $NFPU_LIB; done
   shift
   make clean
-  env PATH=$PREFIX/bin:$PATH make CC="$PREFIX/bin/$TARGET-gcc -mno-new-fpu" "$@"
+  make CC="$PREFIX/bin/$TARGET-gcc -mno-new-fpu" "$@"
 }
 
 # SDL itself: amiga-gcc builds it for the 68030. It is in $PREFIX/lib too, which the linker
@@ -312,9 +380,12 @@ for d in $SOURCES/amiga-gcc/build*/libSDL12; do
   cp -f $d/libSDL.a $PREFIX/lib/libm020/libm881/libnfpu >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 done
 
+need "6. SDL" $LOGFILES/part6_err.log {$PREFIX/$TARGET/lib,$NFPU_LIB,$PREFIX/lib/libm020/libm881/libnfpu}/libSDL.a $PREFIX/$TARGET/include/SDL/SDL.h
+
 # Porting libs built from source (same CPU/FPU/libc as the Makefile template)
 LIB_CFLAGS="-O2 -m68080 -m68881 -noixemul -fomit-frame-pointer"
-LIB_ENV="PATH=$PREFIX/bin:$PATH CC=$PREFIX/bin/$TARGET-gcc AR=$PREFIX/bin/$TARGET-ar RANLIB=$PREFIX/bin/$TARGET-ranlib STRIP=$PREFIX/bin/$TARGET-strip"
+# No PATH in here: it is not quoted when used, so a PATH with a space in it would break
+LIB_ENV="CC=$PREFIX/bin/$TARGET-gcc AR=$PREFIX/bin/$TARGET-ar RANLIB=$PREFIX/bin/$TARGET-ranlib STRIP=$PREFIX/bin/$TARGET-strip"
 LIB_CONF="--host=$TARGET --prefix=$PREFIX/$TARGET --disable-shared --enable-static"
 LIB_DEPS="CPPFLAGS=-I$PREFIX/$TARGET/include LDFLAGS=-L$PREFIX/$TARGET/lib"
 
@@ -335,6 +406,8 @@ cp -r -f libz.a $PREFIX/$TARGET/lib >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err
 cp -r zlib.h $PREFIX/$TARGET/include >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r zconf.h $PREFIX/$TARGET/include >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+need "6. ZLib" $LOGFILES/part6_err.log $PREFIX/$TARGET/lib/libz.a $PREFIX/$TARGET/include/{zlib,zconf}.h
+
 echo -e "\033[0m\033[36m  * MiniZip\033[0m"
 cd $SOURCES/zlib-source/contrib/minizip
 CC=$PREFIX/bin/m68k-amigaos-gcc \
@@ -343,12 +416,16 @@ RANLIB=$PREFIX/bin/m68k-amigaos-ranlib \
 make >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r -f libminizip.a $PREFIX/$TARGET/lib >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+need "6. MiniZip" $LOGFILES/part6_err.log $PREFIX/$TARGET/lib/libminizip.a
+
 echo -e "\033[0m\033[36m  * Ogg\033[0m"
 lib_unpack vorbis libogg-1.3.6.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" ./configure $LIB_CONF >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make -C src install >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make -C include install >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-pkgconfigDATA >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+
+need "6. Ogg" $LOGFILES/part6_err.log $PREFIX/$TARGET/lib/libogg.a $PREFIX/$TARGET/include/ogg/ogg.h
 
 echo -e "\033[0m\033[36m  * Vorbis\033[0m"
 lib_unpack vorbis libvorbis-1.3.7.tar.gz
@@ -358,11 +435,15 @@ make -C include install >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 old_fpu_copy "libvorbis libvorbisenc libvorbisfile" -C lib install >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-pkgconfigDATA >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+need "6. Vorbis" $LOGFILES/part6_err.log {$PREFIX/$TARGET/lib,$NFPU_LIB}/libvorbis{,enc,file}.a $PREFIX/$TARGET/include/vorbis/vorbisfile.h
+
 echo -e "\033[0m\033[36m  * PNG\033[0m"
 lib_unpack SDL_images libpng-1.6.59.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" $LIB_DEPS ./configure $LIB_CONF --disable-tools --disable-tests >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-libLTLIBRARIES install-pkgincludeHEADERS install-nodist_pkgincludeHEADERS install-pkgconfigDATA install-header-links install-library-links >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 old_fpu_copy "libpng16 libpng" install-libLTLIBRARIES install-library-links >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+
+need "6. PNG" $LOGFILES/part6_err.log {$PREFIX/$TARGET/lib,$NFPU_LIB}/{libpng16,libpng}.a $PREFIX/$TARGET/include/png.h
 
 echo -e "\033[0m\033[36m  * JPEG\033[0m"
 lib_unpack SDL_images jpegsrc.v9f.tar.gz
@@ -371,11 +452,15 @@ make install-libLTLIBRARIES install-includeHEADERS >>$LOGFILES/part6.log 2>>$LOG
 cp -f jconfig.h $PREFIX/$TARGET/include >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 old_fpu_copy "libjpeg" install-libLTLIBRARIES >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+need "6. JPEG" $LOGFILES/part6_err.log {$PREFIX/$TARGET/lib,$NFPU_LIB}/libjpeg.a $PREFIX/$TARGET/include/{jpeglib,jconfig}.h
+
 echo -e "\033[0m\033[36m  * FreeType2\033[0m"
 lib_unpack freetype2 freetype-2.14.3.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" $LIB_DEPS CC_BUILD=cc ./configure $LIB_CONF --enable-freetype-config --with-zlib=yes --with-png=no --with-bzip2=no --with-brotli=no --with-harfbuzz=no >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+
+need "6. FreeType2" $LOGFILES/part6_err.log $PREFIX/$TARGET/lib/libfreetype.a $PREFIX/$TARGET/include/freetype2/ft2build.h
 
 # amiga-gcc's SDL 1.2 ships no sdl-config, which SDL_mixer's configure needs: add a minimal one
 cat > $PREFIX/bin/$TARGET-sdl-config <<SDLCONFIG
@@ -403,6 +488,8 @@ cp -r -f SDL_mixer.h $PREFIX/$TARGET/include/SDL >>$LOGFILES/part6.log 2>>$LOGFI
 old_fpu_copy "libSDL_mixer" build/libSDL_mixer.la >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r -f build/.libs/libSDL_mixer.a $PREFIX/$TARGET/lib >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+need "6. SDL_mixer" $LOGFILES/part6_err.log {$PREFIX/$TARGET/lib,$NFPU_LIB}/libSDL_mixer.a $PREFIX/$TARGET/include/SDL/SDL_mixer.h
+
 echo -e "\033[0m\033[36m  * SDL_net\033[0m"
 mkdir -p $SOURCES/SDL_net
 cp -r -f $ARCHIVES/SDL_net/* $SOURCES/SDL_net
@@ -414,16 +501,22 @@ make >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r -f libSDL_net.a $PREFIX/$TARGET/lib >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -r *.h $PREFIX/$TARGET/include/SDL >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+need "6. SDL_net" $LOGFILES/part6_err.log $PREFIX/$TARGET/lib/libSDL_net.a $PREFIX/$TARGET/include/SDL/SDL_net.h
+
 echo -e "\033[0m\033[36m  * SDL_ttf\033[0m"
 lib_unpack SDL_ttf SDL_ttf-2.0.11.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" $LIB_DEPS SDL_CONFIG=$PREFIX/bin/$TARGET-sdl-config ./configure $LIB_CONF --disable-sdltest --without-x --with-freetype-prefix=$PREFIX/$TARGET >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-libLTLIBRARIES install-libSDL_ttfincludeHEADERS >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 old_fpu_copy "libSDL_ttf" install-libLTLIBRARIES >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+need "6. SDL_ttf" $LOGFILES/part6_err.log {$PREFIX/$TARGET/lib,$NFPU_LIB}/libSDL_ttf.a $PREFIX/$TARGET/include/SDL/SDL_ttf.h
+
 echo -e "\033[0m\033[36m  * SDL_image\033[0m"
 lib_unpack SDL_images SDL_image-1.2.12.tar.gz
 env $LIB_ENV CFLAGS="$LIB_CFLAGS" $LIB_DEPS SDL_CONFIG=$PREFIX/bin/$TARGET-sdl-config LIBPNG_CFLAGS=-I$PREFIX/$TARGET/include/libpng16 LIBPNG_LIBS="-lpng16 -lz" LIBS="-lz -lm" ./configure $LIB_CONF --disable-sdltest --without-x --disable-png-shared --disable-jpg-shared --disable-tif --disable-webp >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make install-libLTLIBRARIES install-libSDL_imageincludeHEADERS >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+
+need "6. SDL_image" $LOGFILES/part6_err.log $PREFIX/$TARGET/lib/libSDL_image.a $PREFIX/$TARGET/include/SDL/SDL_image.h
 
 echo -e "\033[0m\033[36m  * MPEGA (Dynamic)\033[0m"
 cd $ARCHIVES/MPEGA-source/include
@@ -431,6 +524,8 @@ cp -r -f clib/* $PREFIX/$TARGET/include/clib >>$LOGFILES/part6.log 2>>$LOGFILES/
 cp -r -f libraries/* $PREFIX/$TARGET/include/libraries >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 $PREFIX/bin/fd2pragma -i fd/mpega.fd -c clib/mpega_protos.h -s 38 -t $PREFIX/$TARGET/include/proto >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 $PREFIX/bin/fd2pragma -i fd/mpega.fd -c clib/mpega_protos.h -s 40 -t $PREFIX/$TARGET/include/inline >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+
+need "6. MPEGA" $LOGFILES/part6_err.log $PREFIX/$TARGET/include/{proto,inline}/mpega.h $PREFIX/$TARGET/include/libraries/mpega.h
 
 echo -e "\033[0m\033[36m  * LUA\033[0m"
 mkdir -p $SOURCES/lua
@@ -448,6 +543,8 @@ make clean >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 make CC=$PREFIX/bin/$TARGET-gcc AR=$PREFIX/bin/$TARGET-ar RANLIB=$PREFIX/bin/$TARGET-ranlib MYCFLAGS=-m68080 liblua.a >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 cp -f liblua.a $NFPU_LIB >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 
+need "6. Lua" $LOGFILES/part6_err.log {$PREFIX/$TARGET/lib,$NFPU_LIB}/liblua.a $PREFIX/$TARGET/include/lua/lua.h
+
 echo -e "\033[0m\033[36m  * Timidity\033[0m"
 mkdir $SOURCES/timidity-source
 cp -r -f $ARCHIVES/timidity-source/src/* $SOURCES/timidity-source
@@ -461,6 +558,8 @@ echo -e "\033[0m\033[36m  * ffmpeg\033[0m"
 mkdir -p $PREFIX/$TARGET/include/ffmpeg
 cp -r -f $ARCHIVES/ffmpeg/* $PREFIX/$TARGET/include
 
+need "6. Timidity" $LOGFILES/part6_err.log $PREFIX/$TARGET/lib/libtimidity.a $PREFIX/$TARGET/include/timidity/common.h
+
 # PART 7: NDK
 echo -e "\033[1m\033[37m7. Development Kits\033[0m\033[36m"
 cd $PREFIX/$TARGET
@@ -468,6 +567,8 @@ git clone --progress https://github.com/WDrijver/DevPac >>$LOGFILES/part7.log 2>
 cd $ARCHIVES
 cp -r -f P96/* $PREFIX/$TARGET/include >>$LOGFILES/part7.log 2>>$LOGFILES/part7_err.log
 cp -r -f cmake/* $PREFIX/lib >>$LOGFILES/part7.log 2>>$LOGFILES/part7_err.log
+
+need "7. Development Kits" $LOGFILES/part7_err.log $PREFIX/$TARGET/DevPac/Include $PREFIX/$TARGET/include/proto/Picasso96.h $PREFIX/lib/m68k-amigaos.cmake
 
 # PART 8: Cleanup
 echo -e "\033[1m\033[37m8. Cleanup\033[0m\033[36m"

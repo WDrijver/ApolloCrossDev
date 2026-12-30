@@ -62,6 +62,10 @@ The progress tracker for the toolchain. Keep it current.
       does save them.
 - [ ] clib2 in the Stable and Base scripts: probably stops at the
       `arc4random` type like Dev did (fixed there in PR #50). Not run yet.
+- [x] Dev install scripts: stop with FAILED and an error code when a part fails,
+      work with a space in PATH (Ogg, Vorbis, PNG, JPEG, FreeType and most SDL
+      add-ons were skipped without a message), and build on macOS 27.
+- [ ] The same three points in the Stable and Base scripts: not checked yet.
 - [ ] GCC 13.x / 15.2: still beta; decide what "out of beta" needs.
 - [ ] **Target exception (Willem):** proposed text for the hub
       instructions: "Exception, ApolloCrossDev: the repository's own code
