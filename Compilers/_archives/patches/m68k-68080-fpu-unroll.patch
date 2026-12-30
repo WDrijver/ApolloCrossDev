@@ -9,10 +9,14 @@ FPU register, without calls, without stores and without another FPU value that i
 carried to the next turn. Not when at most 7 turns are possible (a constant count, or
 the size of the array): there adding up the sums costs more than it gains. INTEGER LOOPS ARE NEVER UNROLLED by this.
 
-  -mfpu-unroll=2     the default with -O2, -m68080, the new FPU instructions and
-                     -fassociative-math (part of -ffast-math)
+  -mfpu-unroll=0     off, the default
+  -mfpu-unroll=2     two sums
   -mfpu-unroll=4     four sums
-  -mfpu-unroll=0     off; so do -fno-unroll-loops and -Os
+
+2 and 4 work with -O2, -m68080, the new FPU instructions and -fassociative-math
+(part of -ffast-math); -fno-unroll-loops and -Os turn them off. A long dot product
+in the cache takes 4.8 instead of 7.1 cycles per element with 2, but a whole
+program (POV-Ray) gains nothing: use it for a source file with such loops.
 
 The copies of the loop get their own registers (pass_web, for functions in which a
 loop was unrolled), otherwise the scheduler can't put them in turn.
@@ -32,15 +36,13 @@ index 0215384..3cfe3da 100644
  /* ??? Need to add a dependency between m68k.o and sched-int.h.  */
  #include "sched-int.h"
  #include "insn-codes.h"
-@@ -800,6 +801,24 @@ m68k_option_override (void)
+@@ -800,6 +801,22 @@ m68k_option_override (void)
    if (m68k_regparm > 0 && m68k_regparm > M68K_MAX_REGPARM)
      error ("-mregparm=x with 1 <= x <= %d\n", M68K_MAX_REGPARM);
  
 +  /* Loops with FPU sums: see m68k_loop_unroll_adjust.  An explicit
 +     -funroll-loops or -fno-unroll-loops wins.  */
-+  if (m68k_fpu_unroll < 0)
-+    m68k_fpu_unroll = 2;
-+  else if (m68k_fpu_unroll != 0 && m68k_fpu_unroll != 2 && m68k_fpu_unroll != 4)
++  if (m68k_fpu_unroll != 0 && m68k_fpu_unroll != 2 && m68k_fpu_unroll != 4)
 +    error ("-mfpu-unroll=N needs N = 0, 2 or 4");
 +  if (!TUNE_68080 || !TARGET_NEW_FPU || optimize < 2 || optimize_size
 +      || !flag_associative_math || global_options_set.x_flag_unroll_loops)
@@ -57,7 +59,7 @@ index 0215384..3cfe3da 100644
    SUBTARGET_OVERRIDE_OPTIONS;
  
    /* Setup scheduling options.  */
-@@ -8006,32 +8025,114 @@ m68k_epilogue_uses (int regno ATTRIBUTE_UNUSED)
+@@ -8006,32 +8023,114 @@ m68k_epilogue_uses (int regno ATTRIBUTE_UNUSED)
  	      == m68k_fk_interrupt_handler));
  }
  
@@ -202,8 +204,8 @@ index 52757a5..e8ba764 100644
  Use only the three-operand FPU instructions of the 68080 redesign core (12969 and newer), with 64 bit long double. Default with -m68080 and hard float.
  
 +mfpu-unroll=
-+Target RejectNegative Joined UInteger Var(m68k_fpu_unroll) Init(-1)
-+Unroll small innermost loops that add up FPU results <N> times (0, 2 or 4) with as many separate sums, to use the latency of the FPU. Default: 2 with -m68080, the new FPU, -O2 and -fassociative-math, else 0.
++Target RejectNegative Joined UInteger Var(m68k_fpu_unroll) Init(0)
++Unroll small innermost loops that add up FPU results <N> times (0, 2 or 4) with as many separate sums, to use the latency of the FPU. Needs -m68080, the new FPU, -O2 and -fassociative-math. Default: 0, off.
 +
  mnew-fpu-strict
  Target Report Var(m68k_new_fpu_strict) Init(0)
