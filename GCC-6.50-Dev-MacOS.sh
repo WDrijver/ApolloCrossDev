@@ -269,15 +269,18 @@ apply_patch ira-macos-fortify-fixes.patch
 
 # Wrong code and a compiler crash, found with random programs. See each patch's header:
 # saved registers read back from the wrong place or at the wrong time (functions with a frame
-# pointer), an "and" or "clr" dropped behind muls.w or bfins, a store to a constant address
-# dropped, and a crash of the scheduler with the new FPU.
+# pointer), an "and" or "clr" dropped behind muls.w or bfins, an offset of (a0)+ corrected too
+# far, a store to a constant address dropped, a read through a register argument and a store
+# swapped, and a crash of the scheduler with the new FPU.
 echo -e "\033[0m\033[36m   * Applying the wrong code fixes (saved registers, known bits, constant addresses)"
 cd $SOURCES/amiga-gcc/projects/gcc
 apply_patch bbb-shrink-frame-fp-offset-fix.patch
 apply_patch bbb-shrink-frame-exit-sp-fix.patch
 apply_patch bbb-known-bits-word-write-fix.patch
 apply_patch bbb-bfins-known-bits-fix.patch
+apply_patch bbb-autoinc-new-value-fix.patch
 apply_patch dse-constant-address-fix.patch
+apply_patch alias-register-arguments-fix.patch
 apply_patch haifa-max-issue-fpu-fix.patch
 
 # m68k: -mmove3q, small constants to memory with MOVE3Q (no core stores correctly yet), and
