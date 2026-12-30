@@ -1,0 +1,85 @@
+alias.c: wrong code, a read through a pointer argument in a register and a write to a static
+or global variable were swapped.
+
+FUNCTION_ARG_REGNO_P depends on the current function in this port (regparm, __asm("a0")), but
+init_alias_target asks it once, before there is a function. So no register was known as an
+argument register. When a0 comes in as a pointer and is later loaded with the address of a
+variable, that was its only set, and the compiler took a0 for the address of that variable in
+the whole function. With -Os -fomit-frame-pointer:
+
+static long gl[8], hl[8];
+__attribute__((noinline,noclone))
+long m (register const long *p __asm ("a0"), register long v __asm ("d1"))
+{
+  long x = v * 77; x += p[1]; gl[1] = 7; hl[0] = x; hl[5] = v; return x;
+}
+
+wrote gl[1] before it read p[1]; wrong when p is gl. Integer code too, all CPUs, older than the
+new FPU. Only functions with arguments in registers, a returned struct or a static chain, and
+only when the pointer can point to the variable itself.
+
+Registers that hold a value when the function starts now have an unknown base. This only takes
+assumptions away.
+
+--- a/gcc/alias.c
++++ b/gcc/alias.c
+@@ -38,6 +38,8 @@
+ #include "cfganal.h"
+ #include "rtl-iter.h"
+ #include "cgraph.h"
++#include "function.h"
++#include "calls.h"
+ 
+ /* The aliasing API provided here solves related but different problems:
+ 
+@@ -3230,6 +3232,35 @@
+   return rtx_equal_p (dest, item);
+ }
+ 
++/* Return true if hard register REGNO holds an argument, the address for a
++   returned aggregate or the static chain when the current function starts.  */
++
++static bool
++incoming_value_reg_p (int regno)
++{
++  rtx r;
++
++  if (regno == STACK_POINTER_REGNUM || !current_function_decl)
++    return false;
++  if (FUNCTION_ARG_REGNO_P (regno))
++    return true;
++  if (DECL_RESULT (current_function_decl)
++      && aggregate_value_p (DECL_RESULT (current_function_decl),
++			    current_function_decl))
++    {
++      r = targetm.calls.struct_value_rtx (TREE_TYPE (current_function_decl), 1);
++      if (r && REG_P (r) && (int) REGNO (r) == regno)
++	return true;
++    }
++  if (DECL_STATIC_CHAIN (current_function_decl))
++    {
++      r = targetm.calls.static_chain (current_function_decl, true);
++      if (r && REG_P (r) && (int) REGNO (r) == regno)
++	return true;
++    }
++  return false;
++}
++
+ /* Initialize the aliasing machinery.  Initialize the REG_KNOWN_VALUE
+    array.  */
+ 
+@@ -3318,7 +3349,13 @@
+ 
+       /* Initialize the alias information for this pass.  */
+       for (i = 0; i < FIRST_PSEUDO_REGISTER; i++)
+-	if (static_reg_base_value[i])
++	/* The argument registers depend on the function, so init_alias_target
++	   can't know them.  Such a register has a value before its first set:
++	   leave its base unknown, also when the only set in the function is
++	   the address of a symbol.  */
++	if (incoming_value_reg_p (i))
++	  bitmap_set_bit (reg_seen, i);
++	else if (static_reg_base_value[i])
+ 	  {
+ 	    new_reg_base_value[i] = static_reg_base_value[i];
+ 	    bitmap_set_bit (reg_seen, i);
