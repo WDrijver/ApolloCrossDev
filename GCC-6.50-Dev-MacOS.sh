@@ -288,13 +288,10 @@ apply_patch haifa-max-issue-fpu-fix.patch
 echo -e "\e[0m\e[36mApplying the m68k -mmove3q patches\e[0m"
 cd $SOURCES/amiga-gcc/projects/gcc
 apply_patch m68k-move3q.patch
-# 68080: no memory indirect addresses ([bd,An],Xn,od) by default (-fdouble-indirect turns them on again):
-# they are slower there. See the patch's header.
-apply_patch m68k-68080-no-double-indirect.patch
 # 68080 only: measured latencies, pairing, dbra and FPU loops. See the patches' headers.
 apply_patch m68k-68080-fpu-latency.patch
 apply_patch m68k-68080-pipeline.patch
-apply_patch m68k-68080-dbra-double-moves.patch
+apply_patch m68k-68080-dbra-counter.patch
 apply_patch m68k-68080-fpu-unroll.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-move3q.patch
