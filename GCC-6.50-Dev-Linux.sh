@@ -249,7 +249,8 @@ apply_patch ira-macos-fortify-fixes.patch
 # Wrong code and a compiler crash, found with random programs. See each patch's header:
 # saved registers read back from the wrong place or at the wrong time (functions with a frame
 # pointer), an "and" or "clr" dropped behind muls.w or bfins, a register that bfins writes used
-# again as if it were unchanged, a register written too early for a shift, an offset of (a0)+ corrected too
+# again as if it were unchanged, a register written too early for a shift,
+# a byte of a value taken for all of it, a load through an address register that was not set yet, an offset of (a0)+ corrected too
 # far, a store to a constant address dropped, a read through a register argument and a store
 # swapped, and a crash of the scheduler with the new FPU.
 echo -e "\033[0m\033[36m   * Applying the wrong code fixes (saved registers, known bits, constant addresses)"
@@ -261,6 +262,8 @@ apply_patch bbb-bfins-known-bits-fix.patch
 apply_patch bbb-autoinc-new-value-fix.patch
 apply_patch bbb-bfins-writes-register-fix.patch
 apply_patch bbb-shift-temp-register-fix.patch
+apply_patch bbb-partial-move-value-fix.patch
+apply_patch reload-nested-input-fix.patch
 apply_patch dse-constant-address-fix.patch
 apply_patch alias-register-arguments-fix.patch
 apply_patch haifa-max-issue-fpu-fix.patch
