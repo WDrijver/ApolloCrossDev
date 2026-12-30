@@ -1,0 +1,23 @@
+m68k: bbb-opts: do not drop a constant that the next instruction reads.
+
+     moveq #3,d0 ; lsl.w d2,d0
+Pass e drops a move of a small constant when the next instruction writes the low
+part of that register and nobody needs the rest. But lsl.w also reads it.
+Now the next instruction must not use the register as a source.
+
+Found with random programs on byte tables, at -O1 and up.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -5274,6 +5274,10 @@
+ 		      unsigned val = INTVAL (SET_SRC (set));
+ 		      rtx jset = single_set(jj.get_insn());
+ 		      if (!jset )
++			continue;
++
++		      /* lsl.w d2,d0 writes d0 too, but it needs the value.  */
++		      if (reg_overlap_mentioned_p (ii.get_dst_reg (), SET_SRC (jset)))
+ 			continue;
+ 
+ 		      track_var * track = (*infos)[index].get_track_var ();
