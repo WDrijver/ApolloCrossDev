@@ -1,0 +1,32 @@
+m68k: bbb-opts: known bits of an operation whose first operand is not its destination.
+
+     lea (8,a1,d5.l),a4 ; move.l a4,d6 ; ... clr.w d6 ; ... clr.l d6 ; move.w d5,d6
+Pass e computes which bits of a4 can be set from the old value of a4, as if the
+lea added to it. With a small old value it took the address for a small number
+too, and dropped the clr.l d6.
+Now it starts from the operand that is really used.
+
+Found in the colour table code of HarfBuzz (ApolloPDF). It only showed after
+bbb-partial-move-value-fix.patch, which knows more about address registers.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -4905,6 +4905,17 @@
+ 
+ 	  if (ii.get_src_op ())
+ 	    {
++	      /* The first operand need not be the destination, as in
++		 lea (8,a1,d5.l),a4.  */
++	      if (BINARY_P(SET_SRC(set)))
++		{
++		  rtx op0 = XEXP(SET_SRC(set), 0);
++		  if (!REG_P(op0))
++		    dmask = 0xffffffff;
++		  else if (REGNO(op0) != (unsigned) dregno)
++		    dmask = track->getMask(REGNO(op0));
++		}
++
+ 	      if (ii.get_src_op() == AND || ii.get_src_op() == IOR || ii.get_src_op() == XOR || ii.get_src_op() == PLUS)
+ 		{
+ 		  rtx op = XEXP(SET_SRC(set), 1);
