@@ -1,0 +1,86 @@
+m68k: -mprivate-regparm: parameters of private functions in registers.
+
+A static function whose address is not taken is only called from its own file, by
+its name. With this option its parameters go in d0, d1, a0, a1, fp0 and fp1, as
+with __regargs. Nothing changes for other functions, so libraries and assembler
+code stay as they are. Off by default.
+
+diff --git a/gcc/config/m68k/m68k2.c b/gcc/config/m68k/m68k2.c
+--- a/gcc/config/m68k/m68k2.c
++++ b/gcc/config/m68k/m68k2.c
+@@ -41,6 +41,8 @@
+ #include "langhooks.h"
+ #include "function.h"
+ #include "stor-layout.h"
++#include "options.h"
++#include "cgraph.h"
+ 
+ //#define MYDEBUG 1
+ #ifdef MYDEBUG
+@@ -88,6 +90,42 @@
+   return false;
+ }
+ 
++/* Return true if DECL is a private function: all its callers are in this
++   compilation unit and call it by its name.  Its parameters can go in the
++   registers that every function may change, without any effect on other code.
++   The callers and the function itself must get the same answer, so this looks
++   only at things that don't change any more when code is generated.  */
++
++static bool
++m68k_private_regparm_p (tree decl)
++{
++  if (!m68k_private_regparm
++      || m68k_regparm >= 0 || sas_regparm || profile_flag
++      || !decl || TREE_CODE (decl) != FUNCTION_DECL
++      || DECL_BUILT_IN (decl) || DECL_VIRTUAL_P (decl)
++      || DECL_STATIC_CHAIN (decl)
++      || !opt_for_fn (decl, optimize))
++    return false;
++
++  /* A chosen convention stays as it is.  Without a prototype the caller and the
++     function can disagree about the kind of a parameter.  */
++  tree fntype = TREE_TYPE (decl);
++  tree attrs = TYPE_ATTRIBUTES (fntype);
++  if (!prototype_p (fntype)
++      || lookup_attribute ("stkparm", attrs)
++      || lookup_attribute ("regparm", attrs)
++      || lookup_attribute ("asmregs", attrs)
++      || lookup_attribute ("fn spec", attrs))
++    return false;
++  for (tree p = TYPE_ARG_TYPES (fntype); p; p = TREE_CHAIN (p))
++    if (TREE_VALUE (p) != error_mark_node
++	&& lookup_attribute ("asmreg", TYPE_ATTRIBUTES (TREE_VALUE (p))))
++      return false;
++
++  cgraph_local_info *i = cgraph_node::local_info (decl);
++  return i && i->local && i->can_change_signature;
++}
++
+ /* Argument-passing support functions.  */
+ 
+ /* Initialize a variable CUM of type CUMULATIVE_ARGS
+@@ -161,6 +199,9 @@
+   else
+     /* Libcall.  */
+     cum->num_of_regs = 0;
++
++  if (fntype && m68k_private_regparm_p (decl))
++    cum->num_of_regs = M68K_DEFAULT_REGPARM;
+ 
+   if (cum->num_of_regs)
+     {
+diff --git a/gcc/config/m68k/m68k.opt b/gcc/config/m68k/m68k.opt
+--- a/gcc/config/m68k/m68k.opt
++++ b/gcc/config/m68k/m68k.opt
+@@ -217,6 +217,10 @@
+ mregparm
+ Target RejectNegative Alias(mregparm=, 2)
+ Same as -mregparm=2
++
++mprivate-regparm
++Target Report Var(m68k_private_regparm) Init(0)
++Pass the parameters of private functions (static, address not taken) in d0, d1, a0, a1, fp0 and fp1.
+ 
+ msasregparm
+ Target RejectNegative Var(sas_regparm,1)
