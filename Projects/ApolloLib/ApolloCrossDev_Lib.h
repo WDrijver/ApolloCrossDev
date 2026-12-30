@@ -276,6 +276,7 @@ uint8_t ApolloAllocSound( struct ApolloSound *sound);
 void ApolloFreeSound( struct ApolloSound *sound);
 uint8_t ApolloLoadSound(struct ApolloSound *sound);
 uint8_t ApolloPlaySound(struct ApolloSound *sound);
+uint8_t ApolloFreeChannel(uint8_t first);
 void ApolloStopSound(struct ApolloSound *sound);
 void ApolloStartSound(struct ApolloSound *sound);
 void ApolloVolumeSound(struct ApolloSound *sound);

@@ -285,6 +285,19 @@ uint8_t ApolloLoadSound( struct ApolloSound *sound)
 	return APOLLO_SOUND_OK;
 }
 
+// The first channel from 'first' to 15 that plays nothing, 0 = none. Start at 4 to leave
+// channels 0-3 to audio.device. Find a channel and start it under one Forbid().
+uint8_t ApolloFreeChannel(uint8_t first)
+{
+	uint8_t channel;
+	for (channel = first ? first : 1; channel < 16; channel++)
+	{
+		if (channel < 4) { if (!(*((volatile uint16_t*)0xDFF002) & (1<<channel))) return channel; }
+		else if (!(*((volatile uint16_t*)0xDFF202) & (1<<(channel-4)))) return channel;
+	}
+	return 0;
+}
+
 uint8_t ApolloPlaySound( struct ApolloSound *sound)
 {
 	if(!sound->staticchannel)
