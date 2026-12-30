@@ -1,0 +1,24 @@
+m68k: bbb-opts: a list of notes can't be shared by two insns.
+
+Pass h makes a 32 bit shift shorter. When the value comes through a temporary
+register, a move takes the place of two insns. That move got the notes of the
+shift, and the new shift got the same list. Freed twice, the list became a
+circle, and the compiler ran for ever in sched2. A note such as REG_EQUAL was
+also wrong for the move. Now the move gets the notes of the move it replaces.
+
+Found with two random programs that pass parameters in registers.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -6388,7 +6388,9 @@
+ 			    {
+ 			      rtx set = single_set(kk->get_insn());
+ 			      rtx x = gen_rtx_SET(gen_rtx_REG (mode, dy), SET_SRC (set));
+-			      rtx notes = REG_NOTES (ii.get_insn());
++			      /* Not those of the shift: they belong to the new shift
++				 below, and a list of notes can't be shared.  */
++			      rtx notes = REG_NOTES (kk->get_insn());
+ 			      rtx_insn * neu = emit_insn_before (x, kk->get_insn ());
+ 			      REG_NOTES(neu) = notes;
+ 			    }

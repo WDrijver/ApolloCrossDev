@@ -3,8 +3,22 @@ m68k: -mprivate-regparm: parameters of private functions in registers.
 A static function whose address is not taken is only called from its own file, by
 its name. With this option its parameters go in d0, d1, a0, a1, fp0 and fp1, as
 with __regargs. Nothing changes for other functions, so libraries and assembler
-code stay as they are. Off by default.
+code stay as they are. Default with -m68080.
 
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -799,6 +799,10 @@
+       warning (0, "-fstack-limit- options are not supported on this cpu");
+       stack_limit_rtx = NULL_RTX;
+     }
++
++  /* Parameters of private functions in registers: default for the 68080.  */
++  if (m68k_private_regparm < 0)
++    m68k_private_regparm = TUNE_68080;
+ 
+   if (m68k_regparm > 0 && m68k_regparm > M68K_MAX_REGPARM)
+     error ("-mregparm=x with 1 <= x <= %d\n", M68K_MAX_REGPARM);
 diff --git a/gcc/config/m68k/m68k2.c b/gcc/config/m68k/m68k2.c
 --- a/gcc/config/m68k/m68k2.c
 +++ b/gcc/config/m68k/m68k2.c
@@ -79,8 +93,36 @@ diff --git a/gcc/config/m68k/m68k.opt b/gcc/config/m68k/m68k.opt
  Same as -mregparm=2
 +
 +mprivate-regparm
-+Target Report Var(m68k_private_regparm) Init(0)
-+Pass the parameters of private functions (static, address not taken) in d0, d1, a0, a1, fp0 and fp1.
++Target Report Var(m68k_private_regparm) Init(-1)
++Pass the parameters of private functions (static, address not taken) in d0, d1, a0, a1, fp0 and fp1.  Default with -m68080.
  
  msasregparm
  Target RejectNegative Var(sas_regparm,1)
+diff --git a/gcc/doc/invoke.texi b/gcc/doc/invoke.texi
+--- a/gcc/doc/invoke.texi
++++ b/gcc/doc/invoke.texi
+@@ -805,6 +805,7 @@
+ -mnobitfield  -mrtd  -mno-rtd  -mdiv  -mno-div  -mshort @gol
+ -mno-short  -mhard-float  -m68881  -msoft-float  -mpcrel @gol
+ -mnew-fpu  -mnew-fpu-strict  -mnew-fpu-regs=@var{n}  -mnew-fpu-features=@var{mask} @gol
++-mprivate-regparm @gol
+ -malign-int  -mstrict-align  -msep-data  -mno-sep-data @gol
+ -mshared-library-id=n  -mid-shared-library  -mno-id-shared-library @gol
+ -mxgot -mno-xgot}
+@@ -17219,6 +17220,16 @@
+ @var{n} from 8 (the default) to 14.  @code{fp8} and up are scratch registers.
+ The operating system has to preserve them when it switches tasks.
+ 
++@item -mprivate-regparm
++@itemx -mno-private-regparm
++@opindex mprivate-regparm
++@opindex mno-private-regparm
++Pass the parameters of private functions in @code{d0}, @code{d1}, @code{a0},
++@code{a1}, @code{fp0} and @code{fp1}, when optimizing.  A function is private if
++it is @code{static}, has a prototype and its address is not taken.  All other
++functions keep their calling convention.  A private function that assembler code
++calls by name must have the attribute @code{used}.  Default with @option{-m68080}.
++
+ @item -mnew-fpu-features=@var{mask}
+ @opindex mnew-fpu-features
+ What the core supports, for tests.  See @file{config/m68k/m68k.opt}.

@@ -316,7 +316,9 @@ apply_patch m68k-68080-moviw.patch
 # bbb-opts: a byte move from an address register writes a word, and add.b to 0 is no move
 apply_patch bbb-address-byte-move-fix.patch
 apply_patch bbb-add-to-zero-fix.patch
-# -mprivate-regparm: parameters of private functions in registers (off by default)
+# bbb-opts, pass h: the list of notes of a shift was used for two insns
+apply_patch bbb-shift-notes-fix.patch
+# -mprivate-regparm: parameters of private functions in registers (default for the 68080)
 apply_patch m68k-private-regparm.patch
 
 # Apply Patches for ISL
