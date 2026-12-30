@@ -299,6 +299,8 @@ apply_patch bbb-add-to-zero-fix.patch
 apply_patch bbb-shift-notes-fix.patch
 # -mprivate-regparm: parameters of private functions in registers (default for the 68080)
 apply_patch m68k-private-regparm.patch
+# libgcc: the unwinder counted on a parameter on the stack
+apply_patch libgcc-unwind-return-address-fix.patch
 
 # Apply Patches for ISL
 echo -e "\e[0m\e[36mApplying Patches for ISL"

@@ -1,0 +1,27 @@
+m68k: libgcc: take the return address of uw_install_context_1 the regular way.
+
+It was read from the stack, just before the first parameter. That is only right
+when the parameter is on the stack: with -mprivate-regparm it is not, and every
+C++ exception ended in abort ().
+
+diff --git a/libgcc/unwind-dw2.c b/libgcc/unwind-dw2.c
+--- a/libgcc/unwind-dw2.c
++++ b/libgcc/unwind-dw2.c
+@@ -1635,7 +1635,7 @@ _Unwind_DebugHook (void *cfa __attribute__ ((__unused__)),
+     }									\
+   while (0)
+ 
+-static long
++static long __attribute__((noinline))
+ uw_install_context_1 (struct _Unwind_Context *current,
+ 		      struct _Unwind_Context *target,
+ 		      int index ATTRIBUTE_UNUSED,
+@@ -1693,7 +1693,7 @@ uw_install_context_1 (struct _Unwind_Context *current,
+   if (!reg_mask)
+     {
+       /* get the return address.*/
+-      unsigned short * sp = *(((unsigned short **)&current) - 1);
++      unsigned short * sp = (unsigned short *) __builtin_return_address (0);
+       /* search the movem -x(a5),regs insn.*/
+       for (;;)
+ 	{
