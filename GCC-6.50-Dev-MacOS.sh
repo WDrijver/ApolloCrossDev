@@ -278,6 +278,7 @@ apply_patch m68k-68080-no-double-indirect.patch
 # 68080 only: measured latencies, pairing, dbra and FPU loops. See the patches' headers.
 apply_patch m68k-68080-fpu-latency.patch
 apply_patch m68k-68080-pipeline.patch
+apply_patch m68k-68080-dbra-double-moves.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-move3q.patch
 

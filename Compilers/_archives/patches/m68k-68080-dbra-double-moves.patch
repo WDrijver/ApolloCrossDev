@@ -1,0 +1,58 @@
+m68k: 68080: keep the counter of dbra in a data register, and doubles in the FPU.
+
+1. opt_reg_rename (bbb-opts.c) replaced the counter of a "decrement and branch" by
+   the address register it was copied from. dbra needs a data register, so
+        move.l a4,d1 ... dbra.l d1,loop
+   became
+        subq.l #1,a4 ; cmp.l #-1,a4 ; jne loop
+   Now a data register that such a jump counts down is not renamed to an address
+   register.
+
+2. When the FPU registers ran out, the register allocator put doubles in a pair of
+   data registers. With the new FPU instructions the way back is two pushes and a
+   load from the stack. Such a move now costs 12 instead of 4, so that value stays
+   in the FPU or in memory. In POV-Ray 412 loads of a double from pushed data
+   registers became 107.
+
+Both only with -mtune=68080 (so also -m68080), the second only with the new FPU
+instructions. The code for other CPUs does not change.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+index dc180ed..660972c 100644
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -2988,6 +2988,17 @@ opt_reg_rename (void)
+ 	      mask |= reusemask;
+ 	      mask &= ~jj.get_def ();
+ 	      mask &= ~jj.get_multi_reg();
++
++	      /* 68080: a decrement and branch needs its counter in a data
++		 register; with an address register it becomes subq, cmp, bne.  */
++	      if (TUNE_68080 && rename_regno < 8 && JUMP_P (insn)
++		  && GET_CODE (PATTERN (insn)) == PARALLEL
++		  && refers_to_regno_p (rename_regno, PATTERN (insn)))
++		{
++		  mask &= 0xff;
++		  reusemask &= 0xff;
++		}
++
+ 	      if (!mask)
+ 		break;
+ 
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+index c89a953..0215384 100644
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -6580,6 +6580,12 @@ m68k_register_move_cost (machine_mode mode, enum reg_class class1,
+ 
+   cost = ((((class1) == FP_REGS) != ((class2) == FP_REGS)) ? 4 : 2);
+ 
++  /* With the new FPU a double can only go between a pair of data registers
++     and the FPU over the stack: two pushes and a load that has to wait for
++     them.  Keep doubles out of the integer registers.  */
++  if (TUNE_68080 && TARGET_NEW_FPU && mode == DFmode && cost == 4)
++    return 12;
++
+   /* On 68080, address registers are still excellent address registers, but
+      hardware measurements show dense integer chains through address registers
+      are far slower than equivalent data-register chains.  Nudge IRA/reload
