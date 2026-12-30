@@ -1,0 +1,36 @@
+m68k: -m68080 writes constants from -32768 to 32767 with MOVIW.L.
+
+"moviw.l #1000,d0" is 4 bytes and one instruction. It replaces "move.l #1000,d0"
+(6 bytes) and, for -256 to 255, "moveq" + "not.b" (two instructions). It also
+writes to memory. MOVEQ, CLR and PEA stay where they are shorter; address
+registers keep "move.w #x,An". The flags are the same as with MOVE.L.
+
+Needs binutils-68080-moviw.patch: the assembler didn't know the instruction.
+
+Checked: 287 C files in 10 option sets and the sources of newlib, libnix and
+clib2. With MOVIW.L turned back into the old instructions the output is the same
+as before; the output for other CPUs does not change at all.
+
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -3617,6 +3617,10 @@
+   HOST_WIDE_INT i;
+ 
+   i = INTVAL (operands[1]);
++  /* 68080: one instruction of 4 bytes, instead of 6 bytes or of two
++     instructions.  */
++  if (TARGET_68080 && IN_RANGE (i, -0x8000, 0x7fff) && !USE_MOVQ (i))
++    return "moviw%.l %1,%0";
+   switch (m68k_const_method (i))
+     {
+     case MVZ:
+@@ -3699,6 +3703,8 @@
+         return "mov3q%.l %1,%-";
+       return "pea %a1";
+     }
++  else if (TARGET_68080 && MEM_P (dest) && IN_RANGE (src, -0x8000, 0x7fff))
++    return "moviw%.l %1,%0";
+   return "move%.l %1,%0";
+ }
+ 

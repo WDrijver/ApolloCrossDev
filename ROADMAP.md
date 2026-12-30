@@ -4,8 +4,8 @@ The progress tracker for the toolchain. Keep it current.
 
 ## Status
 
-- GCC-6.50-Dev is the recommended compiler; fixes through PR #44
-  (2026-12-10). Joined Apollo Projects on 2026-12-12.
+- GCC-6.50-Dev is the recommended compiler; fixes through PR #66
+  (2026-12-30). Joined Apollo Projects on 2026-12-12.
 
 ## Open items
 
@@ -21,12 +21,28 @@ The progress tracker for the toolchain. Keep it current.
       `libgcc-unwind-fpu-regs-fix`, `dwarf2out-eh-frame-align-fix`). C++ code
       must be compiled again. Stable and Base probably have the same faults:
       not checked.
-- [ ] Review PR #45 (no double-indirect by default for the 68080).
+- [x] Wrong code: fifteen faults and a compiler crash corrected (PR #64, #65),
+      found with random programs compared with the host. Programs built with an
+      older compiler can have them. To rebuild: ApolloOS R10, RHLOS, ApolloPDF,
+      sagasd.device.
+- [x] 68080 pipeline model, FPU latencies and `dbra` counter (PR #60), and up to 32
+      FPU registers with `-mnew-fpu-regs=32` (PR #61, #62; default 8). POV-Ray is
+      about 1.6 % faster.
+- [x] `moviw.l` for small constants (PR #66).
+- [ ] Decide on PR #45 (no double-indirect by default for the 68080). Its updated
+      version, PR #59, was closed: on top of the FPU patches of that moment
+      POV-Ray went from 2.6 % to 4.4 % slower (average over 5 function orders,
+      core 13067).
+- [ ] Parameters in registers for functions that are private to one file. On by
+      default only if POV-Ray is faster on average over several function orders.
+- [ ] Use D8-D31.
+- [ ] POV-Ray crashed once on a V4 in a build with an earlier version of the FPU
+      patches (illegal instruction while memory was freed). Not explained, and
+      not seen again.
 - [ ] MOVE3Q (decoder sheet of core 13012): `-mmove3q` in GCC-6.50-Dev, `move3q`
       in vasm and gas. Core 13020 stores nothing (V4 test, 2026-12-29). Core
       13062 stores correctly (reported by the core tests, 2026-12-30). To do: run
-      the compiler's own test on 13062; use `moviw.l` for the other small
-      constants; on by default once such a core is the minimum everywhere.
+      the compiler's own test on 13062; on by default once such a core is the minimum everywhere.
 - [ ] `move2.b` generation (README roadmap).
 - [ ] Code placement: keep busy functions together. The instruction cache is
       1-way (core developer, 2026-12-30) and behaves as 32 KB (measured on cores

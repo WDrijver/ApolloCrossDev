@@ -1,0 +1,16 @@
+binutils: MOVIW.L of the 68080, in the assembler and the disassembler.
+
+MOVIW.L #<data>,<ea> sign-extends a word and writes a long. The opcode is that of
+MOVE.W with the unused source mode 111 101: 0011 REG MODE 11 1101. Only with -m68080.
+
+diff --git a/opcodes/m68k-opc.c b/opcodes/m68k-opc.c
+--- a/opcodes/m68k-opc.c
++++ b/opcodes/m68k-opc.c
+@@ -1681,6 +1681,7 @@
+ {"moveb", 2,	one(0010400),	one(0170700), "ob-d", mcfisa_a },
+ {"moveb", 2,	one(0010074),	one(0170077), "#bpd", mcfisa_b | mcfisa_c },
+ 
++{"moviwl",4,    one(0030075),   one(0170077), "#w$d", m68080 }, // 68080 APOLLO
+ {"movew", 2,	one(0030000),	one(0170000), "*w%d", m68000up },
+ {"movew", 2,	one(0030000),	one(0170000), "ms%d", mcfisa_a },
+ {"movew", 2,	one(0030000),	one(0170000), "nspd", mcfisa_a },
