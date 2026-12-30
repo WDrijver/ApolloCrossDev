@@ -1,0 +1,71 @@
+bbb-opts opt_shrink_stack_frame (-fbbb=f): wrong code, saved registers were read
+back from the wrong place.
+
+A function with a frame pointer that saves an FP register and integer registers:
+the pass drops the integer registers that are no longer used, but computed the
+place of the rest without the bytes of the FP registers above them:
+    link.w a5,#-36 / fstore.d fp2,-(sp) / movem.l d2-d5/a2,-(sp)
+    ...
+    movem.l (-20,a5),d2-d5/a2     instead of (-28,a5)
+so the caller got its registers back with wrong values.
+Since the new FPU (m68k-new-fpu.patch), which saves each FP register with an
+fstore.d; the fmovem.x of -mno-new-fpu was handled. Not with
+-fomit-frame-pointer. Any program with floating point built with -O1, -O2 or -Os
+and without that option can be hit. The FP registers are now counted, and
+the frame pointer stays when there are any.
+
+Test: random programs in an interpreter; 20 of 45 builds were wrong before, 0 after.
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -4118,6 +4118,8 @@
+   bool usea5 = false;
+   int paramstart = 4;
+   int a5offset = 0;
++  /* Bytes of FP registers saved below the frame pointer, above the integer registers.  */
++  int fp_saved = 0;
+ 
+   /*
+    * Move prologue to temp.
+@@ -4147,7 +4149,16 @@
+ 	      a5offset = INTVAL(XEXP(SET_SRC(set), 1));
+ 	    }
+ 	  else
+-	    ++num_push;
++	    {
++	      ++num_push;
++	      for (int j = 0; j < XVECLEN(pattern, 0); ++j)
++		{
++		  rtx push = XVECEXP(pattern, 0, j);
++		  if (GET_CODE(push) == SET && MEM_P(SET_DEST(push)) && REG_P(SET_SRC(push))
++		      && REGNO(SET_SRC(push)) > STACK_POINTER_REGNUM)
++		    fp_saved += GET_MODE_SIZE(GET_MODE(SET_DEST(push)));
++		}
++	    }
+ 	  ++pos;
+ 	  continue;
+ 	}
+@@ -4174,6 +4185,8 @@
+ 		  if (REG_P(reg) && REGNO(reg) == STACK_POINTER_REGNUM)
+ 		    {
+ 		      ii.mark_stack ();
++		      if (REGNO(src) > STACK_POINTER_REGNUM)
++			fp_saved += GET_MODE_SIZE(GET_MODE(dest));
+ 		    }
+ 		}
+ 	    }
+@@ -4198,6 +4211,14 @@
+ 
+   unsigned prologueend = pos;
+ 
++  /* The integer registers lie below the FP registers.  The code that drops the frame
++     pointer does not know them, so keep it then.  */
++  if (usea5 && fp_saved)
++    {
++      a5offset -= fp_saved;
++      a5_touched = 1;
++    }
++
+   /* search epilogues - there can be multiple epilogues. */
+   while (pos < infos->size ())
+     {

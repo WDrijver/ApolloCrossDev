@@ -1,0 +1,75 @@
+bbb-opts track_regs (-fbbb=e): wrong code, an "and" or a "clr" was dropped that was
+still needed.
+
+The pass tracks which bits of a register can be set, and took a byte or word insn
+as leaving the upper bits alone. muls.w writes 32 bits. With -O1 -m68080 -m68881:
+
+unsigned g (unsigned char *p, short *q)
+{
+  unsigned a = *p;
+  return (a * *q) & 0xffff;
+}
+
+gave  muls.w (a0),d0 / rts                      (-5 * 3 returned 0xfffffff1)
+now   muls.w (a0),d0 / and.l #65535,d0 / rts
+At -O2, -Os and -O3 it was seen in larger functions, also with
+-fomit-frame-pointer. Older than the new FPU. Now only insns known to keep the
+upper bits of a data register count as such.
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -4688,6 +4688,44 @@
+  * This info is used to eliminate superfluous AND insns.
+  */
+ 
++/* True if a byte or word insn leaves the other bits of its data register alone.
++   muls.w and divs.w write 32 bits, so does moveq, and a word written to an
++   address register is sign extended.  */
++static bool
++keeps_upper_bits (insn_info & ii)
++{
++  if (GET_MODE_SIZE(ii.get_mode ()) >= 4)
++    return true;
++  if (ii.get_dst_regno () >= 8)
++    return false;
++  rtx set = single_set (ii.get_insn ());
++  if (!set)
++    return false;
++  // seq etc. write a byte
++  if (COMPARISON_P(SET_SRC(set)))
++    return true;
++  switch (GET_CODE(SET_SRC(set)))
++    {
++    case REG:
++    case MEM:
++    case PLUS:
++    case MINUS:
++    case AND:
++    case IOR:
++    case XOR:
++    case NEG:
++    case NOT:
++    case ASHIFT:
++    case ASHIFTRT:
++    case LSHIFTRT:
++      return true;
++    case CONST_INT:
++      return INTVAL(SET_SRC(set)) >= 0;
++    default:
++      return false;
++    }
++}
++
+ static unsigned
+ track_regs ()
+ {
+@@ -4770,6 +4808,9 @@
+ 	  if (dregno != ii.get_src_regno () || ii.get_src_op ())
+ 	    track->clear (ii.get_mode (), dregno, index);
+ 
++	  // a byte or word insn may change the rest of the register too
++	  if (dregno >= 0 && dregno < 16 && !keeps_upper_bits (ii))
++	    track->setMask (dregno, 0xffffffff, SImode);
+ 
+ 	  if (ii.is_call ())
+ 	    {
