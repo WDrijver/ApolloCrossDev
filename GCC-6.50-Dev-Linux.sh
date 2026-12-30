@@ -253,6 +253,10 @@ cd $SOURCES/amiga-gcc/projects/gcc
 apply_patch m68k-move3q.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-move3q.patch
+# 68080: constants from -32768 to 32767 with MOVIW.L (4 bytes) instead of MOVE.L (6 bytes). See the patches' headers.
+apply_patch binutils-68080-moviw.patch
+cd $SOURCES/amiga-gcc/projects/gcc
+apply_patch m68k-68080-moviw.patch
 
 # Apply Patches for ISL
 echo -e "\e[0m\e[36mApplying Patches for ISL"
