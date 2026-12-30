@@ -1,0 +1,24 @@
+m68k: bbb-opts: add.b to a register that is 0 stays an add.
+
+     move.l a2,d2 ; add.b d4,d2          (a2 is 0)
+Pass e made this "move.b d4,d2". That no longer reads d2, so the move.l went as
+dead, although the 0 in the upper bits was needed: the and.l #255 behind it was
+already dropped because of it. Now only a 32 bit add becomes a move.
+
+Found with a random program that passes parameters in registers.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -5315,7 +5317,10 @@
+ 	}
+ 
+ 	// eliminate add dx,dy with dx/dy ==0
+-      if (ii.get_src_op () == PLUS && ii.get_dst_reg () && ii.get_src_reg() && ii.get_src_regno() <= 7)
++	/* Not for add.b and add.w: the move no longer reads the old register,
++	   and the insn that cleared its upper bits would go as dead.  */
++      if (ii.get_src_op () == PLUS && ii.get_dst_reg () && ii.get_src_reg() && ii.get_src_regno() <= 7
++	  && GET_MODE_SIZE(ii.get_mode ()) >= 4)
+ 	{
+ 	  rtx dx = XEXP (src, 0);
+ 	  rtx dy = XEXP (src, 1);

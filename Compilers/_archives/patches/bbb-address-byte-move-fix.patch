@@ -1,0 +1,21 @@
+m68k: bbb-opts: a byte move from an address register changes 16 bits.
+
+     clr.l d2 ; ... ; move.w a1,d2 ; lsl.b #2,d2 ; and.l #255,d2
+There is no move.b from an address register: the byte move is written as move.w.
+Pass e kept bits 8-15 of d2 as they were, took d2 for a byte and dropped the
+and.l. Now such a move leaves nothing known about the register.
+
+Found with a random program that passes parameters in registers.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -4852,6 +4852,8 @@
+   switch (GET_CODE(SET_SRC(set)))
+     {
+     case REG:
++      /* A byte move from an address register is a move.w.  */
++      return GET_MODE_SIZE(ii.get_mode ()) != 1 || !ADDRESS_REG_P(SET_SRC(set));
+     case MEM:
+     case PLUS:
+     case MINUS:

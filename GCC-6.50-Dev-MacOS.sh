@@ -313,6 +313,9 @@ apply_patch binutils-68080-move3q.patch
 apply_patch binutils-68080-moviw.patch
 cd $SOURCES/amiga-gcc/projects/gcc
 apply_patch m68k-68080-moviw.patch
+# bbb-opts: a byte move from an address register writes a word, and add.b to 0 is no move
+apply_patch bbb-address-byte-move-fix.patch
+apply_patch bbb-add-to-zero-fix.patch
 
 # Apply Patches for ISL
 echo -e "\033[0m\033[36m   * Applying Patches for ISL\033[0m"
