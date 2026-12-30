@@ -40,13 +40,6 @@ The progress tracker for the toolchain. Keep it current.
       core: the 2-way instruction cache back on, instruction prefetch in the
       background, and early decoding of the instruction size back on. Measure
       again on that core before building much here.
-- [ ] PR #54 (draft): no `ftst` after an FPU operation that sets the flags. The
-      FPU flags it needs are right on cores 13035 and 13062, but POV-Ray shows
-      no measurable gain; its speed differences came from code placement. Needed
-      before a merge: decide if it is worth it without a gain, and the oldest
-      core that sets the flags (13035 and 13062 do, 12953 doesn't, the ones
-      between are not known). On a core that doesn't set them, programs can take
-      the wrong branch.
 - [ ] `fstore.s` and the old `fmove.s`: storing a double as a single. Core 13062
       fixes the wrong values of core 13035 (V4 test, 2026-12-30, 882 values):
       too large is now infinity (1e300 gave $7FBF21E4) and too small is now 0
@@ -86,3 +79,7 @@ The progress tracker for the toolchain. Keep it current.
 - Not planned: LineA opcodes (the old `mov3q`, `clr.q`, `movs`, `movz`; cores
   10280-10904 only); use the fused pairs.
 - 2026-12-12: joined Apollo Projects; one main repo, no satellites.
+- 2026-12-30: PR #54 (no `ftst` after an FPU operation that sets the flags)
+  closed without merging. Correct on core 13035, but no measurable gain in
+  POV-Ray, and wrong branches on cores that don't set the flags (12953). The
+  commit stays available as `refs/pull/54/head`.
