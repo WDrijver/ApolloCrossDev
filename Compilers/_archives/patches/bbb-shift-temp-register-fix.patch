@@ -1,17 +1,43 @@
-m68k: bbb-opts: opt_shift moved an assignment over uses of its register.
+m68k: bbb-opts: two faults in opt_shift (pass h, shorter shifts).
 
-     move.w d3,a1 ; eor.l d1,d0 ; move.l a1,d1 ; add.l d1,d1
-Pass h (shorter shifts) leaves out the detour over a1 and wrote d1 at the first
-instruction, in front of the eor.l that still needs the old d1:
+1.   move.w d3,a1 ; eor.l d1,d0 ; move.l a1,d1 ; add.l d1,d1
+   The pass leaves out the detour over a1 and wrote d1 at the first instruction,
+   in front of the eor.l that still needs the old d1:
      move.w d3,d1 ; eor.l d1,d0 ; lsl.w #1,d1
-Now it does this only when nothing in between uses or changes the register.
+   Now it does this only when nothing in between uses or changes the register.
 
-Found with a random program at -O2 and -O3 on a V4.
+2. The pass asks the next instruction how many bits of the result are used. A
+   label knows nothing about that, which counted as "a word at most":
+     clr.l d0 ; move.w d2,d0 ; move.l d0,d2 ; lsl.l #2,d2 ; .L21: move.l (a0,d2.l),a1
+   became
+     lsl.w #2,d2 ; .L21: move.l (a0,d2.l),a1
+   with the old upper half of d2 in the index. Now it looks behind the label.
+
+Found with random programs at -O2 and -O3 on a V4, and in the Install command of
+ApolloOS.
 
 diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
 --- a/gcc/bbb-opts.c
 +++ b/gcc/bbb-opts.c
-@@ -6190,7 +6190,13 @@
+@@ -6144,9 +6144,15 @@
+       int dy = ii.get_dst_regno();
+ 
+       // check the next insn if only a word/byte is used.
+-      insn_info & next = (*infos)[index + 1];
++      // a label has no use information: look behind it.
++      unsigned nindex = index + 1;
++      while (nindex < infos->size () && (*infos)[nindex].is_label ())
++	++nindex;
++      if (nindex >= infos->size ())
++	continue;
++      insn_info & next = (*infos)[nindex];
+       int usedSize = next.getX(dy);
+-      if (usedSize >= 4)
++      if (usedSize == 0 || usedSize >= 4)
+ 	continue;
+ 
+ //      debug(ii.get_insn());
+@@ -6190,7 +6196,13 @@
  
  		  // skip unrelated insns
  		  if (!kk->is_def(dx) && !kk->is_myuse(dx))

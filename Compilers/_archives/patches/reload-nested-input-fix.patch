@@ -1,0 +1,52 @@
+reload: do not combine an input reload that needs another input reload.
+
+     lea (38,[gi+12],d4),d3
+One reload puts the address of gi in a register, a second one loads gi+12 through
+it, and both are RELOAD_FOR_INPUT. combine_reloads merged the second with the
+output reload and made it RELOAD_OTHER. Those come first, so the code was
+     move.l (12,a1),a0 ; lea (38,a0,d4.l),a0 ; ... lea _gi,a1
+and read through whatever was in a1.
+
+Seen with a random program at -O1 on a V4. The cause is in reload itself, not in
+the 68080 or FPU parts.
+
+diff --git a/gcc/reload.c b/gcc/reload.c
+--- a/gcc/reload.c
++++ b/gcc/reload.c
+@@ -1769,6 +1769,25 @@
+    die in this insn as a reload register.  We can if it is of the right
+    class and does not appear in the value being output-reloaded.  */
+ 
++/* Return true if part of the value loaded by reload I is itself loaded by
++   another reload of the same type, as the address in
++     (plus (plus (mem (plus (reg A) (const_int 12))) (reg B)) (const_int 38))
++   for an operand that is an address.  Reload I must stay behind that one.  */
++
++static bool
++reload_needs_input_reload_p (int i)
++{
++  int j;
++
++  for (j = 0; j < n_replacements; j++)
++    if (replacements[j].what != i
++	&& rld[replacements[j].what].in != 0
++	&& rld[replacements[j].what].when_needed == rld[i].when_needed
++	&& loc_mentioned_in_p (replacements[j].where, rld[i].in))
++      return true;
++  return false;
++}
++
+ static void
+ combine_reloads (void)
+ {
+@@ -1859,7 +1878,9 @@
+ 	/* We will allow making things slightly worse by combining an
+ 	   input and an output, but no worse than that.  */
+ 	&& (rld[i].when_needed == RELOAD_FOR_INPUT
+-	    || rld[i].when_needed == RELOAD_FOR_OUTPUT))
++	    || rld[i].when_needed == RELOAD_FOR_OUTPUT)
++	/* RELOAD_OTHER comes before all RELOAD_FOR_INPUT.  */
++	&& ! reload_needs_input_reload_p (i))
+       {
+ 	int j;
+ 
