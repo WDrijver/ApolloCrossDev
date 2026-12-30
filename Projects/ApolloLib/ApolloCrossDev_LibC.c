@@ -1545,8 +1545,6 @@ uint8_t ApolloLoadPointer(struct ApolloPointer *sprite_pointer, struct ApolloPic
 
 void ApolloShowPointer(struct ApolloPointer *sprite_pointer)
 {
-	ULONG SpritePointer_Target = SAGA_VIDEO_SPRITEDATA;
-
 	if (!sprite_pointer->bLoaded) return;								// nothing loaded: keep the current pointer
 
 	for (int i=0; i<256; i++)
@@ -1554,6 +1552,7 @@ void ApolloShowPointer(struct ApolloPointer *sprite_pointer)
 		*(volatile UWORD*)SAGA_VIDEO_SPRITECLUT_IDX = i;
 		*(volatile ULONG*)SAGA_VIDEO_SPRITECLUT_RGB = sprite_pointer->colors[i];
 	}
-	ApolloCopyLongs((UBYTE*) &sprite_pointer->data, (UBYTE*)SpritePointer_Target, 32*32*2);	// 32x32 pixels, 2 bytes each
+	*(volatile UWORD*)SAGA_VIDEO_SPRITEADDR = 0;						// start at the first pixel
+	ApolloCopyLongsToPort((UBYTE*) &sprite_pointer->data, (UBYTE*)SAGA_VIDEO_SPRITEDATA, SAGA_SPRITE_DATASIZE);
 }
 

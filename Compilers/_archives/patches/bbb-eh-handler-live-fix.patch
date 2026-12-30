@@ -1,0 +1,131 @@
+bbb-opts: a call can go on in an exception handler.
+
+The register analysis followed jumps only. Registers that only an exception
+handler reads looked dead before the call that throws, so -fbbb=e deleted
+their loads, and the handler jumped through a register that was never set.
+
+Example (-O2 -m68080, any CPU): the loads of __cxa_begin_catch and
+__cxa_end_catch into a3 and a4 were gone, "jsr (a4)" in the handler crashed.
+
+    void mid (double);
+    double top (double v)
+    { double a = v * 3;
+      for (int i = 0; i < 3; i++)
+        try { mid (v + i); } catch (int) { a += 1; }
+      return a; }
+
+- What a handler reads is now live, and not renamed, at every insn that can
+  throw to it.
+- The value tracking starts at a handler too, with nothing known, so a change
+  made there counts at the labels it jumps to.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+index e2da7b051..5b409425d 100644
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -71,6 +71,7 @@
+ #include "tree-pass.h"
+ #include "conditions.h"
+ #include "langhooks.h"
++#include "except.h"
+ #include "output.h"
+ #include <vector>
+ #include <set>
+@@ -1206,6 +1207,16 @@ public:
+     return *this;
+   }
+ 
++  /* The registers live in O are live here too.  */
++  inline void
++  keep_live (insn_info const & o)
++  {
++    use8 |= o.use8;
++    use16 |= o.use16;
++    use32 |= o.use32;
++    hard |= o.hard;
++  }
++
+   inline insn_info &
+   or_def (insn_info const & o)
+   {
+@@ -1946,6 +1957,11 @@ typedef std::vector<insn_info>::iterator insn_info_iterator;
+ static std::multimap<int, rtx_insn *> *label2jump;
+ typedef std::multimap<int, rtx_insn *>::iterator l2j_iterator;
+ 
++/* insn->u2.insn_uid of an exception handler's label -> the insns (mostly
++   calls) that can throw to it.  Kept apart from label2jump, since these insns
++   are no jumps.  */
++static std::multimap<int, rtx_insn *> *label2throw;
++
+ // index -> index
+ static std::multimap<unsigned, unsigned> *jump2label;
+ typedef std::multimap<unsigned, unsigned>::iterator j2l_iterator;
+@@ -2191,6 +2207,7 @@ static void
+ clear (void)
+ {
+   label2jump->clear ();
++  label2throw->clear ();
+   jump2label->clear ();
+   insn2info->clear ();
+   infos->clear ();
+@@ -2450,6 +2467,25 @@ update_insn_infos (std::set<unsigned> & todo)
+ 		      }
+ 		  }
+ 
++	      /* An exception handler: what it reads is live at each insn that can
++		 throw to it.  Hard, because a rename doesn't follow that edge.  */
++	      for (l2j_iterator t = label2throw->lower_bound (insn->u2.insn_uid);
++		  t != label2throw->end () && t->first == insn->u2.insn_uid; ++t)
++		{
++		  i2i_iterator j = insn2info->find (t->second);
++		  if (j == insn2info->end ())
++		    continue;
++		  unsigned index = j->second->get_index ();
++		  insn_info & jj = (*infos)[index];
++		  insn_info live = ii;
++		  live.make_hard ();
++		  if (!jj.is_visited () || !jj.contains (live))
++		    {
++		      jj.keep_live (live);
++		      todo.insert (index);
++		    }
++		}
++
+ 	      if (pos == start)
+ 		pp.mark_visited ();
+ 
+@@ -2567,6 +2603,12 @@ update_insns ()
+ 
+       if (NONJUMP_INSN_P (insn) || LABEL_P(insn) || JUMP_P(insn) || CALL_P(insn))
+ 	{
++	  if (!LABEL_P(insn))
++	    {
++	      eh_landing_pad lp = get_eh_landing_pad_from_rtx (insn);
++	      if (lp && lp->landing_pad)
++		label2throw->insert (std::make_pair (lp->landing_pad->u2.insn_uid, insn));
++	    }
+ 
+ 	  infos->push_back (insn_info (insn, inproepilogue));
+ 	  insn_info & ii = (*infos)[infos->size () - 1];
+@@ -4631,6 +4673,13 @@ track_regs ()
+   std::multimap<unsigned, track_var *> todo;
+   todo.insert (std::make_pair (0, new track_var ()));
+ 
++// an exception handler is an entry point too: nothing is known there, and what
++// it changes counts at the labels it jumps to
++  for (unsigned index = 1; index < infos->size (); ++index)
++    if ((*infos)[index].is_label ()
++	&& label2throw->count ((*infos)[index].get_insn ()->u2.insn_uid))
++      todo.insert (std::make_pair (index, new track_var ()));
++
+   while (todo.begin () != todo.end ())
+     {
+       unsigned startpos = todo.begin ()->first;
+@@ -6217,6 +6266,7 @@ namespace
+ 	{
+ 	  infos = new std::vector<insn_info>();
+ 	  label2jump = new std::multimap<int, rtx_insn *>();
++	  label2throw = new std::multimap<int, rtx_insn *>();
+ 	  jump2label = new std::multimap<unsigned, unsigned>();
+ 	  insn2info = new std::map<rtx_insn *, insn_info *>();
+ 	  scan_starts = new std::set<unsigned>();

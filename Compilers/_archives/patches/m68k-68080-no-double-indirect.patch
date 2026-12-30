@@ -40,9 +40,9 @@ has no memory indirect operand; -m68020 output is unchanged; with
 diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
 --- a/gcc/config/m68k/m68k.c
 +++ b/gcc/config/m68k/m68k.c
-@@ -658,6 +658,13 @@ m68k_option_override (void)
- 	      : (m68k_cpu_flags & FL_COLDFIRE) != 0 ? FPUTYPE_COLDFIRE
- 		  : FPUTYPE_68881);
+@@ -669,6 +669,13 @@
+   if (m68k_move3q_option && !TARGET_68080)
+     error ("-mmove3q needs -m68080");
  
 +  /* 68080: a memory indirect address ([bd,An],Xn,od) is slower than the
 +     two-instruction form it replaces: the address has to come from a load

@@ -1,0 +1,96 @@
+libnix: a library set with the new FPU instructions of the 68080.
+
+- Makefile.gcc6: libnix, libnix13, libnix20, libnixmain and libm once more with
+  -m68080 -m68881 -mnew-fpu, for lib/libm020/libm881/libnfpu and below lib/libb. The
+  existing libraries do not change.
+- setjmp/longjmp save and restore FP2-FP7 with fstorem.d/floadm.d there.
+Needs m68k-new-fpu.patch and binutils-68080-new-fpu.patch.
+
+diff --git a/Makefile.gcc6 b/Makefile.gcc6
+index 0dcf51f..9560ecf 100644
+--- a/Makefile.gcc6
++++ b/Makefile.gcc6
+@@ -37,7 +37,7 @@ CC = $(target)-gcc
+ AR = $(target)-ar
+ AS = $(target)-as
+ 
+-VARIANTS_TO_BUILD = info lib libb libm020 libm020bb libm020bb32 libm881 libm020bb881 libm020bb32881
++VARIANTS_TO_BUILD = info lib libb libm020 libm020bb libm020bb32 libm881 libm020bb881 libm020bb32881 libnfpu libnfpubb
+ LIBS_TO_BUILD ?= libnix libnix13 libnix20 libnixmain libnix_main libm libsocket libstub
+ STARTUPS ?= lib/devinit.o lib/libinit.o lib/libinitb.o lib/libinitr.o lib/ncrt0.o lib/nbcrt0.o lib/nlbcrt0.o lib/nrcrt0.o lib/nlrcrt0.o lib/init_shared.o
+ 
+@@ -75,7 +75,7 @@ endif
+ 
+ .PHONY: all one rest clean install install_one
+ 
+-.PHONY: lib libb libm020 libm020bb libm020bb32 libm881 libm020bb881 libm020bb32881 lc
++.PHONY: lib libb libm020 libm020bb libm020bb32 libm881 libm020bb881 libm020bb32881 libnfpu libnfpubb lc
+ all: $(VARIANTS_TO_BUILD)
+ 
+ # the desired kinds to be build
+@@ -112,12 +112,24 @@ libm020bb32881:
+ 	@mkdir -p $@
+ 	$(MAKE) one kind=$@ flags="-fbaserel32 -m68020 -m68881 -mhard-float" LIBS_TO_BUILD=libm
+ 
++# The new FPU instructions of the 68080. More than libm: setjmp() has to save the
++# FPU registers with them, and a long double has 64 bits.
++NFPU_LIBS = libnix libnix13 libnix20 libnixmain libm
++
++libnfpu:
++	@mkdir -p $@
++	$(MAKE) one kind=$@ flags="-m68080 -m68881 -mnew-fpu" LIBS_TO_BUILD="$(NFPU_LIBS)"
++
++libnfpubb:
++	@mkdir -p $@
++	$(MAKE) one kind=$@ flags="-fbaserel -m68080 -m68881 -mnew-fpu" LIBS_TO_BUILD="$(NFPU_LIBS)"
++
+ # the libs to build for each kind
+ one: $(LIBS_TO_BUILD)
+ 
+ # install all kinds into the prefix
+-.PHONY: install_lib install_libb install_libm020 install_libm020bb install_libm020bb32 install_libm881 install_libm020bb881 install_libm020bb32881  
+-install: install_lib install_libb install_libm020 install_libm020bb install_libm020bb32 install_libm881 install_libm020bb881 install_libm020bb32881
++.PHONY: install_lib install_libb install_libm020 install_libm020bb install_libm020bb32 install_libm881 install_libm020bb881 install_libm020bb32881 install_libnfpu install_libnfpubb  
++install: install_lib install_libb install_libm020 install_libm020bb install_libm020bb32 install_libm881 install_libm020bb881 install_libm020bb32881 install_libnfpu install_libnfpubb
+ 	cp $(root)/mkstub $(PREFIX)/bin
+ 	
+ install_lib:
+@@ -137,6 +149,10 @@ install_libm020bb881:
+ 	$(MAKE) install_one kind=libm020bb881 to="libb/libm020/libm881/"
+ install_libm020bb32881:
+ 	$(MAKE) install_one kind=libm020bb32881 to="libb32/libm020/libm881/"
++install_libnfpu:
++	$(MAKE) install_one kind=libnfpu to="libm020/libm881/libnfpu/"
++install_libnfpubb:
++	$(MAKE) install_one kind=libnfpubb to="libb/libm020/libm881/libnfpu/"
+ install_libm060:
+ 	$(MAKE) install_one kind=libm060 to="libm060/"
+ install_libm060bb:
+diff --git a/sources/nix/setjmp/longjmp.c b/sources/nix/setjmp/longjmp.c
+index e9ca44b..450d3bc 100644
+--- a/sources/nix/setjmp/longjmp.c
++++ b/sources/nix/setjmp/longjmp.c
+@@ -11,6 +11,9 @@ asm(
+ "	moveql	#1,d0;"
+ "l0:	movel	a0@(48:W),sp;" /* restore sp */
+ "	movel	a0@+,sp@;"		   /* set returnaddress */
++#ifdef __M68K_NEW_FPU__
++"	floadmd	a0@(48:W),fp2,#6;"	/* fp2-fp7 */
++#endif
+ "	moveml	a0@,d2-d7/a2-a6;"  /* restore all registers except scratch and sp */
+ "	rts;"
+ );
+diff --git a/sources/nix/setjmp/setjmp.c b/sources/nix/setjmp/setjmp.c
+index ef76391..da29531 100644
+--- a/sources/nix/setjmp/setjmp.c
++++ b/sources/nix/setjmp/setjmp.c
+@@ -7,6 +7,9 @@ asm(
+ "	movel	sp@(4),a0;"		/* get address of jmp_buf */
+ "	movel	sp@,a0@+;"		/* store returnaddress */
+ "	moveml	d2-d7/a2-a6/sp,a0@;" /* store all registers except scratch */
++#ifdef __M68K_NEW_FPU__
++"	fstoremd	fp2,#6,a0@(48:W);"	/* fp2-fp7 */
++#endif
+ "	moveql	#0,d0;"			/* return 0 */
+ "	rts;"
+ );
