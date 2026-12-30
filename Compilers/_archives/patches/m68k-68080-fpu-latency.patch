@@ -1,0 +1,127 @@
+m68k: measured FPU latencies in the 68080 pipeline description.
+
+The scheduler counted 6 cycles for fmul, fadd, fsub, fcmp and ftst and 9 for
+fdiv; fsqrt, fneg, fabs, fint and fintrz had no entry at all, so it thought that
+their results were ready at once.
+
+Measured on a V4 with core 13067 (chains of dependent instructions, timed with
+the cycle counter): fmul 5, fadd/fsub 6, fcmp 6, fdiv 9, fsqrt 10,
+fint/fintrz 3, fneg/fabs/fload/fstore 1. All of them are fully pipelined: a new
+one can start every cycle.
+
+fint and fintrz get their own instruction type, "fint"; before, they were "fneg".
+Only -mtune=68080 (so also -m68080) uses this table. The code for other CPUs does
+not change.
+
+diff --git a/gcc/config/m68k/m68080.md b/gcc/config/m68k/m68080.md
+index 5721c9a..401c68f 100644
+--- a/gcc/config/m68k/m68080.md
++++ b/gcc/config/m68k/m68080.md
+@@ -102,6 +102,14 @@
+        (eq_attr "type" "link,pea,trap,unlk,unknown"))
+   "m68080_i_both + m68080_port0 + m68080_port1")
+ 
++;; FPU: fully pipelined, one instruction per cycle.  Latencies measured on a
++;; V4 with core 13067: fmul 5, fadd/fsub 6, fcmp 6, fdiv 9, fsqrt 10,
++;; fint/fintrz 3, fneg/fabs/fload/fstore 1.
++(define_insn_reservation "m68080_fpu_10" 10
++  (and (eq_attr "cpu" "m68080")
++       (eq_attr "type" "fsqrt"))
++  "f0_pipeline")
++
+ ;; all insns with latency 9
+ (define_insn_reservation "m68080_fpu_9" 9
+   (and (eq_attr "cpu" "m68080")
+@@ -111,12 +119,24 @@
+ ;; all insns with latency 6
+ (define_insn_reservation "m68080_fpu_6" 6
+   (and (eq_attr "cpu" "m68080")
+-	   (eq_attr "type" "fmul,falu,fcmp,ftst"))
++	   (eq_attr "type" "falu,fcmp,ftst"))
+   "f0_pipeline, f1_pipeline, f2_pipeline, f3_pipeline, f4_pipeline, f5_pipeline")
+   
++;; all insns with latency 5
++(define_insn_reservation "m68080_fpu_5" 5
++  (and (eq_attr "cpu" "m68080")
++	   (eq_attr "type" "fmul"))
++  "f0_pipeline, f1_pipeline, f2_pipeline, f3_pipeline, f4_pipeline")
++
++;; all insns with latency 3
++(define_insn_reservation "m68080_fpu_3" 3
++  (and (eq_attr "cpu" "m68080")
++	   (eq_attr "type" "fint"))
++  "f0_pipeline")
++
+ ;; all insns with latency 1
+ (define_insn_reservation "m68080_fpu_1" 1
+   (and (eq_attr "cpu" "m68080")
+-	   (eq_attr "type" "fmove,fbcc"))
++	   (eq_attr "type" "fmove,fneg,fbcc"))
+   "f0_pipeline")
+ 
+diff --git a/gcc/config/m68k/m68k.md b/gcc/config/m68k/m68k.md
+index 713c7c7..ca9b129 100644
+--- a/gcc/config/m68k/m68k.md
++++ b/gcc/config/m68k/m68k.md
+@@ -182,6 +182,7 @@
+ ;; bitr - bit operation that only updates flags.
+ ;; bitrw - bit operation that updates flags and output operand.
+ ;; bra, bsr, clr, cmp, div, ext - corresponding instruction.
++;; fint - round to an integer value (fint, fintrz).
+ ;; falu, fbcc, fcmp, fdiv, fmove, fmul, fneg, fsqrt, ftst - corresponding
+ ;;                                                          instruction.
+ ;; ib - fake instruction to subscribe slots in ColdFire V1,V2,V3 instruction
+@@ -195,7 +196,7 @@
+ (define_attr "type"
+   "alu_l,aluq_l,alux_l,bcc,bfext,bitr,bitrw,bra,bsr,clr,clr_l,cmp,cmp_l,
+    div_w,div_l,ext,
+-   falu,fbcc,fcmp,fdiv,fmove,fmul,fneg,fsqrt,ftst,
++   falu,fbcc,fcmp,fdiv,fint,fmove,fmul,fneg,fsqrt,ftst,
+    ib,ignore,
+    jmp,jsr,lea,link,mov3q_l,move,move_l,moveq_l,mul_w,mul_l,mvsz,neg_l,nop,
+    pea,rts,scc,shift,
+@@ -238,7 +239,7 @@
+                           unknown") (const_string "none")
+ 	 (eq_attr "type" "bcc,bra,bsr,bitr,cmp,cmp_l,fbcc,fcmp,ftst,
+                           jmp,jsr,tst,tst_l") (const_string "r")
+-	 (eq_attr "type" "bfext,clr,clr_l,fneg,fmove,lea,
++	 (eq_attr "type" "bfext,clr,clr_l,fint,fneg,fmove,lea,
+                           mov3q_l,move,move_l,moveq_l,mvsz,
+                           pea,scc") (const_string "w")
+ 	 (eq_attr "type" "alu_l,aluq_l,alux_l,bitrw,div_w,div_l,ext,
+diff --git a/gcc/config/m68k/newfpu.md b/gcc/config/m68k/newfpu.md
+index 31750f7..670ce88 100644
+--- a/gcc/config/m68k/newfpu.md
++++ b/gcc/config/m68k/newfpu.md
+@@ -37,6 +37,8 @@
+ (define_code_iterator NFUN [neg abs fix])
+ (define_code_attr nfun [(neg "fnegn") (abs "fabsn") (fix "fintrzn")])
+ 
++(define_code_attr nfuntype [(neg "fneg") (abs "fneg") (fix "fint")])
++
+ ;; Moves.
+ 
+ (define_insn "*newfpu_movsf"
+@@ -300,14 +302,14 @@
+ 	(NFUN:NF (match_operand:NF 1 "nonimmediate_operand" "<nfea>")))]
+   "TARGET_NEW_FPU"
+   "* return m68k_newfpu_output_load (\"<nfun>\", operands, 1, \",%0\");"
+-  [(set_attr "type" "fneg")])
++  [(set_attr "type" "<nfuntype>")])
+ 
+ (define_insn "*newfpu_<nfun>xf2"
+   [(set (match_operand:XF 0 "register_operand" "=f")
+ 	(NFUN:XF (match_operand:XF 1 "register_operand" "f")))]
+   "TARGET_NEW_FPU"
+   "<nfun> %1,%0"
+-  [(set_attr "type" "fneg")])
++  [(set_attr "type" "<nfuntype>")])
+ 
+ (define_insn "*newfpu_sqrt<mode>2"
+   [(set (match_operand:NF 0 "register_operand" "=f")
+@@ -359,4 +361,4 @@
+ 		   UNSPEC_NEWFPU_RINT))]
+   "TARGET_NEW_FPU"
+   "* return m68k_newfpu_output_load (\"fintn\", operands, 1, \",%0\");"
+-  [(set_attr "type" "fneg")])
++  [(set_attr "type" "fint")])

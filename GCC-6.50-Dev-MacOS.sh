@@ -275,6 +275,8 @@ apply_patch m68k-move3q.patch
 # 68080: no memory indirect addresses ([bd,An],Xn,od) by default (-fdouble-indirect turns them on again):
 # they are slower there. See the patch's header.
 apply_patch m68k-68080-no-double-indirect.patch
+# 68080 only: measured latencies, pairing, dbra and FPU loops. See the patches' headers.
+apply_patch m68k-68080-fpu-latency.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-move3q.patch
 
