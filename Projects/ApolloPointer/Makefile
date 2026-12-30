@@ -42,7 +42,7 @@ C_INCL_NDK  = $(PREFIX)/$(TARGET)/ndk-include	# NDK 3.2, installed by the GCC-6.
 C_INCL_ALL 	= -I. -I$(C_INCL_CLB) -I$(C_INCL_SYS) -I$(C_INCL_NDK) -I$(APOLLOLIB)
 
 # Define C Options
-C_OPTIONS 	= -O2 -m68080 -m68881 -ffast-math -fomit-frame-pointer -DREGPARM
+C_OPTIONS 	= -O2 -m68080 -m68881 -ffast-math -fomit-frame-pointer
 # -O = basic optimization | -O2 = advanced optimization (default and advised) | -O3 = agressive optimization | -Os = small size | =Ofast = speed optimization (same as -O2)
 # -m68080 = target for Apollo V4 (default and advised) | -m68881 = enable FPU (default and advised) | -ffast-math = faster but less accurate math = -fomit-frame-pointer = free up register
 #          With GCC-6.50-Dev the program then needs core 12969 or newer (new FPU instructions); for older cores add -mno-new-fpu
