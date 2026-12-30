@@ -1,0 +1,21 @@
+GCC haifa-sched.c: internal compiler error in max_issue, at haifa-sched.c:5985.
+
+The scheduler asserts that the insns it starts in one cycle never exceed the issue
+rate. With the new FPU (m68k-new-fpu.patch) the 68080 can start an FPU insn next to two
+integer insns, one more than the rate of 2, so large functions with floating point
+stopped the compiler at -O2 and -O3. The count now stops at zero.
+
+--- a/gcc/haifa-sched.c
++++ b/gcc/haifa-sched.c
+@@ -5982,7 +5982,10 @@
+ 
+   /* Init max_points.  */
+   more_issue = issue_rate - cycle_issued_insns;
+-  gcc_assert (more_issue >= 0);
++  /* The 68080 can start an FPU instruction next to two integer instructions,
++     and its reorder hook allows it: the cycle is full then.  */
++  if (more_issue < 0)
++    more_issue = 0;
+ 
+   /* The number of the issued insns in the best solution.  */
+   best = 0;

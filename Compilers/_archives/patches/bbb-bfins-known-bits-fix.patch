@@ -1,0 +1,42 @@
+bbb-opts track_regs (-fbbb=e): wrong code, an "and" or a "clr" was dropped after a
+bfins into the same register.
+
+bfins is no definition of its register for the pass, so it went on using what it
+knew from before, for example "the upper half is zero". With -O1 -m68080 -m68881:
+
+struct P { short x, y; };
+unsigned m (unsigned short a, unsigned short b, unsigned short *q)
+{
+  struct P p; unsigned s;
+  p.x = a; p.y = b;
+  s = *(unsigned *) &p;
+  *q = s >> 5;
+  p.x = b; p.y = a;
+  s ^= *(unsigned *) &p;
+  return s + *q + a;
+}
+
+lost an  and.l #65535,d2. In larger functions at -O2 a  clr.l dn  in front of a
+move.w to dn was lost. Older than the new FPU. The register is now unknown
+after a bfins.
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -4820,6 +4820,17 @@
+ 
+ 	  rtx set = single_set (ii.get_insn ());
+ 
++	  /* bfins changes bits of its register, but that is no def here: what was
++	     known about the register is no longer true.  */
++	  if (set && GET_CODE(SET_DEST(set)) == ZERO_EXTRACT)
++	    {
++	      rtx part = XEXP(SET_DEST(set), 0);
++	      if (GET_CODE(part) == SUBREG)
++		part = SUBREG_REG(part);
++	      if (REG_P(part))
++		track->clear (SImode, REGNO(part), index);
++	    }
++
+ 	  // add all referred labels
+ 	  if (ii.is_jump ())
+ 	    {

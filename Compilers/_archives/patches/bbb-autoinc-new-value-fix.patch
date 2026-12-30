@@ -1,0 +1,32 @@
+bbb-opts opt_autoinc (-fbbb=i): wrong code, an offset was corrected that belongs to the next
+value of the address register.
+
+When (a0) becomes (a0)+, the pass lowers the offsets behind it by the size of the access, up
+to the place where a0 gets a new value. A 16 bit write to an address register (move.w dn,an
+sets all 32 bits) is a write of HImode for the compiler, so "only a part": a0 still counted as
+in use, the pass went on past that write and changed the next value:
+
+        move.l (a0),d0                    move.l (a0)+,d0
+        ...                               ...
+        move.w d6,a0            became    move.w d6,a0
+        lea (94,a0),a0                    lea (90,a0),a0        | wrong, still 94
+
+This happens when a short lives in an address register, so in large functions that are short of
+data registers. Found on a V4 with random programs (-O3 -fomit-frame-pointer). The pass is
+older than the new FPU. Now it gives up when it finds such a write.
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -5548,6 +5548,12 @@
+ 		todo.push_back (j->second);
+ 	      continue;
+ 	    }
++
++	  // a new value from here on, e.g. (set (reg:HI a0) (reg:HI d6)): a HImode write counts as a
++	  // partial one, so the register still looks used, but the offsets behind it belong to the
++	  // new value. A write that also reads the register (add #n) is handled below.
++	  if (jj.is_def (regno) && !jj.is_myuse (regno))
++	    return 0;
+ 
+ 	  // not used directly
+ 	  if (!jj.is_myuse (regno))
