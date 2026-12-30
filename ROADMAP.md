@@ -23,10 +23,29 @@ The progress tracker for the toolchain. Keep it current.
       not checked.
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
 - [ ] MOVE3Q (decoder sheet of core 13012): `-mmove3q` in GCC-6.50-Dev, `move3q`
-      in vasm and gas. Core 13020 stores nothing
-      (V4 test, 2026-12-29). To do: repeat the test on a core that stores; use `moviw.l` for the other small
+      in vasm and gas. Core 13020 stores nothing (V4 test, 2026-12-29). Core
+      13062 stores correctly (reported by the core tests, 2026-12-30). To do: run
+      the compiler's own test on 13062; use `moviw.l` for the other small
       constants; on by default once such a core is the minimum everywhere.
 - [ ] `move2.b` generation (README roadmap).
+- [ ] Code placement: keep busy functions together. The instruction cache is
+      1-way (core developer, 2026-12-30) and behaves as 32 KB (measured on core
+      13037). Two busy functions a multiple of 32 KB apart push each other out,
+      even when they are small. Moving one object file of POV-Ray, without
+      changing its code, made it from 7 % faster to 28 % slower. To do: a way to
+      put the busy functions of a program next to each other, within 32 KB (link
+      order first, then perhaps by profile). Until then, compare compiler changes
+      only with all functions at the same address.
+      The core developer plans three improvements, all after the first official
+      128-bit core: the 2-way instruction cache back on, instruction prefetch in
+      the background, and early decoding of the instruction size back on. Measure
+      again on that core before building much here.
+- [ ] PR #54 (draft): no `ftst` after an FPU operation that sets the flags. The
+      code is correct on core 13035, but POV-Ray shows no measurable gain; its
+      speed differences came from code placement. Needed before a merge: decide
+      if it is worth it without a gain, and the oldest core that sets the flags
+      (13035 does, 12953 doesn't, the ones between are not known). On a core that
+      doesn't set them, programs can take the wrong branch.
 - [x] New FPU in GCC-6.50-Dev (PR #47): the default for `-m68080` with an
       FPU, with 64-bit `long double` and its own library set. Programs need
       core 12969 or newer; `-mno-new-fpu` gives the old code and libraries.
