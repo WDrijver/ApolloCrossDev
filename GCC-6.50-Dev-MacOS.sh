@@ -269,7 +269,8 @@ apply_patch ira-macos-fortify-fixes.patch
 
 # Wrong code and a compiler crash, found with random programs. See each patch's header:
 # saved registers read back from the wrong place or at the wrong time (functions with a frame
-# pointer), an "and" or "clr" dropped behind muls.w or bfins, an offset of (a0)+ corrected too
+# pointer), an "and" or "clr" dropped behind muls.w or bfins, a register that bfins writes used
+# again as if it were unchanged, an offset of (a0)+ corrected too
 # far, a store to a constant address dropped, a read through a register argument and a store
 # swapped, and a crash of the scheduler with the new FPU.
 echo -e "\033[0m\033[36m   * Applying the wrong code fixes (saved registers, known bits, constant addresses)"
@@ -279,6 +280,7 @@ apply_patch bbb-shrink-frame-exit-sp-fix.patch
 apply_patch bbb-known-bits-word-write-fix.patch
 apply_patch bbb-bfins-known-bits-fix.patch
 apply_patch bbb-autoinc-new-value-fix.patch
+apply_patch bbb-bfins-writes-register-fix.patch
 apply_patch dse-constant-address-fix.patch
 apply_patch alias-register-arguments-fix.patch
 apply_patch haifa-max-issue-fpu-fix.patch
@@ -288,13 +290,10 @@ apply_patch haifa-max-issue-fpu-fix.patch
 echo -e "\e[0m\e[36mApplying the m68k -mmove3q patches\e[0m"
 cd $SOURCES/amiga-gcc/projects/gcc
 apply_patch m68k-move3q.patch
-# 68080: no memory indirect addresses ([bd,An],Xn,od) by default (-fdouble-indirect turns them on again):
-# they are slower there. See the patch's header.
-apply_patch m68k-68080-no-double-indirect.patch
 # 68080 only: measured latencies, pairing, dbra and FPU loops. See the patches' headers.
 apply_patch m68k-68080-fpu-latency.patch
 apply_patch m68k-68080-pipeline.patch
-apply_patch m68k-68080-dbra-double-moves.patch
+apply_patch m68k-68080-dbra-counter.patch
 apply_patch m68k-68080-fpu-unroll.patch
 # bbb-opts.c: register sets for more than 31 registers, no change in the generated code. See the patch's header.
 apply_patch m68k-bbb-wide-reg-masks.patch
