@@ -62,14 +62,20 @@ The progress tracker for the toolchain. Keep it current.
       does save them.
 - [ ] clib2 in the Stable and Base scripts: probably stops at the
       `arc4random` type like Dev did (fixed there in PR #50). Not run yet.
+- [x] Dev install scripts: stop with FAILED and an error code when a part fails,
+      work with a space in PATH (Ogg, Vorbis, PNG, JPEG, FreeType and most SDL
+      add-ons were skipped without a message), and build on macOS 27.
+- [ ] The same three points in the Stable and Base scripts: not checked yet.
 - [ ] GCC 13.x / 15.2: still beta; decide what "out of beta" needs.
 - [ ] **Target exception (Willem):** proposed text for the hub
       instructions: "Exception, ApolloCrossDev: the repository's own code
       (install scripts, GCC/binutils patches, Python helpers) runs on the
       Ubuntu and macOS hosts; the V4 rule covers the generated code and
       the 68k examples in Projects/."
-- [ ] Linux end-to-end run of the Dev script after the latest fixes, now also
-      with the new-FPU and MOVE3Q patches.
+- [x] Linux end-to-end run of the Dev script, with the new-FPU and MOVE3Q
+      patches (Ubuntu 24.04, 2026-12-30). It showed two older faults, now fixed:
+      our vlink was never built (its archive isn't compressed, so the one of
+      amiga-gcc was installed), and `mpega.h` was installed as `MPEGA.h` only.
 
 ## Decisions
 

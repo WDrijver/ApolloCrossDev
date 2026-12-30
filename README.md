@@ -32,6 +32,8 @@ ApolloCrossDev is based on the excellent Amiga-GCC repositories by Stefan -Bebbo
 3. After download Click "Open" and accept "trust the authors" and Click "Open Workspace" in the right corner popup window
 4. Select "Terminal" in the menu and then "New Terminal"
 5. In the terminal windows type ./GCC-6.50-Dev-Linux.sh or ./GCC-6.50-Dev-MacOS.sh to install the latest ApolloCrossDev Toolchain (*)
+   - The path of the ApolloCrossDev folder must not have a space in it.
+   - Wait for FINISHED. When a part fails, the Dev script stops, shows FAILED with the name of the part and its log, and ends with an error code: the installation is then not complete.
 6. After the installation is finished type nano ~/.bashrc (on MacOS: nano ~/.zshrc)
 7. At the end of the file add: export APOLLOCROSSDEV="<path to your ApolloCrossDev folder>" (for example: export APOLLOCROSSDEV="$HOME/ApolloCrossDev") and save, so projects outside the Projects folder find the toolchain
 
