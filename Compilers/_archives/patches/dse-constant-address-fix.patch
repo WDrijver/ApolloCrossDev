@@ -1,0 +1,32 @@
+GCC dse.c: wrong code, a store to a constant address was deleted although a part of
+it is read back through another constant address.
+
+int g (int a)
+{
+  *(int *) 0x2001c = a;
+  int c = *(unsigned char *) 0x2001f;
+  *(int *) 0x2001c = c - 26;
+  return c;
+}
+
+At -O2 the first store was missing: the pass takes two different constant bases as
+two objects that never overlap, and a plain number counted as such a base.
+In GCC 6.5 itself, every CPU. Only for data at fixed addresses that is
+not volatile; hardware registers through volatile pointers were safe. A plain number is no
+constant base any more.
+
+--- a/gcc/dse.c
++++ b/gcc/dse.c
+@@ -1022,6 +1022,12 @@
+ static bool
+ const_or_frame_p (rtx x)
+ {
++  /* Two different plain numbers can be addresses inside one object, for
++     example a long at 0x2001c and its low byte at 0x2001f.  Bases that are
++     constant are taken as never overlapping, so a number is no such base.  */
++  if (CONST_INT_P (x))
++    return false;
++
+   if (CONSTANT_P (x))
+     return true;
+ 

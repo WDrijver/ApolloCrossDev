@@ -1,0 +1,68 @@
+bbb-opts opt_shrink_stack_frame (-fbbb=f): wrong code, the stack was corrected
+after the registers had been restored.
+
+When the pass drops the frame pointer and replaces the movem at the exit by single
+pops, the correction for call arguments still on the stack was put behind the
+pops. With -O1 -m68080 -m68881:
+
+struct S { int a, b; };
+extern int gi[]; extern double gd[];
+extern struct S h (const double *, struct S);
+struct S f (void)
+{
+  int g = gi[3];
+  int x = ((79 * g) & 0xffff) | 88;
+  struct S s;
+  gi[14] = x;
+  s.a = 79 | g; s.b = s.a ^ 5;
+  return h (gd + (79 & x & 7), s);
+}
+
+gave  jsr _h / move.l d4,d0 / move.l (sp)+,d3 / move.l (sp)+,d4 / lea (12,sp),sp / rts
+now   jsr _h / move.l d4,d0 / lea (12,sp),sp / move.l (sp)+,d3 / move.l (sp)+,d4 / rts
+Older than the new FPU. Needs a frame pointer (no -fomit-frame-pointer).
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -4299,6 +4299,8 @@
+   unsigned adjust = 0;
+   unsigned regs_seen = 0;
+   unsigned regs_total_size = 0;
++  /* The first of the single pops that replace a movem, by the index of the movem.  */
++  std::map<unsigned, rtx_insn *> first_pop;
+   /* now all push/pop insns are in temp. */
+   for (unsigned i = 0; i < infos->size (); ++i)
+     {
+@@ -4397,7 +4399,9 @@
+ 			      rtx plus = gen_rtx_PLUS(SImode, a5, gen_rtx_CONST_INT (SImode, a5offset + x));
+ 			      rtx mem = gen_rtx_MEM (REGNO(regs[k]) > STACK_POINTER_REGNUM ? XFmode : SImode, plus);
+ 			      rtx set = gen_rtx_SET(reg, mem);
+-			      emit_insn_before (set, insn);
++			      rtx_insn * pop = emit_insn_before (set, insn);
++			      if (!k)
++				first_pop[i] = pop;
+ 			    }
+ 			  else
+ 			    {
+@@ -4405,7 +4409,9 @@
+ 			      rtx dec = gen_rtx_POST_INC(REGNO(regs[k]) > STACK_POINTER_REGNUM ? XFmode : SImode, a7);
+ 			      rtx mem = gen_rtx_MEM (REGNO(regs[k]) > STACK_POINTER_REGNUM ? XFmode : SImode, dec);
+ 			      rtx set = gen_rtx_SET(reg, mem);
+-			      emit_insn_before (set, insn);
++			      rtx_insn * pop = emit_insn_before (set, insn);
++			      if (!k)
++				first_pop[i] = pop;
+ 			    }
+ 			}
+ 		    }
+@@ -4572,7 +4578,9 @@
+ 		  log ("(f) adjusting exit sp\n");
+ 		  rtx pattern = gen_rtx_SET(
+ 		      a7, gen_rtx_PLUS (SImode, a7, gen_rtx_CONST_INT (SImode, ii.get_sp_offset ())));
+-		  emit_insn_before (pattern, ii.get_insn ());
++		  /* in front of all pops, also of those that replaced a movem.  */
++		  std::map<unsigned, rtx_insn *>::iterator fp = first_pop.find (index);
++		  emit_insn_before (pattern, fp != first_pop.end () ? fp->second : ii.get_insn ());
+ 		}
+ 	    }
+ 
