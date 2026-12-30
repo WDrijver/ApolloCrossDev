@@ -23,10 +23,39 @@ The progress tracker for the toolchain. Keep it current.
       not checked.
 - [ ] Review PR #45 (no double-indirect by default for the 68080).
 - [ ] MOVE3Q (decoder sheet of core 13012): `-mmove3q` in GCC-6.50-Dev, `move3q`
-      in vasm and gas. Core 13020 stores nothing
-      (V4 test, 2026-12-29). To do: repeat the test on a core that stores; use `moviw.l` for the other small
+      in vasm and gas. Core 13020 stores nothing (V4 test, 2026-12-29). Core
+      13062 stores correctly (reported by the core tests, 2026-12-30). To do: run
+      the compiler's own test on 13062; use `moviw.l` for the other small
       constants; on by default once such a core is the minimum everywhere.
 - [ ] `move2.b` generation (README roadmap).
+- [ ] Code placement: keep busy functions together. The instruction cache is
+      1-way (core developer, 2026-12-30) and behaves as 32 KB (measured on cores
+      13037 and 13062). Two busy functions a multiple of 32 KB apart push each
+      other out, even when they are small. Moving one object file of POV-Ray,
+      without changing its code, made it from 7 % faster to 28 % slower. To do:
+      a way to put the busy functions of a program next to each other, within 32
+      KB (link order first, then perhaps by profile). Until then, compare
+      compiler changes only with all functions at the same address. The core
+      developer plans three improvements, all after the first official 128-bit
+      core: the 2-way instruction cache back on, instruction prefetch in the
+      background, and early decoding of the instruction size back on. Measure
+      again on that core before building much here.
+- [ ] PR #54 (draft): no `ftst` after an FPU operation that sets the flags. The
+      FPU flags it needs are right on cores 13035 and 13062, but POV-Ray shows
+      no measurable gain; its speed differences came from code placement. Needed
+      before a merge: decide if it is worth it without a gain, and the oldest
+      core that sets the flags (13035 and 13062 do, 12953 doesn't, the ones
+      between are not known). On a core that doesn't set them, programs can take
+      the wrong branch.
+- [ ] `fstore.s` and the old `fmove.s`: storing a double as a single. Core 13062
+      fixes the wrong values of core 13035 (V4 test, 2026-12-30, 882 values):
+      too large is now infinity (1e300 gave $7FBF21E4) and too small is now 0
+      with the right sign (1e-50 gave $006F73D2). Two differences from IEEE
+      remain, both with FPCR 0 (round to nearest): the extra bits are cut off,
+      so about half of the normal results are one step too small (0.1 gives
+      $3DCCCCCC instead of $3DCCCCCD), and results below the smallest normal
+      single become 0 instead of a denormal (1e-40). To do: ask the core
+      developer if both are meant to stay.
 - [x] New FPU in GCC-6.50-Dev (PR #47): the default for `-m68080` with an
       FPU, with 64-bit `long double` and its own library set. Programs need
       core 12969 or newer; `-mno-new-fpu` gives the old code and libraries.
