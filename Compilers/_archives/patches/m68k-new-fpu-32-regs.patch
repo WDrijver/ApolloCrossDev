@@ -1,0 +1,236 @@
+m68k: -mnew-fpu-regs=N goes up to 32: FP14-FP31 of the 68080.
+
+FP8-FP31 are scratch registers, like FP0, FP1 and FP8-FP13 before: a value is never
+kept in them over a call, and only interrupt handlers save them. The operating system
+has to save them at a task switch. The default stays 8.
+
+An asm statement with an FP register operand can hold 68881 instructions, which know
+only FP0-FP7, so FP8-FP31 are kept away from it, as FP8-FP13 were.
+
+Needs m68k-bbb-wide-reg-masks.patch: there are now 49 hard registers.
+
+Checked: 287 C files, 10 option sets, among them -mnew-fpu-regs=8 and 14. The output
+is the same as before, except for 3 of 2870 files: there two equal choices fall the
+other way (the order of two stores, the numbers of stack slots), because all pseudo
+registers now have a number that is 18 higher.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -1713,7 +1713,7 @@
+       mark_def (9);
+       mark_def (16);
+       mark_def (17);
+-      for (int i = FP8_REG; i <= FP13_REG; ++i)
++      for (int i = FP8_REG; i <= FP31_REG; ++i)
+ 	if (!fixed_regs[i])
+ 	  mark_def (i);
+       /* also mark all registers as not renamable */
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -78,7 +78,9 @@
+   FP_REGS, FP_REGS, FP_REGS, FP_REGS,
+   FP_REGS, FP_REGS, FP_REGS, FP_REGS,
+   ADDR_REGS,
+-  FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS
++  FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS,
++  FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS,
++  FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS
+ };
+ 
+ 
+@@ -714,8 +716,8 @@
+ 	error ("-mnew-fpu needs hardware floating point (-m68881)");
+       else if ((~m68k_new_fpu_features & (NEWFPU_EA_D16 | NEWFPU_EA_ABS)) != 0)
+ 	error ("-mnew-fpu-features= needs 1 and 8");
+-      else if (!IN_RANGE (m68k_new_fpu_regs, 8, 14))
+-	error ("-mnew-fpu-regs= needs a number from 8 to 14");
++      else if (!IN_RANGE (m68k_new_fpu_regs, 8, 32))
++	error ("-mnew-fpu-regs= needs a number from 8 to 32");
+ #if defined(TARGET_AMIGAOS)
+       else if (flag_pic > 3 && !(m68k_new_fpu_features & NEWFPU_EA_FULL))
+ 	error ("-mnew-fpu with -fbaserel32 needs 32 bit displacements "
+@@ -1012,12 +1014,12 @@
+ 	      mask |= 1 << (regno - FP0_REG);
+ 	      saved++;
+ 	    }
+-      /* FP8-FP13 (bits 8-13), in interrupt handlers.  */
++      /* FP8-FP31 (bits 8-31), in interrupt handlers.  */
+       if (!interrupt_thread)
+-	for (regno = FP8_REG; regno <= FP13_REG; regno++)
++	for (regno = FP8_REG; regno <= FP31_REG; regno++)
+ 	  if (!fixed_regs[regno] && m68k_save_reg (regno, interrupt_handler))
+ 	    {
+-	      mask |= 1 << (regno - FP8_REG + 8);
++	      mask |= 1U << (regno - FP8_REG + 8);
+ 	      saved++;
+ 	    }
+       current_frame.foffset = saved * (flag_no_x_mode ? 8 : TARGET_FP_REG_SIZE);
+@@ -4666,6 +4668,9 @@
+       gcc_assert (MEM_P (XEXP (XVECEXP (pattern, 0, i), !store_p)));
+       gcc_assert (REG_P (XEXP (XVECEXP (pattern, 0, i), store_p)));
+       regno = REGNO (XEXP (XVECEXP (pattern, 0, i), store_p));
++      /* fstorem and floadm have no mask.  */
++      if (NEWFP_REGNO_P (regno))
++	continue;
+       if (automod_offset < 0)
+ 	{
+ 	  if (FP_REGNO_P (regno))
+@@ -5331,12 +5336,12 @@
+ 		       bool store_p, bool automod)
+ {
+   int i, j, k, r;
+-  int first[14], count[14], n = 0;
++  int first[32], count[32], n = 0;
+ 
+   /* The hard register number is not consecutive from FP7 to FP8.  */
+-  for (i = 0; i < 14; i = j)
+-    {
+-      for (j = i; j < 14 && (mask & (1 << j)) && (j == i || j != 8); j++)
++  for (i = 0; i < 32; i = j)
++    {
++      for (j = i; j < 32 && (mask & (1U << j)) && (j == i || j != 8); j++)
+ 	;
+       if (j == i)
+ 	j++;
+@@ -5570,7 +5575,7 @@
+     if (strchr (constraints[i], 'f'))
+       fp = true;
+ 
+-  for (regno = FP8_REG; fp && regno <= FP13_REG; regno++)
++  for (regno = FP8_REG; fp && regno <= FP31_REG; regno++)
+     {
+       bool used = fixed_regs[regno];
+ 
+@@ -6582,7 +6587,7 @@
+       return ((GET_MODE_CLASS (mode) == MODE_FLOAT
+ 	       || GET_MODE_CLASS (mode) == MODE_COMPLEX_FLOAT)
+ 	      && GET_MODE_UNIT_SIZE (mode) <= 8
+-	      && regno + GET_MODE_NUNITS (mode) <= FP13_REG + 1);
++	      && regno + GET_MODE_NUNITS (mode) <= FP31_REG + 1);
+     }
+   else if (FP_REGNO_P (regno))
+     {
+diff --git a/gcc/config/m68k/m68k.h b/gcc/config/m68k/m68k.h
+--- a/gcc/config/m68k/m68k.h
++++ b/gcc/config/m68k/m68k.h
+@@ -396,11 +396,10 @@
+    and the 68881 floating point registers numbers 020-027 (16-23).
+    We also have a fake `arg-pointer' register 030 (24) used for
+    register elimination.
+-   FP8-FP13 of the 68080, for -mnew-fpu-regs, are 25-30.  The core has
+-   FP0-FP31, but bbb-opts.c keeps registers and cc0 in 32 bit masks.  */
+-#define FIRST_PSEUDO_REGISTER 31
++   FP8-FP31 of the 68080, for -mnew-fpu-regs, are 25-48.  */
++#define FIRST_PSEUDO_REGISTER 49
+ #define FP8_REG 25
+-#define FP13_REG 30
++#define FP31_REG 48
+ 
+ /* All m68k targets (except AmigaOS) use %a5 as the PIC register  */
+ #define PIC_OFFSET_TABLE_REGNUM				\
+@@ -426,9 +425,11 @@
+   /* Arg pointer.  */          \
+   1,                           \
+                                \
+-  /* FP8-FP13, freed by        \
++  /* FP8-FP31, freed by        \
+      -mnew-fpu-regs.  */       \
+-  1, 1, 1, 1, 1, 1 }
++  1, 1, 1, 1, 1, 1, 1, 1,      \
++  1, 1, 1, 1, 1, 1, 1, 1,      \
++  1, 1, 1, 1, 1, 1, 1, 1 }
+ 
+ /* 1 for registers not available across function calls.
+    These must include the FIXED_REGISTERS and also any
+@@ -450,8 +451,10 @@
+   /* Arg pointer.  */           \
+   1,                            \
+                                 \
+-  /* FP8-FP13.  */              \
+-  1, 1, 1, 1, 1, 1 }
++  /* FP8-FP31.  */              \
++  1, 1, 1, 1, 1, 1, 1, 1,       \
++  1, 1, 1, 1, 1, 1, 1, 1,       \
++  1, 1, 1, 1, 1, 1, 1, 1 }
+ 
+ #define REG_ALLOC_ORDER		\
+ { /* d0/d1/a0/a1 */		\
+@@ -460,8 +463,10 @@
+   2, 3, 4, 5, 6, 7,		\
+   /* a2-a7/arg */		\
+   10, 11, 12, 13, 14, 15, 24,	\
+-  /* fp0-fp1, fp8-fp13 */	\
++  /* fp0-fp1, fp8-fp31 */	\
+   16, 17, 25, 26, 27, 28, 29, 30,\
++  31, 32, 33, 34, 35, 36, 37, 38, 39,\
++  40, 41, 42, 43, 44, 45, 46, 47, 48,\
+   /* fp2-fp7 */			\
+   18, 19, 20, 21, 22, 23	\
+ }
+@@ -530,14 +535,14 @@
+ 
+ #define REG_CLASS_CONTENTS \
+ {					\
+-  {0x00000000},  /* NO_REGS */		\
+-  {0x000000ff},  /* DATA_REGS */	\
+-  {0x0100ff00},  /* ADDR_REGS */	\
+-  {0x7eff0000},  /* FP_REGS */		\
+-  {0x0100ffff},  /* GENERAL_REGS */	\
+-  {0x7eff00ff},  /* DATA_OR_FP_REGS */	\
+-  {0x7fffff00},  /* ADDR_OR_FP_REGS */	\
+-  {0x7fffffff},  /* ALL_REGS */		\
++  {0x00000000, 0x00000000},  /* NO_REGS */		\
++  {0x000000ff, 0x00000000},  /* DATA_REGS */	\
++  {0x0100ff00, 0x00000000},  /* ADDR_REGS */	\
++  {0xfeff0000, 0x0001ffff},  /* FP_REGS */		\
++  {0x0100ffff, 0x00000000},  /* GENERAL_REGS */	\
++  {0xfeff00ff, 0x0001ffff},  /* DATA_OR_FP_REGS */	\
++  {0xffffff00, 0x0001ffff},  /* ADDR_OR_FP_REGS */	\
++  {0xffffffff, 0x0001ffff},  /* ALL_REGS */		\
+ }
+ 
+ extern enum reg_class regno_reg_class[];
+@@ -744,12 +749,12 @@
+ /* True for integer registers, D0 through D7 and A0 through A7.  */
+ #define INT_REGNO_P(REGNO)	IN_RANGE (REGNO, 0, 15)
+ 
+-/* True for floating point registers, FP0 through FP7 and FP8 through FP13.  */
++/* True for floating point registers, FP0 through FP7 and FP8 through FP31.  */
+ #define FP_REGNO_P(REGNO)	\
+   (IN_RANGE (REGNO, 16, 23) || NEWFP_REGNO_P (REGNO))
+ 
+ /* True for the registers that only the new FPU instructions reach.  */
+-#define NEWFP_REGNO_P(REGNO)	IN_RANGE (REGNO, FP8_REG, FP13_REG)
++#define NEWFP_REGNO_P(REGNO)	IN_RANGE (REGNO, FP8_REG, FP31_REG)
+ 
+ /* Save an FP register around a call with fstore.d, not with fmove.x.  */
+ #define HARD_REGNO_CALLER_SAVE_MODE(REGNO, NREGS, MODE)			\
+@@ -951,7 +956,13 @@
+  REGISTER_PREFIX"fp3", REGISTER_PREFIX"fp4", REGISTER_PREFIX"fp5", \
+  REGISTER_PREFIX"fp6", REGISTER_PREFIX"fp7", REGISTER_PREFIX"argptr", \
+  REGISTER_PREFIX"fp8", REGISTER_PREFIX"fp9", REGISTER_PREFIX"fp10",	\
+- REGISTER_PREFIX"fp11", REGISTER_PREFIX"fp12", REGISTER_PREFIX"fp13" }
++ REGISTER_PREFIX"fp11", REGISTER_PREFIX"fp12", REGISTER_PREFIX"fp13", \
++ REGISTER_PREFIX"fp14", REGISTER_PREFIX"fp15", REGISTER_PREFIX"fp16", \
++ REGISTER_PREFIX"fp17", REGISTER_PREFIX"fp18", REGISTER_PREFIX"fp19", \
++ REGISTER_PREFIX"fp20", REGISTER_PREFIX"fp21", REGISTER_PREFIX"fp22", \
++ REGISTER_PREFIX"fp23", REGISTER_PREFIX"fp24", REGISTER_PREFIX"fp25", \
++ REGISTER_PREFIX"fp26", REGISTER_PREFIX"fp27", REGISTER_PREFIX"fp28", \
++ REGISTER_PREFIX"fp29", REGISTER_PREFIX"fp30", REGISTER_PREFIX"fp31" }
+ 
+ #define M68K_FP_REG_NAME REGISTER_PREFIX"fp"
+ 
+diff --git a/gcc/config/m68k/m68k.opt b/gcc/config/m68k/m68k.opt
+--- a/gcc/config/m68k/m68k.opt
++++ b/gcc/config/m68k/m68k.opt
+@@ -252,7 +252,7 @@
+ 
+ mnew-fpu-regs=
+ Target RejectNegative Joined UInteger Var(m68k_new_fpu_regs) Init(8)
+-With -mnew-fpu, use FP0 to FP<N-1> (8 to 14). FP8 and up are scratch registers; the OS has to save them at a task switch.
++With -mnew-fpu, use FP0 to FP<N-1> (8 to 32). FP8 and up are scratch registers; the OS has to save them at a task switch.
+ 
+ mnew-fpu
+ Target Report Var(m68k_new_fpu_option) Init(0)

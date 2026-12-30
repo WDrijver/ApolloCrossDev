@@ -1,0 +1,306 @@
+m68k: -mfpu-unroll=N: small loops that add up FPU results get N separate sums.
+
+An fadd takes 6 cycles, so a loop like s += a[i]*b[i] waits for its own sum in
+every turn. With two sums in turn the FPU can start the next addition while the
+first one is still running. Unrolling without separate sums gains nothing.
+
+Only innermost loops of at most 20 instructions that add to or subtract from an
+FPU register, without calls, without stores and without another FPU value that is
+carried to the next turn. Not when at most 7 turns are possible (a constant count, or
+the size of the array): there adding up the sums costs more than it gains. INTEGER LOOPS ARE NEVER UNROLLED by this.
+
+  -mfpu-unroll=0     off, the default
+  -mfpu-unroll=2     two sums
+  -mfpu-unroll=4     four sums
+
+2 and 4 work with -O2, -m68080, the new FPU instructions and -fassociative-math
+(part of -ffast-math); -fno-unroll-loops and -Os turn them off. A long dot product
+in the cache takes 4.8 instead of 7.1 cycles per element with 2, but a whole
+program (POV-Ray) gains nothing: use it for a source file with such loops.
+
+The copies of the loop get their own registers (pass_web, for functions in which a
+loop was unrolled), otherwise the scheduler can't put them in turn.
+
+With -funroll-loops GCC's own rules hold, as before. The order of the additions
+changes, which is what -fassociative-math allows; without it nothing changes.
+
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+index 0215384..3cfe3da 100644
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -57,6 +57,7 @@ along with GCC; see the file COPYING3.  If not see
+ #include "cfgbuild.h"
+ #include "cfgcleanup.h"
+ #include "cfgloop.h"
++#include "params.h"
+ /* ??? Need to add a dependency between m68k.o and sched-int.h.  */
+ #include "sched-int.h"
+ #include "insn-codes.h"
+@@ -800,6 +801,22 @@ m68k_option_override (void)
+   if (m68k_regparm > 0 && m68k_regparm > M68K_MAX_REGPARM)
+     error ("-mregparm=x with 1 <= x <= %d\n", M68K_MAX_REGPARM);
+ 
++  /* Loops with FPU sums: see m68k_loop_unroll_adjust.  An explicit
++     -funroll-loops or -fno-unroll-loops wins.  */
++  if (m68k_fpu_unroll != 0 && m68k_fpu_unroll != 2 && m68k_fpu_unroll != 4)
++    error ("-mfpu-unroll=N needs N = 0, 2 or 4");
++  if (!TUNE_68080 || !TARGET_NEW_FPU || optimize < 2 || optimize_size
++      || !flag_associative_math || global_options_set.x_flag_unroll_loops)
++    m68k_fpu_unroll = 0;
++  if (m68k_fpu_unroll > 1)
++    {
++      if (!global_options_set.x_flag_variable_expansion_in_unroller)
++	flag_variable_expansion_in_unroller = 1;
++      maybe_set_param_value (PARAM_MAX_VARIABLE_EXPANSIONS,
++			     m68k_fpu_unroll - 1, global_options.x_param_values,
++			     global_options_set.x_param_values);
++    }
++
+   SUBTARGET_OVERRIDE_OPTIONS;
+ 
+   /* Setup scheduling options.  */
+@@ -8006,32 +8023,114 @@ m68k_epilogue_uses (int regno ATTRIBUTE_UNUSED)
+ 	      == m68k_fk_interrupt_handler));
+ }
+ 
+-static unsigned m68k_loop_unroll_adjust(unsigned n ATTRIBUTE_UNUSED, struct loop * l ATTRIBUTE_UNUSED) {
+-#if 0
+-  /* count float mul/div operations, since these have a delay */
+-  rtx_insn * insn;
+-  unsigned fop_count = 0;
+-  for (insn = l->header->il.x.head_; insn; insn = NEXT_INSN(insn))
+-    {
+-      if (!NONJUMP_INSN_P(insn))
+-	continue;
++/* Implement TARGET_LOOP_UNROLL_ADJUST.  Without -funroll-loops only small
++   innermost loops are unrolled that add up FPU results: the separate sums
++   can use the latency of the FPU.  All the work of the copies has to be
++   independent, so no calls, no stores and no other FPU value that is carried
++   to the next iteration.  Integer loops are never unrolled here.  */
++static unsigned
++m68k_loop_unroll_adjust (unsigned n, struct loop *loop)
++{
++  if (flag_unroll_loops)
++    return n;
++  if (m68k_fpu_unroll < 2 || loop->inner || loop->ninsns > 20)
++    return 0;
+ 
+-      rtx set = single_set(insn);
+-      if (!set)
+-	continue;
++  /* Fewer than 8 turns: adding up the sums costs more than it gains.  */
++  HOST_WIDE_INT latch = get_max_loop_iterations_int (loop);
++  if (latch >= 0 && latch < 7)
++    return 0;
+ 
+-      rtx src = SET_SRC(set);
+-      if (GET_MODE(src) != DFmode && GET_MODE(src) != SFmode)
+-	continue;
++  unsigned nsum = 0, nfpu = 0;
++  bool ok = true;
++  basic_block *body = get_loop_body (loop);
++  bitmap_head set_regs, sums;
++  bitmap_initialize (&set_regs, &bitmap_default_obstack);
++  bitmap_initialize (&sums, &bitmap_default_obstack);
++
++  /* One block of work, and the empty latch.  */
++  for (unsigned i = 0; ok && i < loop->num_nodes; i++)
++    {
++      rtx_insn *insn;
++      FOR_BB_INSNS (body[i], insn)
++	{
++	  if (!NONDEBUG_INSN_P (insn))
++	    continue;
++	  if (CALL_P (insn) || (body[i] != loop->header && !JUMP_P (insn)))
++	    {
++	      ok = false;
++	      break;
++	    }
++	  rtx set = single_set (insn);
++	  if (!set)
++	    {
++	      ok = JUMP_P (insn);
++	      if (!ok)
++		break;
++	      continue;
++	    }
++	  rtx dst = SET_DEST (set);
++	  rtx src = SET_SRC (set);
++	  if (MEM_P (dst))
++	    {
++	      ok = false;
++	      break;
++	    }
++	  if (!REG_P (dst) || !FLOAT_MODE_P (GET_MODE (dst)))
++	    continue;
++	  nfpu++;
++	  if ((GET_CODE (src) == PLUS || GET_CODE (src) == MINUS)
++	      && (rtx_equal_p (dst, XEXP (src, 0))
++		  || (GET_CODE (src) == PLUS
++		      && rtx_equal_p (dst, XEXP (src, 1)))))
++	    {
++	      nsum++;
++	      bitmap_set_bit (&sums, REGNO (dst));
++	    }
++	  else
++	    bitmap_set_bit (&set_regs, REGNO (dst));
++	}
++    }
+ 
+-      if (GET_CODE(src) == DIV || GET_CODE(src) == MULT)
+-	++fop_count;
++  /* A sum may only be used by its own addition, and any other FPU value
++     that the loop sets must be dead at its start.  */
++  if (ok && nsum)
++    {
++      bitmap live = df_get_live_in (loop->header);
++      unsigned regno;
++      bitmap_iterator bi;
++      EXECUTE_IF_SET_IN_BITMAP (&set_regs, 0, regno, bi)
++	if (bitmap_bit_p (live, regno) || bitmap_bit_p (&sums, regno))
++	  ok = false;
++      for (unsigned i = 0; ok && i < loop->num_nodes; i++)
++	{
++	  rtx_insn *insn;
++	  FOR_BB_INSNS (body[i], insn)
++	    if (NONDEBUG_INSN_P (insn))
++	      EXECUTE_IF_SET_IN_BITMAP (&sums, 0, regno, bi)
++		{
++		  rtx set = single_set (insn);
++		  if (reg_mentioned_p (regno_reg_rtx[regno], PATTERN (insn))
++		      && !(set && REG_P (SET_DEST (set))
++			   && REGNO (SET_DEST (set)) == regno
++			   && count_occurrences (SET_SRC (set),
++						 regno_reg_rtx[regno], 0) == 1))
++		    ok = false;
++		}
++	}
+     }
+ 
+-  if (fop_count)
+-    return 4 / fop_count;
+-#endif
+-  return n;
++  bitmap_clear (&set_regs);
++  bitmap_clear (&sums);
++  free (body);
++
++  /* The sums and one temporary per copy have to fit in the registers.  */
++  unsigned times = m68k_fpu_unroll;
++  while (times > 1 && (nsum + 1) * times > (unsigned) m68k_new_fpu_regs)
++    times /= 2;
++  if (!ok || !nsum || nfpu > 8 || times < 2)
++    return 0;
++  return MIN (n, times);
+ }
+ 
+ static int
+diff --git a/gcc/config/m68k/m68k.opt b/gcc/config/m68k/m68k.opt
+index 52757a5..e8ba764 100644
+--- a/gcc/config/m68k/m68k.opt
++++ b/gcc/config/m68k/m68k.opt
+@@ -258,6 +258,10 @@ mnew-fpu
+ Target Report Var(m68k_new_fpu_option) Init(0)
+ Use only the three-operand FPU instructions of the 68080 redesign core (12969 and newer), with 64 bit long double. Default with -m68080 and hard float.
+ 
++mfpu-unroll=
++Target RejectNegative Joined UInteger Var(m68k_fpu_unroll) Init(0)
++Unroll small innermost loops that add up FPU results <N> times (0, 2 or 4) with as many separate sums, to use the latency of the FPU. Needs -m68080, the new FPU, -O2 and -fassociative-math. Default: 0, off.
++
+ mnew-fpu-strict
+ Target Report Var(m68k_new_fpu_strict) Init(0)
+ With -mnew-fpu, convert the result of every float operation to single precision (slower). Default: only at conversions from double to float.
+diff --git a/gcc/loop-init.c b/gcc/loop-init.c
+index 8634591..f6b5bad 100644
+--- a/gcc/loop-init.c
++++ b/gcc/loop-init.c
+@@ -361,6 +361,7 @@ pass_loop2::gate (function *fun)
+       && (flag_move_loop_invariants
+ 	  || flag_unswitch_loops
+ 	  || flag_unroll_loops
++	  || m68k_fpu_unroll > 1
+ 	  || (flag_branch_on_count_reg
+ 	      && targetm.have_doloop_end ())))
+     return true;
+@@ -560,7 +561,8 @@ public:
+   /* opt_pass methods: */
+   virtual bool gate (function *)
+     {
+-      return (flag_peel_loops || flag_unroll_loops || flag_unroll_all_loops);
++      return (flag_peel_loops || flag_unroll_loops || flag_unroll_all_loops
++	      || m68k_fpu_unroll > 1);
+     }
+ 
+   virtual unsigned int execute (function *);
+@@ -576,7 +578,8 @@ pass_rtl_unroll_loops::execute (function *fun)
+       if (dump_file)
+ 	df_dump (dump_file);
+ 
+-      if (flag_unroll_loops)
++      /* With m68k_fpu_unroll, m68k_loop_unroll_adjust selects the loops.  */
++      if (flag_unroll_loops || m68k_fpu_unroll > 1)
+ 	flags |= UAP_UNROLL;
+       if (flag_unroll_all_loops)
+ 	flags |= UAP_UNROLL_ALL;
+diff --git a/gcc/loop-unroll.c b/gcc/loop-unroll.c
+index c68cbc5..2e38bf9 100644
+--- a/gcc/loop-unroll.c
++++ b/gcc/loop-unroll.c
+@@ -268,6 +268,10 @@ decide_unrolling (int flags)
+     }
+ }
+ 
++/* The last function in which a loop was unrolled: pass_web separates the
++   registers of the copies there, also without -fweb.  */
++int unrolled_funcdef_no = -1;
++
+ /* Unroll LOOPS.  */
+ void
+ unroll_loops (int flags)
+@@ -305,6 +309,8 @@ unroll_loops (int flags)
+ 
+     if (changed)
+       {
++	if (m68k_fpu_unroll > 1)
++	  unrolled_funcdef_no = current_function_funcdef_no;
+ 	calculate_dominance_info (CDI_DOMINATORS);
+ 	fix_loop_structure (NULL);
+       }
+diff --git a/gcc/loop-unroll.h b/gcc/loop-unroll.h
+index cb60857..de90f5d 100644
+--- a/gcc/loop-unroll.h
++++ b/gcc/loop-unroll.h
+@@ -21,6 +21,7 @@ along with GCC; see the file COPYING3.  If not see
+ #define GCC_LOOP_UNROLL_H
+ 
+ extern void unroll_loops (int);
++extern int unrolled_funcdef_no;
+ extern basic_block split_edge_and_insert (edge, rtx_insn *);
+ 
+ 
+diff --git a/gcc/web.c b/gcc/web.c
+index a6ce85c..a75d139 100644
+--- a/gcc/web.c
++++ b/gcc/web.c
+@@ -43,6 +43,7 @@ along with GCC; see the file COPYING3.  If not see
+ #include "recog.h"
+ 
+ #include "tree-pass.h"
++#include "loop-unroll.h"
+ 
+ 
+ /* Find the root of unionfind tree (the representative of set).  */
+@@ -348,7 +349,12 @@ public:
+   {}
+ 
+   /* opt_pass methods: */
+-  virtual bool gate (function *) { return (optimize > 0 && flag_web); }
++  virtual bool gate (function *)
++    {
++      return (optimize > 0
++	      && (flag_web
++		  || unrolled_funcdef_no == current_function_funcdef_no));
++    }
+   virtual unsigned int execute (function *);
+ 
+ }; // class pass_web

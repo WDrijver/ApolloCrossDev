@@ -1,0 +1,34 @@
+m68k: 68080: keep the counter of dbra in a data register.
+
+opt_reg_rename (bbb-opts.c) replaced the counter of a "decrement and branch" by
+the address register it was copied from. dbra needs a data register, so
+     move.l a4,d1 ... dbra.l d1,loop
+became
+     subq.l #1,a4 ; cmp.l #-1,a4 ; jne loop
+Now a data register that such a jump counts down is not renamed to an address
+register.
+
+Only with -mtune=68080 (so also -m68080). The code for other CPUs does not change.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+index dc180ed..660972c 100644
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -2988,6 +2988,17 @@ opt_reg_rename (void)
+ 	      mask |= reusemask;
+ 	      mask &= ~jj.get_def ();
+ 	      mask &= ~jj.get_multi_reg();
++
++	      /* 68080: a decrement and branch needs its counter in a data
++		 register; with an address register it becomes subq, cmp, bne.  */
++	      if (TUNE_68080 && rename_regno < 8 && JUMP_P (insn)
++		  && GET_CODE (PATTERN (insn)) == PARALLEL
++		  && refers_to_regno_p (rename_regno, PATTERN (insn)))
++		{
++		  mask &= 0xff;
++		  reusemask &= 0xff;
++		}
++
+ 	      if (!mask)
+ 		break;
+ 
