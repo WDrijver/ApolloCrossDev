@@ -181,8 +181,17 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        }
      else if (extend (&value[regno], mode, src))
        {
-@@ -364,7 +484,7 @@
- 	    used[regno] = used[refregno];
+@@ -366,7 +486,7 @@
+ 		&& !(MEM_P(val) && GET_MODE_SIZE(GET_MODE(val)) <= GET_MODE_SIZE(mode)))
+ 	      {
+ 		value[regno] = gen_rtx_CONST_INT(mode, 0x100000000000000LL | ((long long int ) (regno) << 32) | index);
+-		used[regno] = 1 << FIRST_PSEUDO_REGISTER;
++		used[regno] = reg_mask::bit (FIRST_PSEUDO_REGISTER);
+ 	      }
+ 	    else
+ 	      {
+@@ -375,7 +495,7 @@
+ 	      }
  	  }
  
 -	clearRefsByMask(1<<regno, index);
@@ -190,7 +199,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        }
      else
        {
-@@ -428,18 +548,18 @@
+@@ -443,18 +563,18 @@
      if (mode == SFmode && regno < 16)
        mode = SImode;
      value[regno] = gen_rtx_CONST_INT(mode, 0x100000000000000LL | ((long long int ) (regno) << 32) | index);
@@ -213,7 +222,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    clear(SImode, i, index);
  	}
        }
-@@ -453,7 +573,7 @@
+@@ -468,7 +588,7 @@
  	if (value[i] && MEM_P(value[i]))
  	  {
  	    value[i] = 0;
@@ -222,15 +231,14 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    andMask[i] = 0xffffffff;
  	  }
        }
-@@ -466,14 +586,14 @@
+@@ -481,14 +601,14 @@
    }
  
    void
 -  clear_for_mask (unsigned def, unsigned index)
--  {
--    if (!def)
 +  clear_for_mask (reg_mask const & def, unsigned index)
-+  {
+   {
+-    if (!def)
 +    if (!def.any ())
        return;
      for (int regno = 0; regno < FIRST_PSEUDO_REGISTER; ++regno)
@@ -241,7 +249,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	  clear (SImode, regno, index);
        }
    }
-@@ -498,7 +618,7 @@
+@@ -513,7 +633,7 @@
  	if (!rtx_equal_p (value[i], o->value[i]))
  	  {
  	    value[i] = o->value[i] = 0;
@@ -250,24 +258,23 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    andMask[i] = 0xffffffff; // don't want to - but without loop detection
  	                             // this might lead to a elimination of
  	                             // a possible merge source...
-@@ -530,11 +650,11 @@
+@@ -545,11 +665,11 @@
    rtx_insn * insn; // the insn
  
  // usage flags - 32 sets also 16,8; 16 sets also 8.
 -  unsigned myuse8, myuse16, myuse32;  // bit set if registers are used in this statement
 -  unsigned use8, use16, use32;        // bit set if registers are used in program flow
 -  unsigned def8, def16, def32;        // bit set if registers are defined here
--
--  unsigned hard; // bit set if registers can't be renamed
 +  reg_mask myuse8, myuse16, myuse32;  // bit set if registers are used in this statement
 +  reg_mask use8, use16, use32;        // bit set if registers are used in program flow
 +  reg_mask def8, def16, def32;        // bit set if registers are defined here
-+
+ 
+-  unsigned hard; // bit set if registers can't be renamed
 +  reg_mask hard; // bit set if registers can't be renamed
  
    enum proepis proepi;
  
-@@ -571,25 +691,25 @@
+@@ -586,25 +706,25 @@
    int dst_autoinc;
    int src_autoinc;
  
@@ -300,7 +307,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
    get_multi_reg () const
    {
      return multi_reg;
-@@ -880,11 +1000,11 @@
+@@ -895,11 +1015,11 @@
    reset_use ()
    {
      visited = false;
@@ -317,7 +324,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
    }
  
  
-@@ -960,23 +1080,23 @@
+@@ -975,23 +1095,23 @@
    inline bool
    is_empty ()
    {
@@ -348,7 +355,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	  }
        }
    }
-@@ -994,41 +1114,41 @@
+@@ -1009,41 +1129,41 @@
    inline void
    mark_use (int regno)
    {
@@ -405,7 +412,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
    get_use () const
    {
      return use8 | use16 | use32;
-@@ -1043,20 +1163,20 @@
+@@ -1058,20 +1178,20 @@
    }
  
    /** a register is used if at least a byte is read. */
@@ -429,7 +436,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
    get_hard () const
    {
      return hard;
-@@ -1065,103 +1185,100 @@
+@@ -1080,103 +1200,100 @@
    inline bool
    is_use (int regno) const
    {
@@ -491,10 +498,9 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  
    inline void
 -  rename_def (unsigned oldbit, unsigned newbit)
--  {
--    if (def8 & oldbit)
 +  rename_def (reg_mask const & oldbit, reg_mask const & newbit)
-+  {
+   {
+-    if (def8 & oldbit)
 +    if ((def8 & oldbit).any ())
        {
  	def8 |= newbit;
@@ -553,7 +559,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        {
  	myuse32 |= newbit;
  	myuse32 &= ~oldbit;
-@@ -1180,13 +1297,13 @@
+@@ -1195,13 +1312,13 @@
    {
      use8 &= ~o.def8;
      use8 |= o.use8;
@@ -570,7 +576,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
    }
  
    inline insn_info &
-@@ -1249,19 +1366,19 @@
+@@ -1264,19 +1381,19 @@
    inline bool
    contains (insn_info const & o) const
    {
@@ -597,7 +603,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        return false;
      return true;
    }
-@@ -1318,25 +1435,20 @@
+@@ -1333,25 +1450,20 @@
    unsigned
    get_free_mask () const
    {
@@ -606,12 +612,8 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        return 0;
  
 -    if (!def8)
-+    /* exactly one register of D0-A6, else don't touch. */
-+    reg_mask def_no_cc = def8 & ~reg_mask::bit (FIRST_PSEUDO_REGISTER);
-+    unsigned def = def_no_cc.da () & 0x7fff;
-+    if (!def || def_no_cc.more_than_one ())
-       return 0;
- 
+-      return 0;
+-
 -    unsigned def_no_cc = def8 & ~(1 << FIRST_PSEUDO_REGISTER);
 -    if (def_no_cc > 0x4000)
 -      return 0;
@@ -619,8 +621,12 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
 -    unsigned mask = def_no_cc - 1;
 -    /* more than one register -> don't touch. */
 -    if ((mask & ~def8) != mask)
--      return 0;
--
++    /* exactly one register of D0-A6, else don't touch. */
++    reg_mask def_no_cc = def8 & ~reg_mask::bit (FIRST_PSEUDO_REGISTER);
++    unsigned def = def_no_cc.da () & 0x7fff;
++    if (!def || def_no_cc.more_than_one ())
+       return 0;
+ 
 -    if (def_no_cc > 0xff)
 +    unsigned mask = def - 1;
 +    if (def > 0xff)
@@ -631,7 +637,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
    }
  
    unsigned
-@@ -1344,7 +1456,7 @@
+@@ -1359,7 +1471,7 @@
    {
      if (GET_MODE_SIZE(mode) > 4)
        return 0;
@@ -640,7 +646,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
    }
  
    void
-@@ -1634,7 +1746,7 @@
+@@ -1649,7 +1761,7 @@
  	  for (int n = n0, r = REGNO(x); n > 0; --n, ++r)
  	    {
  	      mark_myuse (r, 4);
@@ -649,7 +655,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    }
  	}
        else
-@@ -1653,15 +1765,15 @@
+@@ -1668,15 +1780,15 @@
    /* handle SET and record use and def. */
    if (code == SET)
      {
@@ -674,7 +680,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        rtx dst = SET_DEST(x);
        scan_rtx (dst);
        if (REG_P(dst) || ((GET_CODE(dst) == STRICT_LOW_PART || GET_CODE(dst) == SUBREG) && REG_P(XEXP(dst, 0))))
-@@ -1683,9 +1795,9 @@
+@@ -1708,9 +1820,9 @@
        mu16 = myuse16;
        mu32 = myuse32;
  
@@ -687,7 +693,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        // this updates myuse8/16/32
        scan_rtx (SET_SRC(x));
        myuse8  |= mu8;
-@@ -1701,12 +1813,12 @@
+@@ -1726,12 +1838,12 @@
    if (code == TRAP_IF)
      {
        /* mark all registers used. */
@@ -703,7 +709,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  
    const char *fmt = GET_RTX_FORMAT(code);
    for (int i = GET_RTX_LENGTH (code) - 1; i >= 0; i--)
-@@ -1716,16 +1828,16 @@
+@@ -1741,16 +1853,16 @@
        else if (fmt[i] == 'E')
  	for (int j = XVECLEN (x, i) - 1; j >= 0; j--)
  	  {
@@ -730,7 +736,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    scan_rtx (XVECEXP(x, i, j));
  	    use8  |= u8;
  	    use16 |= u16;
-@@ -1737,7 +1849,7 @@
+@@ -1762,7 +1874,7 @@
  	    def16 |= d16;
  	    def32 |= d32;
  	    multi_reg |= mr;
@@ -739,7 +745,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	      multi_reg |= def8;
  	  }
      }
-@@ -1754,14 +1866,14 @@
+@@ -1779,14 +1891,14 @@
        unsigned val = INTVAL (XEXP (x, 1));
        if (val <= 0xff)
  	{
@@ -757,7 +763,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	  use32 = prevu32 | myuse32;
  	}
      }
-@@ -2339,7 +2451,7 @@
+@@ -2364,7 +2476,7 @@
      fprintf (f, "    ");
  
    // append fp usage info if present
@@ -766,7 +772,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
      {
        for (int j = 16; j < 24; ++j)
  	if (ii.is_use (j) || ii.is_def (j))
-@@ -2511,7 +2623,7 @@
+@@ -2536,7 +2648,7 @@
  	  rtx pattern = PATTERN (insn);
  	  insn_info use (insn);
  	  use.scan ();
@@ -775,7 +781,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    use.mark_hard (PIC_REG);
  
  	  /* do not mark a node as visited, if it's in epilogue and not yet visited. */
-@@ -2570,16 +2682,13 @@
+@@ -2595,16 +2707,13 @@
      }
  
    /* always allow a0/a1, d0/d1. */
@@ -796,7 +802,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  }
  
  enum AbortCodes
-@@ -2825,7 +2934,7 @@
+@@ -2850,7 +2959,7 @@
        const unsigned rename_regno = bit2regno (rename_regbit);
  
        /* part of multi registers? do not touch! */
@@ -805,7 +811,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	continue;
  
        /* get the mask for free registers. */
-@@ -2839,7 +2948,7 @@
+@@ -2864,7 +2973,7 @@
         * Add this register anyway and track it's modification too.
         * But only during first pass to avoid endless renames. */
        unsigned reusemask = 0;
@@ -814,7 +820,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
          mask |= reusemask = 1 << ii.get_src_regno ();
  
        mask &= usable_regs;
-@@ -2937,9 +3046,9 @@
+@@ -2962,9 +3071,9 @@
  		}
  
  	      /* marked as hard reg -> invalid rename */
@@ -826,7 +832,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  		{
  		  mask = 0;
  		  break;
-@@ -2949,13 +3058,13 @@
+@@ -2974,13 +3083,13 @@
  	      // check for modifications
  	      if (reusemask)
  		{
@@ -842,7 +848,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  		    {
  		      // if the register is modified, the reused reg must be dead
  		      mask &= ~reusemask;
-@@ -2964,11 +3073,11 @@
+@@ -2989,11 +3098,11 @@
  		}
  
  	      /* not used. and not a def */
@@ -856,7 +862,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  		{
  		  // search ends here and regrename is still valid.
  		  endings.insert (pos);
-@@ -2976,18 +3085,18 @@
+@@ -3001,18 +3110,18 @@
  		}
  
  	      /* abort if some insn using this reg uses more than 1 reg. */
@@ -879,7 +885,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  
  	      /* 68080: a decrement and branch needs its counter in a data
  		 register; with an address register it becomes subq, cmp, bne.  */
-@@ -3101,8 +3210,8 @@
+@@ -3126,8 +3235,8 @@
  		  fflush (stdout);
  		}
  #if 1
@@ -890,7 +896,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	      // does not work yet: TODO: distinguish between, def, myuse and use!
  
  //	      rus("quick update");
-@@ -3911,7 +4020,7 @@
+@@ -3936,7 +4045,7 @@
        ii.set_sp_offset (0);
  
        if (ii.in_proepi() == IN_CODE)
@@ -899,7 +905,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  
        // if sp is used as source, we cannot shrink the stack yet
        // too complicated - well, could be done^^
-@@ -4334,7 +4443,7 @@
+@@ -4382,7 +4491,7 @@
  
  	      if (i < prologueend)
  		paramstart += 4;
@@ -908,7 +914,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  
  	      ++regs_seen;
  	      if (freemask & regbit)
-@@ -4356,7 +4465,7 @@
+@@ -4404,7 +4513,7 @@
  	   * If a5 is used a movem offset(a5) is generated to pop saved registers..
  	   * Otherwise a7 is used and with (a7)+ addressing.
  	   */
@@ -917,7 +923,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	  if (regs.size () < regs_seen)
  	    {
  	      log ("(f) shrinking stack frame from %d to %d\n", regs_seen, regs.size ());
-@@ -4379,7 +4488,7 @@
+@@ -4427,7 +4536,7 @@
  			}
  		      else
  			{
@@ -926,7 +932,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  			      && (a5offset != -4 || a5_touched)) // no conversion to sp)
  			    {
  			      /* pop via a5 + offset*/
-@@ -4419,7 +4528,7 @@
+@@ -4471,7 +4580,7 @@
  		    }
  
  		  if (i >= prologueend)
@@ -935,7 +941,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  
  
  		  for (unsigned k = 0; k < regs.size (); ++k, ++l)
-@@ -4436,7 +4545,7 @@
+@@ -4488,7 +4597,7 @@
  		      else
  			{
  			  /* pop - use the same register as in the existing insn*/
@@ -944,7 +950,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  			    {
  			      x += REGNO(regs[k]) > STACK_POINTER_REGNUM ? 12 : 4;
  			      plus = gen_rtx_PLUS(SImode, a5, gen_rtx_CONST_INT (SImode, a5offset + x));
-@@ -4483,7 +4592,7 @@
+@@ -4535,7 +4644,7 @@
  	      /* move x,-(a7). */
  	      rtx src = SET_SRC(set);
  	      paramstart += REGNO(src) > STACK_POINTER_REGNUM ? 12 : 4;
@@ -953,7 +959,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	      if (freemask & regbit)
  		{
  		  adjust += REGNO(src) > STACK_POINTER_REGNUM ? 12 : 4;
-@@ -4500,14 +4609,14 @@
+@@ -4552,14 +4661,14 @@
  	    {
  	      /* move (a7)+,x */
  	      rtx dst = SET_DEST(set);
@@ -970,7 +976,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  		    {
  		      rtx x;
  		      // the previous offset needs a fix if it's also a a5 pop
-@@ -4574,7 +4683,7 @@
+@@ -4628,7 +4737,7 @@
  	      //skip already deleted insns.
  	      if (GET_CODE(ii.get_insn()) == NOTE)
  		continue;
@@ -979,7 +985,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  		{
  		  ii.a5_to_a7 (a7, regs_total_size - ii.get_sp_offset());
  		  if (regs_total_size && regs_seen && ii.in_proepi () == IN_EPILOGUE_PARALLEL_POP)
-@@ -4727,11 +4836,11 @@
+@@ -4819,11 +4928,11 @@
  	  ii.mark_visited ();
  	  ii.get_track_var ()->assign (track);
  
@@ -994,7 +1000,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  		{
  		  // exception for autoinc
  		  if (!ii.get_dst_reg() || !ii.get_src_autoinc())
-@@ -4788,7 +4897,7 @@
+@@ -4894,7 +5003,7 @@
  	      continue;
  	    }
  
@@ -1003,7 +1009,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    {
  	      track->invalidate_mem (SET_DEST(set), index);
  	      continue;
-@@ -4798,7 +4907,7 @@
+@@ -4904,7 +5013,7 @@
  	    {
  	      rtx dst = SET_DEST(set);
  	      track->invalidate_mem (dst, index);
@@ -1012,7 +1018,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  		track->clear_for_mask(ii.get_def(), index);
  
  	      // reverse assignment
-@@ -4877,7 +4986,7 @@
+@@ -4983,7 +5092,7 @@
  
  	  // WHY? or more than one register used: can't cache
  //	  if (((ii.get_myuse () - 1) & ii.get_myuse ()))
@@ -1021,7 +1027,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    continue;
  
  	  rtx src = SET_SRC(set);
-@@ -4942,8 +5051,8 @@
+@@ -5048,8 +5157,8 @@
  	continue;
  
        // more than one register set? e.g. side effect move.l (a0)+,d0
@@ -1032,7 +1038,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	continue;
  
        rtx ssrc = SET_SRC(set);
-@@ -5150,8 +5259,8 @@
+@@ -5256,8 +5365,8 @@
  	continue;
  
        // more than one register set? e.g. side effect move.l (a0)+,d0
@@ -1043,7 +1049,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	continue;
  
        if (ii.get_src_op () == 0 && ii.get_dst_reg ())
-@@ -5218,7 +5327,7 @@
+@@ -5324,7 +5433,7 @@
        if (ii.get_mode () == VOIDmode)
  	continue;
  
@@ -1052,7 +1058,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        if (!freemask)
  	continue;
  
-@@ -5239,7 +5348,7 @@
+@@ -5345,7 +5454,7 @@
  	  if (jj.is_label ())
  	    break;
  
@@ -1061,7 +1067,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	  if (!tempmask)
  	    break;
  	  freemask = tempmask;
-@@ -5420,7 +5529,7 @@
+@@ -5526,7 +5635,7 @@
  	  insn_info & jj = (*infos)[pos];
  
  	  // do not auto_inc over calls for d0/d1/a0/a1/a7
@@ -1070,7 +1076,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	    return 0;
  
  	  // check all jumps labels for register usage
-@@ -5688,7 +5797,7 @@
+@@ -5800,7 +5909,7 @@
        if (ii.is_compare() && ii.get_dst_reg() && ii.get_dst_regno() >= 8 && ii.get_dst_regno() <= 15 && !ii.is_src_mem() && ii.is_src_const() && ii.get_src_intval() == 0)
  	{
  	  // if there is a free dx register use a move
@@ -1079,7 +1085,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  	  if (avail_dx)
  	    {
  	      unsigned regno = 0;
-@@ -5738,7 +5847,7 @@
+@@ -5850,7 +5959,7 @@
  		  // used in next insn as src and dead?
  		  insn_info & jj = (*infos)[index + 1];
  		  rtx set1 = single_set(jj.get_insn());
@@ -1088,7 +1094,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  		      && is_reg_dead(ii.get_dst_regno(), index + 1))
  		    {
  		      if (validate_change(jj.get_insn(), &SET_SRC(set1), src, 0))
-@@ -5836,7 +5945,7 @@
+@@ -5948,7 +6057,7 @@
        if (!MEM_P(SET_DEST(set0)))
  	continue;
  
@@ -1097,7 +1103,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        if (!regs)
  	continue;
  
-@@ -5872,26 +5981,26 @@
+@@ -5984,26 +6093,26 @@
  
        // only check if not in prolog and a register is set
        rtx iiset = single_set(ii.get_insn());
