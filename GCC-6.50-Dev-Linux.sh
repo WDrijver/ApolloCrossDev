@@ -282,6 +282,8 @@ apply_patch m68k-68080-fpu-latency.patch
 apply_patch m68k-68080-pipeline.patch
 apply_patch m68k-68080-dbra-counter.patch
 apply_patch m68k-68080-fpu-unroll.patch
+# bbb-opts.c: register sets for more than 31 registers, no change in the generated code. See the patch's header.
+apply_patch m68k-bbb-wide-reg-masks.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-move3q.patch
 

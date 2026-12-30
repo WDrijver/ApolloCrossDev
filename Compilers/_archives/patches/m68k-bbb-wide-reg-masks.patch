@@ -1,0 +1,1136 @@
+m68k: bbb-opts.c: register sets that can hold more than 31 registers.
+
+insn_info and track_var kept their registers as bits of an "unsigned": 31 registers
+plus cc0 as bit 31, so all 32 bits are taken. FP14-FP31 and D8-D31 don't fit.
+
+The new class reg_mask has as many 64-bit words as FIRST_PSEUDO_REGISTER needs; cc0
+stays register number FIRST_PSEUDO_REGISTER. The masks for renaming and for shrinking
+the stack frame still cover D0-A7 only and stay plain numbers: reg_mask::da () gives
+those 16 bits. Shifts by a register number are now guarded there, so a number above 31
+can't wrap around to a data or address register.
+
+This changes no generated code. Checked with 10 option sets on 287 C files, with the
+sources of newlib, libnix and clib2 that compile on their own (-m68080 and -m68020)
+and with all C++ and C files of POV-Ray: every output is identical.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -131,6 +131,126 @@
+   IN_CODE, IN_PROLOGUE, IN_EPILOGUE, IN_EPILOGUE_PARALLEL_POP
+ };
+ 
++/* A set of hard registers, with cc0 as register number FIRST_PSEUDO_REGISTER.
++   It has as many words as there are registers, so more than 31 registers fit.
++   The register renaming works with D0-A7 only: da () gives those as bits 0-15.  */
++class reg_mask
++{
++  enum { WORDS = FIRST_PSEUDO_REGISTER / HOST_BITS_PER_WIDE_INT + 1 };
++  unsigned HOST_WIDE_INT w[WORDS];
++
++public:
++  reg_mask ()
++  {
++    for (int i = 0; i < WORDS; ++i)
++      w[i] = 0;
++  }
++
++  /* only register REGNO.  */
++  static reg_mask
++  bit (unsigned regno)
++  {
++    reg_mask r;
++    gcc_checking_assert (regno <= FIRST_PSEUDO_REGISTER);
++    r.w[regno / HOST_BITS_PER_WIDE_INT] = HOST_WIDE_INT_1U << (regno % HOST_BITS_PER_WIDE_INT);
++    return r;
++  }
++
++  /* all registers, without cc0.  */
++  static reg_mask
++  all ()
++  {
++    reg_mask r;
++    for (unsigned i = 0; i < FIRST_PSEUDO_REGISTER; ++i)
++      r |= bit (i);
++    return r;
++  }
++
++  /* D0-A7 from bits 0-15 of BITS.  */
++  static reg_mask
++  from_da (unsigned bits)
++  {
++    reg_mask r;
++    r.w[0] = bits & 0xffff;
++    return r;
++  }
++
++  unsigned
++  da () const
++  {
++    return w[0] & 0xffff;
++  }
++
++  bool
++  test (unsigned regno) const
++  {
++    return regno <= FIRST_PSEUDO_REGISTER
++      && ((w[regno / HOST_BITS_PER_WIDE_INT] >> (regno % HOST_BITS_PER_WIDE_INT)) & 1) != 0;
++  }
++
++  bool
++  any () const
++  {
++    for (int i = 0; i < WORDS; ++i)
++      if (w[i])
++	return true;
++    return false;
++  }
++
++  bool
++  more_than_one () const
++  {
++    bool one = false;
++    for (int i = 0; i < WORDS; ++i)
++      if (w[i])
++	{
++	  if (one || (w[i] & (w[i] - 1)))
++	    return true;
++	  one = true;
++	}
++    return false;
++  }
++
++  reg_mask &
++  operator |= (reg_mask const & o)
++  {
++    for (int i = 0; i < WORDS; ++i)
++      w[i] |= o.w[i];
++    return *this;
++  }
++
++  reg_mask &
++  operator &= (reg_mask const & o)
++  {
++    for (int i = 0; i < WORDS; ++i)
++      w[i] &= o.w[i];
++    return *this;
++  }
++
++  reg_mask
++  operator ~ () const
++  {
++    reg_mask r;
++    for (int i = 0; i < WORDS; ++i)
++      r.w[i] = ~w[i];
++    return r;
++  }
++
++  reg_mask
++  operator | (reg_mask const & o) const
++  {
++    reg_mask r (*this);
++    return r |= o;
++  }
++
++  reg_mask
++  operator & (reg_mask const & o) const
++  {
++    reg_mask r (*this);
++    return r &= o;
++  }
++};
++
+ /**
+  * What's needed to track values?
+  */
+@@ -146,7 +266,7 @@
+   /*
+    * the bitmask of the used registers. needed for invalidation.
+    */
+-  unsigned used[FIRST_PSEUDO_REGISTER];
++  reg_mask used[FIRST_PSEUDO_REGISTER];
+ 
+   /**
+    * contains the bits containing a value.
+@@ -219,7 +339,7 @@
+       for (unsigned i = 0; i < FIRST_PSEUDO_REGISTER; ++i)
+ 	{
+ 	  value[i] = 0;
+-	  used[i] = 0;
++	  used[i] = reg_mask ();
+ 	  andMask[i] = 0xffffffff;
+ 	}
+   }
+@@ -312,7 +432,7 @@
+   }
+ 
+   void
+-  set (machine_mode mode, unsigned regno, rtx src, unsigned usedhere, unsigned index)
++  set (machine_mode mode, unsigned regno, rtx src, reg_mask const & usedhere, unsigned index)
+   {
+     if (regno >= FIRST_PSEUDO_REGISTER)
+       return;
+@@ -334,8 +454,8 @@
+ 	unsigned iv = UINTVAL(src);
+ 	setMask(regno, iv, mode);
+ 	value[regno] = gen_rtx_CONST_INT(mode, 0x100000000000000LL | ((long long int ) (regno) << 32) | index);
+-	used[regno] = 1 << FIRST_PSEUDO_REGISTER;
+-	clearRefsByMask(1<<regno, index);
++	used[regno] = reg_mask::bit (FIRST_PSEUDO_REGISTER);
++	clearRefsByMask (reg_mask::bit (regno), index);
+       }
+     else if (extend (&value[regno], mode, src))
+       {
+@@ -366,7 +486,7 @@
+ 		&& !(MEM_P(val) && GET_MODE_SIZE(GET_MODE(val)) <= GET_MODE_SIZE(mode)))
+ 	      {
+ 		value[regno] = gen_rtx_CONST_INT(mode, 0x100000000000000LL | ((long long int ) (regno) << 32) | index);
+-		used[regno] = 1 << FIRST_PSEUDO_REGISTER;
++		used[regno] = reg_mask::bit (FIRST_PSEUDO_REGISTER);
+ 	      }
+ 	    else
+ 	      {
+@@ -375,7 +495,7 @@
+ 	      }
+ 	  }
+ 
+-	clearRefsByMask(1<<regno, index);
++	clearRefsByMask (reg_mask::bit (regno), index);
+       }
+     else
+       {
+@@ -443,18 +563,18 @@
+     if (mode == SFmode && regno < 16)
+       mode = SImode;
+     value[regno] = gen_rtx_CONST_INT(mode, 0x100000000000000LL | ((long long int ) (regno) << 32) | index);
+-    used[regno] = 1 << FIRST_PSEUDO_REGISTER;
++    used[regno] = reg_mask::bit (FIRST_PSEUDO_REGISTER);
+     setMask(regno, 0xffffffff, mode);
+ 
+-    clearRefsByMask(1 << regno, index);
++    clearRefsByMask (reg_mask::bit (regno), index);
+   }
+ 
+   void
+-  clearRefsByMask(unsigned mask, unsigned index) {
++  clearRefsByMask (reg_mask const & mask, unsigned index) {
+     // clear also all using this register.
+     for (int i = 0; i < FIRST_PSEUDO_REGISTER; ++i)
+       {
+-	if (used[i] & mask) {
++	if ((used[i] & mask).any ()) {
+ 	    clear(SImode, i, index);
+ 	}
+       }
+@@ -468,7 +588,7 @@
+ 	if (value[i] && MEM_P(value[i]))
+ 	  {
+ 	    value[i] = 0;
+-	    used[i] = 0;
++	    used[i] = reg_mask ();
+ 	    andMask[i] = 0xffffffff;
+ 	  }
+       }
+@@ -481,14 +601,14 @@
+   }
+ 
+   void
+-  clear_for_mask (unsigned def, unsigned index)
++  clear_for_mask (reg_mask const & def, unsigned index)
+   {
+-    if (!def)
++    if (!def.any ())
+       return;
+     for (int regno = 0; regno < FIRST_PSEUDO_REGISTER; ++regno)
+       {
+ 	// register changed or used somehow
+-	if ((1 << regno) & def)
++	if (def.test (regno))
+ 	  clear (SImode, regno, index);
+       }
+   }
+@@ -513,7 +633,7 @@
+ 	if (!rtx_equal_p (value[i], o->value[i]))
+ 	  {
+ 	    value[i] = o->value[i] = 0;
+-	    used[i] = 0;
++	    used[i] = reg_mask ();
+ 	    andMask[i] = 0xffffffff; // don't want to - but without loop detection
+ 	                             // this might lead to a elimination of
+ 	                             // a possible merge source...
+@@ -545,11 +665,11 @@
+   rtx_insn * insn; // the insn
+ 
+ // usage flags - 32 sets also 16,8; 16 sets also 8.
+-  unsigned myuse8, myuse16, myuse32;  // bit set if registers are used in this statement
+-  unsigned use8, use16, use32;        // bit set if registers are used in program flow
+-  unsigned def8, def16, def32;        // bit set if registers are defined here
++  reg_mask myuse8, myuse16, myuse32;  // bit set if registers are used in this statement
++  reg_mask use8, use16, use32;        // bit set if registers are used in program flow
++  reg_mask def8, def16, def32;        // bit set if registers are defined here
+ 
+-  unsigned hard; // bit set if registers can't be renamed
++  reg_mask hard; // bit set if registers can't be renamed
+ 
+   enum proepis proepi;
+ 
+@@ -586,25 +706,25 @@
+   int dst_autoinc;
+   int src_autoinc;
+ 
+-  unsigned multi_reg; /* bit field for register pairs. */
++  reg_mask multi_reg; /* bit field for register pairs. */
+ 
+ // values for all variables - if used
+   track_var * track;
+ 
+ public:
+   insn_info (rtx_insn * i = 0, enum proepis p = IN_CODE) :
+-      insn (i), myuse8 (0), myuse16 (0), myuse32 (0),
+-      use8 (0), use16(0), use32(0),
+-      def8 (0), def16(0), def32(0),
+-      hard (0), proepi (p), stack (false), label (false), jump (false), call (false), compare (false), dst_mem (false), src_mem (false),
++      insn (i), myuse8 (), myuse16 (), myuse32 (),
++      use8 (), use16 (), use32 (),
++      def8 (), def16 (), def32 (),
++      hard (), proepi (p), stack (false), label (false), jump (false), call (false), compare (false), dst_mem (false), src_mem (false),
+       src_plus (false), src_intval(0), src_op ((rtx_code) 0),  src_ee (false), src_2nd (false), src_const (false), mode (VOIDmode),
+-      dst_reg (0), src_reg (0), src_mem_addr(0), dst_mem_addr(0), visited (false), sp_offset (0), dst_autoinc (0), src_autoinc (0), multi_reg(0), track (0)
++      dst_reg (0), src_reg (0), src_mem_addr(0), dst_mem_addr(0), visited (false), sp_offset (0), dst_autoinc (0), src_autoinc (0), multi_reg (), track (0)
+   {
+     memset(&src_addr, 0, sizeof(src_addr));
+     memset(&dst_addr, 0, sizeof(dst_addr));
+   }
+ 
+-  unsigned
++  reg_mask
+   get_multi_reg () const
+   {
+     return multi_reg;
+@@ -895,11 +1015,11 @@
+   reset_use ()
+   {
+     visited = false;
+-    use8 = use16 = use32 = 0;
+-    def8 = def16 = def32 = 0;
+-    myuse8 = myuse16 = myuse32 = 0;
+-    hard = 0;
+-    multi_reg = 0;
++    use8 = use16 = use32 = reg_mask ();
++    def8 = def16 = def32 = reg_mask ();
++    myuse8 = myuse16 = myuse32 = reg_mask ();
++    hard = reg_mask ();
++    multi_reg = reg_mask ();
+   }
+ 
+ 
+@@ -975,23 +1095,23 @@
+   inline bool
+   is_empty ()
+   {
+-    return !def8 && !use8 && !hard;
++    return !(def8 | use8 | hard).any ();
+   }
+ 
+   /** mark usage here as 32 bit. */
+   inline void
+   mark_myuse (int regno, int sz)
+   {
+-    myuse8 |= 1 << regno;
+-    use8 |= 1 << regno;
++    myuse8 |= reg_mask::bit (regno);
++    use8 |= reg_mask::bit (regno);
+     if (sz > 1)
+       {
+-	myuse16 |= 1 << regno;
+-	use16 |= 1 << regno;
++	myuse16 |= reg_mask::bit (regno);
++	use16 |= reg_mask::bit (regno);
+ 	if (sz > 2)
+ 	  {
+-	    myuse32 |= 1 << regno;
+-	    use32 |= 1 << regno;
++	    myuse32 |= reg_mask::bit (regno);
++	    use32 |= reg_mask::bit (regno);
+ 	  }
+       }
+   }
+@@ -1009,41 +1129,41 @@
+   inline void
+   mark_use (int regno)
+   {
+-    use8 |= 1 << regno;
+-    use16 |= 1 << regno;
+-    use32 |= 1 << regno;
++    use8 |= reg_mask::bit (regno);
++    use16 |= reg_mask::bit (regno);
++    use32 |= reg_mask::bit (regno);
+   }
+ 
+   /** mark def as 32 bit. */
+   inline void
+   mark_def (int regno)
+   {
+-    def8 |= 1 << regno;
+-    def16 |= 1 << regno;
+-    def32 |= 1 << regno;
++    def8 |= reg_mask::bit (regno);
++    def16 |= reg_mask::bit (regno);
++    def32 |= reg_mask::bit (regno);
+   }
+ 
+   inline void
+   mark_hard (int regno)
+   {
+-    hard |= 1 << regno;
++    hard |= reg_mask::bit (regno);
+   }
+ 
+   /** clear usage of full register. */
+   inline void
+   unset (int regno)
+   {
+-    use8 &= ~(1 << regno);
+-    use16 &= ~(1 << regno);
+-    use32 &= ~(1 << regno);
+-    def8 &= ~(1 << regno);
+-    def16 &= ~(1 << regno);
+-    def32 &= ~(1 << regno);
+-    hard &= ~(1 << regno);
++    use8 &= ~reg_mask::bit (regno);
++    use16 &= ~reg_mask::bit (regno);
++    use32 &= ~reg_mask::bit (regno);
++    def8 &= ~reg_mask::bit (regno);
++    def16 &= ~reg_mask::bit (regno);
++    def32 &= ~reg_mask::bit (regno);
++    hard &= ~reg_mask::bit (regno);
+   }
+ 
+   /** a register is used if at least a byte is read. */
+-  inline unsigned
++  inline reg_mask
+   get_use () const
+   {
+     return use8 | use16 | use32;
+@@ -1058,20 +1178,20 @@
+   }
+ 
+   /** a register is used if at least a byte is read. */
+-  inline unsigned
++  inline reg_mask
+   get_myuse () const
+   {
+     return myuse8 | myuse16 | myuse32;
+   }
+ 
+   /** a register is defined if at least a byte is set. */
+-  inline unsigned
++  inline reg_mask
+   get_def () const
+   {
+     return def8;
+   }
+ 
+-  inline unsigned
++  inline reg_mask
+   get_hard () const
+   {
+     return hard;
+@@ -1080,103 +1200,100 @@
+   inline bool
+   is_use (int regno) const
+   {
+-    return ((use8 | use16 | use32) & (1 << regno)) != 0;
++    return (use8 | use16 | use32).test (regno);
+   }
+ 
+   inline unsigned
+   is_use_hi24 (int regno) const
+   {
+-    return ((use16 | use32) & (1 << regno)) != 0;
++    return (use16 | use32).test (regno);
+   }
+ 
+   inline unsigned
+   is_use32 (int regno) const
+   {
+-    return ((use32) & (1 << regno)) != 0;
++    return use32.test (regno);
+   }
+ 
+   inline int
+   getX(int regno) const
+   {
+-    return ((use8 & (1 << regno)) ? 1 : 0) + ((use16 & (1 << regno)) ? 2 : 0) + ((use32 & (1 << regno)) ? 4 : 0);
++    return (use8.test (regno) ? 1 : 0) + (use16.test (regno) ? 2 : 0) + (use32.test (regno) ? 4 : 0);
+   }
+ 
+   inline bool
+   is_myuse (int regno)
+   {
+-    return ((myuse8 | myuse16 | myuse32) & (1 << regno)) != 0;
++    return (myuse8 | myuse16 | myuse32).test (regno);
+   }
+ 
+   inline bool
+   is_def (int regno)
+   {
+-    return (def8 & (1 << regno)) != 0;
++    return def8.test (regno);
+   }
+ 
+   inline bool
+   is_hard (int regno)
+   {
+-    return (hard & (1 << regno)) != 0;
++    return hard.test (regno);
+   }
+ 
+   inline void
+   clear_hard_def ()
+   {
+-    hard = 0;
+-    def8 = 0;
+-    def16 = 0;
+-    def32 = 0;
++    hard = def8 = def16 = def32 = reg_mask ();
+   }
+ 
+   inline void
+-  rename_def (unsigned oldbit, unsigned newbit)
++  rename_def (reg_mask const & oldbit, reg_mask const & newbit)
+   {
+-    if (def8 & oldbit)
++    if ((def8 & oldbit).any ())
+       {
+ 	def8 |= newbit;
+ 	def8 &= ~oldbit;
+       }
+-    if (def16 & oldbit)
++    if ((def16 & oldbit).any ())
+ 	{
+ 	  def16 |= newbit;
+ 	  def16 &= ~oldbit;
+ 	}
+-    if (def32 & oldbit)
++    if ((def32 & oldbit).any ())
+ 	{
+ 	  def32 |= newbit;
+ 	  def32 &= ~oldbit;
+ 	}
+   }
+   inline void
+-  rename (unsigned oldbit, unsigned newbit)
++  rename (reg_mask const & oldbit, reg_mask const & newbit)
+   {
+     rename_def(oldbit, newbit);
+-    if (use8 & oldbit)
++    if ((use8 & oldbit).any ())
+       {
+ 	use8 |= newbit;
+ 	use8 &= ~oldbit;
+       }
+-    if (use16 & oldbit)
++    if ((use16 & oldbit).any ())
+       {
+ 	use16 |= newbit;
+ 	use16 &= ~oldbit;
+       }
+-    if (use32 & oldbit)
++    if ((use32 & oldbit).any ())
+       {
+ 	use32 |= newbit;
+ 	use32 &= ~oldbit;
+       }
+-    if (myuse8 & oldbit)
++    if ((myuse8 & oldbit).any ())
+       {
+ 	myuse8 |= newbit;
+ 	myuse8 &= ~oldbit;
+       }
+-    if (myuse16 & oldbit)
++    if ((myuse16 & oldbit).any ())
+       {
+ 	myuse16 |= newbit;
+ 	myuse16 &= ~oldbit;
+       }
+-    if (myuse32 & oldbit)
++    if ((myuse32 & oldbit).any ())
+       {
+ 	myuse32 |= newbit;
+ 	myuse32 &= ~oldbit;
+@@ -1195,13 +1312,13 @@
+   {
+     use8 &= ~o.def8;
+     use8 |= o.use8;
+-    def8 = 0;
++    def8 = reg_mask ();
+     use16 &= ~o.def16;
+     use16 |= o.use16;
+-    def16 = 0;
++    def16 = reg_mask ();
+     use32 &= ~o.def32;
+     use32 |= o.use32;
+-    def32 = 0;
++    def32 = reg_mask ();
+   }
+ 
+   inline insn_info &
+@@ -1264,19 +1381,19 @@
+   inline bool
+   contains (insn_info const & o) const
+   {
+-    if ((o.def8) & ~(def8))
++    if ((o.def8 & ~def8).any ())
+       return false;
+-    if ((o.def16) & ~(def16))
++    if ((o.def16 & ~def16).any ())
+       return false;
+-    if ((o.def32) & ~(def32))
++    if ((o.def32 & ~def32).any ())
+       return false;
+-    if ((o.use8) & ~(use8))
++    if ((o.use8 & ~use8).any ())
+       return false;
+-    if ((o.use16) & ~(use16))
++    if ((o.use16 & ~use16).any ())
+       return false;
+-    if ((o.use32) & ~(use32))
++    if ((o.use32 & ~use32).any ())
+       return false;
+-    if (o.hard & ~hard)
++    if ((o.hard & ~hard).any ())
+       return false;
+     return true;
+   }
+@@ -1333,25 +1450,20 @@
+   unsigned
+   get_free_mask () const
+   {
+-    if (def8 & hard)
++    if ((def8 & hard).any ())
+       return 0;
+ 
+-    if (!def8)
+-      return 0;
+-
+-    unsigned def_no_cc = def8 & ~(1 << FIRST_PSEUDO_REGISTER);
+-    if (def_no_cc > 0x4000)
+-      return 0;
+-
+-    unsigned mask = def_no_cc - 1;
+-    /* more than one register -> don't touch. */
+-    if ((mask & ~def8) != mask)
++    /* exactly one register of D0-A6, else don't touch. */
++    reg_mask def_no_cc = def8 & ~reg_mask::bit (FIRST_PSEUDO_REGISTER);
++    unsigned def = def_no_cc.da () & 0x7fff;
++    if (!def || def_no_cc.more_than_one ())
+       return 0;
+ 
+-    if (def_no_cc > 0xff)
++    unsigned mask = def - 1;
++    if (def > 0xff)
+       mask &= 0xff00;
+ 
+-    return mask & ~(use8|use16|use32);
++    return mask & ~(use8|use16|use32).da ();
+   }
+ 
+   unsigned
+@@ -1359,7 +1471,7 @@
+   {
+     if (GET_MODE_SIZE(mode) > 4)
+       return 0;
+-    return (def8|def16|def32) & ~hard & ~(use8|use16|use32) & 0x7fff;
++    return ((def8|def16|def32) & ~hard & ~(use8|use16|use32)).da () & 0x7fff;
+   }
+ 
+   void
+@@ -1649,7 +1761,7 @@
+ 	  for (int n = n0, r = REGNO(x); n > 0; --n, ++r)
+ 	    {
+ 	      mark_myuse (r, 4);
+-	      multi_reg |= 1<<r;
++	      multi_reg |= reg_mask::bit (r);
+ 	    }
+ 	}
+       else
+@@ -1668,15 +1780,15 @@
+   /* handle SET and record use and def. */
+   if (code == SET)
+     {
+-      unsigned u8 = use8;
+-      unsigned u16 = use16;
+-      unsigned u32 = use32;
+-      unsigned mu8 = myuse8;
+-      unsigned mu16 = myuse16;
+-      unsigned mu32 = myuse32;
+-      use8  = myuse8 = 0;
+-      use16 = myuse16 = 0;
+-      use32 = myuse32 = 0;
++      reg_mask u8 = use8;
++      reg_mask u16 = use16;
++      reg_mask u32 = use32;
++      reg_mask mu8 = myuse8;
++      reg_mask mu16 = myuse16;
++      reg_mask mu32 = myuse32;
++      use8  = myuse8 = reg_mask ();
++      use16 = myuse16 = reg_mask ();
++      use32 = myuse32 = reg_mask ();
+       rtx dst = SET_DEST(x);
+       scan_rtx (dst);
+       if (REG_P(dst) || ((GET_CODE(dst) == STRICT_LOW_PART || GET_CODE(dst) == SUBREG) && REG_P(XEXP(dst, 0))))
+@@ -1708,9 +1820,9 @@
+       mu16 = myuse16;
+       mu32 = myuse32;
+ 
+-      myuse8 = 0;
+-      myuse16 = 0;
+-      myuse32 = 0;
++      myuse8 = reg_mask ();
++      myuse16 = reg_mask ();
++      myuse32 = reg_mask ();
+       // this updates myuse8/16/32
+       scan_rtx (SET_SRC(x));
+       myuse8  |= mu8;
+@@ -1726,12 +1838,12 @@
+   if (code == TRAP_IF)
+     {
+       /* mark all registers used. */
+-      hard = use8 = myuse8 = use16 = myuse16 = use32 = myuse32 = (1U << FIRST_PSEUDO_REGISTER) - 1;
++      hard = use8 = myuse8 = use16 = myuse16 = use32 = myuse32 = reg_mask::all ();
+       return;
+     }
+ 
+-  unsigned prevu16 = use16;
+-  unsigned prevu32 = use32;
++  reg_mask prevu16 = use16;
++  reg_mask prevu32 = use32;
+ 
+   const char *fmt = GET_RTX_FORMAT(code);
+   for (int i = GET_RTX_LENGTH (code) - 1; i >= 0; i--)
+@@ -1741,16 +1853,16 @@
+       else if (fmt[i] == 'E')
+ 	for (int j = XVECLEN (x, i) - 1; j >= 0; j--)
+ 	  {
+-	    unsigned u8  = use8;
+-	    unsigned u16 = use16;
+-	    unsigned u32 = use32;
+-	    unsigned mu8  = myuse8;
+-	    unsigned mu16 = myuse16;
+-	    unsigned mu32 = myuse32;
+-	    unsigned d8  = def8;
+-	    unsigned d16 = def16;
+-	    unsigned d32 = def32;
+-	    unsigned mr = multi_reg;
++	    reg_mask u8  = use8;
++	    reg_mask u16 = use16;
++	    reg_mask u32 = use32;
++	    reg_mask mu8  = myuse8;
++	    reg_mask mu16 = myuse16;
++	    reg_mask mu32 = myuse32;
++	    reg_mask d8  = def8;
++	    reg_mask d16 = def16;
++	    reg_mask d32 = def32;
++	    reg_mask mr = multi_reg;
+ 	    scan_rtx (XVECEXP(x, i, j));
+ 	    use8  |= u8;
+ 	    use16 |= u16;
+@@ -1762,7 +1874,7 @@
+ 	    def16 |= d16;
+ 	    def32 |= d32;
+ 	    multi_reg |= mr;
+-	    if ((def8 - 1) & def8)
++	    if (def8.more_than_one ())
+ 	      multi_reg |= def8;
+ 	  }
+     }
+@@ -1779,14 +1891,14 @@
+       unsigned val = INTVAL (XEXP (x, 1));
+       if (val <= 0xff)
+ 	{
+-	  myuse32 &= ~(1<<regno);
++	  myuse32 &= ~reg_mask::bit (regno);
+ 	  use32 = prevu32 | myuse32;
+-	  myuse16 &= ~(1<<regno);
++	  myuse16 &= ~reg_mask::bit (regno);
+ 	  use16 = prevu16 | myuse16;
+ 	}
+       else if (val <= 0xffff)
+ 	{
+-	  myuse32 &= ~(1<<regno);
++	  myuse32 &= ~reg_mask::bit (regno);
+ 	  use32 = prevu32 | myuse32;
+ 	}
+     }
+@@ -2364,7 +2476,7 @@
+     fprintf (f, "    ");
+ 
+   // append fp usage info if present
+-  if ((ii.get_use () | ii.get_def ()) & ~0xffff)
++  if (((ii.get_use () | ii.get_def ()) & ~reg_mask::from_da (0xffff)).any ())
+     {
+       for (int j = 16; j < 24; ++j)
+ 	if (ii.is_use (j) || ii.is_def (j))
+@@ -2536,7 +2648,7 @@
+ 	  rtx pattern = PATTERN (insn);
+ 	  insn_info use (insn);
+ 	  use.scan ();
+-	  if (locka4 && (use.get_myuse () & (1 << PIC_REG)))
++	  if (locka4 && use.get_myuse ().test (PIC_REG))
+ 	    use.mark_hard (PIC_REG);
+ 
+ 	  /* do not mark a node as visited, if it's in epilogue and not yet visited. */
+@@ -2595,16 +2707,13 @@
+     }
+ 
+   /* always allow a0/a1, d0/d1. */
+-  usable_regs = zz.get_def () | 0x303;
++  usable_regs = zz.get_def ().da () | 0x303;
+   usable_regs &= 0x7fff;
+ 
+   /* do not use global registers. */
+-  for (unsigned i = 0, j = 1; i < FIRST_PSEUDO_REGISTER; ++i)
+-    {
+-      if (global_regs[i])
+-	usable_regs &= ~j;
+-      j <<= 1;
+-    }
++  for (unsigned i = 0; i < 16; ++i)
++    if (global_regs[i])
++      usable_regs &= ~(1 << i);
+ }
+ 
+ enum AbortCodes
+@@ -2850,7 +2959,7 @@
+       const unsigned rename_regno = bit2regno (rename_regbit);
+ 
+       /* part of multi registers? do not touch! */
+-      if (ii.get_multi_reg () & rename_regbit)
++      if (ii.get_multi_reg ().da () & rename_regbit)
+ 	continue;
+ 
+       /* get the mask for free registers. */
+@@ -2864,7 +2973,7 @@
+        * Add this register anyway and track it's modification too.
+        * But only during first pass to avoid endless renames. */
+       unsigned reusemask = 0;
+-      if (pass == 1 && ii.is_src_reg() && ii.get_mode() == SImode)
++      if (pass == 1 && ii.is_src_reg() && ii.get_mode() == SImode && ii.get_src_regno () < 16)
+         mask |= reusemask = 1 << ii.get_src_regno ();
+ 
+       mask &= usable_regs;
+@@ -2962,9 +3071,9 @@
+ 		}
+ 
+ 	      /* marked as hard reg -> invalid rename */
+-	      if ((jj.get_use () & jj.get_hard () & rename_regbit)
++	      if (((jj.get_use () & jj.get_hard ()).da () & rename_regbit)
+ 		      /* or register is used and defined - with double register usage. */
+-		  || (jj.get_multi_reg () & rename_regbit))
++		  || (jj.get_multi_reg ().da () & rename_regbit))
+ 		{
+ 		  mask = 0;
+ 		  break;
+@@ -2974,13 +3083,13 @@
+ 	      // check for modifications
+ 	      if (reusemask)
+ 		{
+-		  if (jj.get_def() & reusemask)
++		  if (jj.get_def ().da () & reusemask)
+ 		    {
+ 		      // the reused is modified - tail rename not possible
+ 		      mask &= ~reusemask;
+ 		      reusemask = 0;
+ 		    }
+-		  else if ((jj.get_def() & rename_regbit) && (jj.get_use() & reusemask))
++		  else if ((jj.get_def ().da () & rename_regbit) && (jj.get_use ().da () & reusemask))
+ 		    {
+ 		      // if the register is modified, the reused reg must be dead
+ 		      mask &= ~reusemask;
+@@ -2989,11 +3098,11 @@
+ 		}
+ 
+ 	      /* not used. and not a def */
+-	      if (pos == runpos && (jj.get_def () & rename_regbit))
++	      if (pos == runpos && (jj.get_def ().da () & rename_regbit))
+ 		{
+ 		  /* continue since this pos was added by start search. */
+ 		}
+-	      else if (!(jj.get_use () & rename_regbit))
++	      else if (!(jj.get_use ().da () & rename_regbit))
+ 		{
+ 		  // search ends here and regrename is still valid.
+ 		  endings.insert (pos);
+@@ -3001,18 +3110,18 @@
+ 		}
+ 
+ 	      /* abort if some insn using this reg uses more than 1 reg. */
+-	      if ((jj.get_myuse () & rename_regbit) && GET_MODE_SIZE(jj.get_mode()) > 4)
++	      if ((jj.get_myuse ().da () & rename_regbit) && GET_MODE_SIZE(jj.get_mode()) > 4)
+ 		{
+ 		  mask = 0;
+ 		  break;
+ 		}
+ 
+ 	      /* update free regs. */
+-	      mask &= ~jj.get_use ();
++	      mask &= ~jj.get_use ().da ();
+ 	      /* add the reused reg again. */
+ 	      mask |= reusemask;
+-	      mask &= ~jj.get_def ();
+-	      mask &= ~jj.get_multi_reg();
++	      mask &= ~jj.get_def ().da ();
++	      mask &= ~jj.get_multi_reg ().da ();
+ 
+ 	      /* 68080: a decrement and branch needs its counter in a data
+ 		 register; with an address register it becomes subq, cmp, bne.  */
+@@ -3126,8 +3235,8 @@
+ 		  fflush (stdout);
+ 		}
+ #if 1
+-	      unsigned oldbit = 1 << oldregno;
+-	      unsigned newbit = 1 << newregno;
++	      reg_mask oldbit = reg_mask::bit (oldregno);
++	      reg_mask newbit = reg_mask::bit (newregno);
+ 	      // does not work yet: TODO: distinguish between, def, myuse and use!
+ 
+ //	      rus("quick update");
+@@ -3936,7 +4045,7 @@
+       ii.set_sp_offset (0);
+ 
+       if (ii.in_proepi() == IN_CODE)
+-	a5_touched |= ii.get_myuse() & 0x2000;
++	a5_touched |= ii.get_myuse ().test (13);
+ 
+       // if sp is used as source, we cannot shrink the stack yet
+       // too complicated - well, could be done^^
+@@ -4382,7 +4491,7 @@
+ 
+ 	      if (i < prologueend)
+ 		paramstart += 4;
+-	      unsigned regbit = 1 << REGNO(reg);
++	      unsigned regbit = REGNO(reg) < 16 ? 1 << REGNO(reg) : 0;
+ 
+ 	      ++regs_seen;
+ 	      if (freemask & regbit)
+@@ -4404,7 +4513,7 @@
+ 	   * If a5 is used a movem offset(a5) is generated to pop saved registers..
+ 	   * Otherwise a7 is used and with (a7)+ addressing.
+ 	   */
+-	  int add1 = i < prologueend || !(ii.get_myuse () & (1 << FRAME_POINTER_REGNUM)) ? 1 : 0;
++	  int add1 = i < prologueend || !ii.get_myuse ().test (FRAME_POINTER_REGNUM) ? 1 : 0;
+ 	  if (regs.size () < regs_seen)
+ 	    {
+ 	      log ("(f) shrinking stack frame from %d to %d\n", regs_seen, regs.size ());
+@@ -4427,7 +4536,7 @@
+ 			}
+ 		      else
+ 			{
+-			  if ((ii.get_myuse () & (1 << FRAME_POINTER_REGNUM))
++			  if (ii.get_myuse ().test (FRAME_POINTER_REGNUM)
+ 			      && (a5offset != -4 || a5_touched)) // no conversion to sp)
+ 			    {
+ 			      /* pop via a5 + offset*/
+@@ -4471,7 +4580,7 @@
+ 		    }
+ 
+ 		  if (i >= prologueend)
+-		    x = (ii.get_myuse () & (1 << FRAME_POINTER_REGNUM)) ? -x : 0;
++		    x = ii.get_myuse ().test (FRAME_POINTER_REGNUM) ? -x : 0;
+ 
+ 
+ 		  for (unsigned k = 0; k < regs.size (); ++k, ++l)
+@@ -4488,7 +4597,7 @@
+ 		      else
+ 			{
+ 			  /* pop - use the same register as in the existing insn*/
+-			  if (ii.get_myuse () & (1 << FRAME_POINTER_REGNUM))
++			  if (ii.get_myuse ().test (FRAME_POINTER_REGNUM))
+ 			    {
+ 			      x += REGNO(regs[k]) > STACK_POINTER_REGNUM ? 12 : 4;
+ 			      plus = gen_rtx_PLUS(SImode, a5, gen_rtx_CONST_INT (SImode, a5offset + x));
+@@ -4535,7 +4644,7 @@
+ 	      /* move x,-(a7). */
+ 	      rtx src = SET_SRC(set);
+ 	      paramstart += REGNO(src) > STACK_POINTER_REGNUM ? 12 : 4;
+-	      unsigned regbit = 1 << REGNO(src);
++	      unsigned regbit = REGNO(src) < 16 ? 1 << REGNO(src) : 0;
+ 	      if (freemask & regbit)
+ 		{
+ 		  adjust += REGNO(src) > STACK_POINTER_REGNUM ? 12 : 4;
+@@ -4552,14 +4661,14 @@
+ 	    {
+ 	      /* move (a7)+,x */
+ 	      rtx dst = SET_DEST(set);
+-	      unsigned regbit = 1 << REGNO(dst);
++	      unsigned regbit = REGNO(dst) < 16 ? 1 << REGNO(dst) : 0;
+ 	      if (freemask & regbit)
+ 		{
+ 		  log ("(f) remove pop for %s\n", reg_names[REGNO(dst)]);
+ 		  SET_INSN_DELETED(insn);
+ 		  ++changed;
+ 
+-		  if ((ii.get_myuse () & (1 << FRAME_POINTER_REGNUM)))
++		  if (ii.get_myuse ().test (FRAME_POINTER_REGNUM))
+ 		    {
+ 		      rtx x;
+ 		      // the previous offset needs a fix if it's also a a5 pop
+@@ -4628,7 +4737,7 @@
+ 	      //skip already deleted insns.
+ 	      if (GET_CODE(ii.get_insn()) == NOTE)
+ 		continue;
+-	      if (ii.get_myuse () & (1 << FRAME_POINTER_REGNUM))
++	      if (ii.get_myuse ().test (FRAME_POINTER_REGNUM))
+ 		{
+ 		  ii.a5_to_a7 (a7, regs_total_size - ii.get_sp_offset());
+ 		  if (regs_total_size && regs_seen && ii.in_proepi () == IN_EPILOGUE_PARALLEL_POP)
+@@ -4819,11 +4928,11 @@
+ 	  ii.mark_visited ();
+ 	  ii.get_track_var ()->assign (track);
+ 
+-	  unsigned def = ii.get_def () & 0x7effffff; // not cc0, not the arg pointer
+-	  if (def)
++	  reg_mask def = ii.get_def () & ~reg_mask::bit (FIRST_PSEUDO_REGISTER) & ~reg_mask::bit (ARG_POINTER_REGNUM);
++	  if (def.any ())
+ 	    {
+ 	      // more than one register set? or mask from clobber?
+-	      if (((def - 1) & def) || !ii.get_dst_reg ())
++	      if (def.more_than_one () || !ii.get_dst_reg ())
+ 		{
+ 		  // exception for autoinc
+ 		  if (!ii.get_dst_reg() || !ii.get_src_autoinc())
+@@ -4894,7 +5003,7 @@
+ 	      continue;
+ 	    }
+ 
+-	  if (!ii.get_def ())
++	  if (!ii.get_def ().any ())
+ 	    {
+ 	      track->invalidate_mem (SET_DEST(set), index);
+ 	      continue;
+@@ -4904,7 +5013,7 @@
+ 	    {
+ 	      rtx dst = SET_DEST(set);
+ 	      track->invalidate_mem (dst, index);
+-	      if (ii.get_def())
++	      if (ii.get_def ().any ())
+ 		track->clear_for_mask(ii.get_def(), index);
+ 
+ 	      // reverse assignment
+@@ -4983,7 +5092,7 @@
+ 
+ 	  // WHY? or more than one register used: can't cache
+ //	  if (((ii.get_myuse () - 1) & ii.get_myuse ()))
+-	  if (ii.get_src_autoinc () || ((ii.get_myuse () - 1) & ii.get_myuse ()))	  
++	  if (ii.get_src_autoinc () || ii.get_myuse ().more_than_one ())	  
+ 	    continue;
+ 
+ 	  rtx src = SET_SRC(set);
+@@ -5048,8 +5157,8 @@
+ 	continue;
+ 
+       // more than one register set? e.g. side effect move.l (a0)+,d0
+-      unsigned def = ii.get_def () & 0x7effffff; // not cc0, not the arg pointer
+-      if ((def - 1) & def)
++      reg_mask def = ii.get_def () & ~reg_mask::bit (FIRST_PSEUDO_REGISTER) & ~reg_mask::bit (ARG_POINTER_REGNUM);
++      if (def.more_than_one ())
+ 	continue;
+ 
+       rtx ssrc = SET_SRC(set);
+@@ -5256,8 +5365,8 @@
+ 	continue;
+ 
+       // more than one register set? e.g. side effect move.l (a0)+,d0
+-      unsigned def = ii.get_def () & 0x7effffff; // not cc0, not the arg pointer
+-      if ((def - 1) & def)
++      reg_mask def = ii.get_def () & ~reg_mask::bit (FIRST_PSEUDO_REGISTER) & ~reg_mask::bit (ARG_POINTER_REGNUM);
++      if (def.more_than_one ())
+ 	continue;
+ 
+       if (ii.get_src_op () == 0 && ii.get_dst_reg ())
+@@ -5324,7 +5433,7 @@
+       if (ii.get_mode () == VOIDmode)
+ 	continue;
+ 
+-      unsigned freemask = ~(ii.get_use () | ii.get_def ()) & 0x7f00 & usable_regs;
++      unsigned freemask = ~(ii.get_use () | ii.get_def ()).da () & 0x7f00 & usable_regs;
+       if (!freemask)
+ 	continue;
+ 
+@@ -5345,7 +5454,7 @@
+ 	  if (jj.is_label ())
+ 	    break;
+ 
+-	  unsigned tempmask = freemask & ~(jj.get_use () | jj.get_def ());
++	  unsigned tempmask = freemask & ~(jj.get_use () | jj.get_def ()).da ();
+ 	  if (!tempmask)
+ 	    break;
+ 	  freemask = tempmask;
+@@ -5526,7 +5635,7 @@
+ 	  insn_info & jj = (*infos)[pos];
+ 
+ 	  // do not auto_inc over calls for d0/d1/a0/a1/a7
+-	  if (jj.is_call() && ((1 << regno) & ( (1<<15)|(1<<9)|(1<<8)|(1<<1)|(1<<0) )) != 0)
++	  if (jj.is_call() && regno < 16 && ((1 << regno) & ( (1<<15)|(1<<9)|(1<<8)|(1<<1)|(1<<0) )) != 0)
+ 	    return 0;
+ 
+ 	  // check all jumps labels for register usage
+@@ -5800,7 +5909,7 @@
+       if (ii.is_compare() && ii.get_dst_reg() && ii.get_dst_regno() >= 8 && ii.get_dst_regno() <= 15 && !ii.is_src_mem() && ii.is_src_const() && ii.get_src_intval() == 0)
+ 	{
+ 	  // if there is a free dx register use a move
+-	  unsigned avail_dx = (usable_regs & ~ii.get_use()) & 0xff;
++	  unsigned avail_dx = (usable_regs & ~ii.get_use ().da ()) & 0xff;
+ 	  if (avail_dx)
+ 	    {
+ 	      unsigned regno = 0;
+@@ -5850,7 +5959,7 @@
+ 		  // used in next insn as src and dead?
+ 		  insn_info & jj = (*infos)[index + 1];
+ 		  rtx set1 = single_set(jj.get_insn());
+-		  if (set1 && jj.get_src_op() == 0 && !jj.is_compare() && !jj.get_multi_reg() && jj.get_src_reg() && jj.get_src_regno() == ii.get_dst_regno()
++		  if (set1 && jj.get_src_op() == 0 && !jj.is_compare() && !jj.get_multi_reg ().any () && jj.get_src_reg() && jj.get_src_regno() == ii.get_dst_regno()
+ 		      && is_reg_dead(ii.get_dst_regno(), index + 1))
+ 		    {
+ 		      if (validate_change(jj.get_insn(), &SET_SRC(set1), src, 0))
+@@ -5948,7 +6057,7 @@
+       if (!MEM_P(SET_DEST(set0)))
+ 	continue;
+ 
+-      unsigned regs = ~ii.get_use() & usable_regs & 0xff;
++      unsigned regs = ~ii.get_use ().da () & usable_regs & 0xff;
+       if (!regs)
+ 	continue;
+ 
+@@ -5984,26 +6093,26 @@
+ 
+       // only check if not in prolog and a register is set
+       rtx iiset = single_set(ii.get_insn());
+-      if (ii.in_proepi() || ii.is_compare() || !ii.get_dst_reg() || ii.get_hard() || !iiset || ii.is_myuse (FIRST_PSEUDO_REGISTER))
++      if (ii.in_proepi() || ii.is_compare() || !ii.get_dst_reg() || ii.get_hard ().any () || !iiset || ii.is_myuse (FIRST_PSEUDO_REGISTER))
+ 	continue;
+ 
+       insn_info & jj = (*infos)[index + 1];
+       // don't touch compares and check for register overlap and CC use.
+       // also bail if cc0 is live into jj: then the order of the two cc0
+       // clobbering insns we may swap is observable and must be preserved.
+-      if (jj.is_compare() || !(jj.get_myuse() & ii.get_def())
++      if (jj.is_compare() || !(jj.get_myuse () & ii.get_def ()).any ()
+           || jj.is_use (FIRST_PSEUDO_REGISTER))
+ 	continue;
+ 
+       // check previous insn
+       insn_info & hh = (*infos)[index - 1];
+       rtx hhset = single_set(hh.get_insn());
+-      if (hh.is_call() || hh.is_label() || hh.is_jump() || hh.in_proepi() || hh.is_compare() || hh.get_hard() || !hhset || !hh.get_dst_reg() || hh.is_myuse (FIRST_PSEUDO_REGISTER))
++      if (hh.is_call() || hh.is_label() || hh.is_jump() || hh.in_proepi() || hh.is_compare() || hh.get_hard ().any () || !hhset || !hh.get_dst_reg() || hh.is_myuse (FIRST_PSEUDO_REGISTER))
+ 	continue;
+ 
+       // overlap with current insn (cc0 = bit FIRST_PSEUDO_REGISTER is excluded
+       // here; its ordering is handled by the cc0-liveness bail-out above)
+-      if (((ii.get_myuse() | ii.get_def()) & (hh.get_myuse() | hh.get_def()) & ~(1<<FIRST_PSEUDO_REGISTER)) != 0
++      if (((ii.get_myuse () | ii.get_def ()) & (hh.get_myuse () | hh.get_def ()) & ~reg_mask::bit (FIRST_PSEUDO_REGISTER)).any ()
+        || rtx_equal_p(SET_SRC(iiset), SET_DEST(hhset)))
+ 	continue;
+ 
