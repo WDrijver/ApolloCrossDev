@@ -1,0 +1,49 @@
+m68k: bbb-opts: a byte or word move copies only that part of a value.
+
+     move.l -24(a5),d3 ; clr.l d4 ; move.b d3,d4 ; ... move.l -24(a5),d0
+Pass e keeps track of the value in each register. After "move.b d3,d4" it took d4
+as holding all of -24(a5) and replaced the last load by "move.l d4,d0".
+Now a byte or word move between registers takes over the source's value only when
+that value is itself no longer than the move.
+
+And "move.w x,An" writes the whole register, with the sign in the upper half: the
+mask of possible bits now says so.
+
+Found with a random program at -O2 on a V4.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -360,8 +360,19 @@
+ 		val = gen_rtx_CONST_INT(mode, 0x100000000000000LL | ((long long int ) (refregno) << 32) | (0xffffffff & -index));
+ 		value[refregno] = val;
+ 	      }
+-	    value[regno] = val;
+-	    used[regno] = used[refregno];
++	    /* A byte or word move copies only the low part: the rest of regno is
++	       its old value, or the sign.  */
++	    if (GET_MODE_SIZE(mode) < 4
++		&& !(MEM_P(val) && GET_MODE_SIZE(GET_MODE(val)) <= GET_MODE_SIZE(mode)))
++	      {
++		value[regno] = gen_rtx_CONST_INT(mode, 0x100000000000000LL | ((long long int ) (regno) << 32) | index);
++		used[regno] = 1 << FIRST_PSEUDO_REGISTER;
++	      }
++	    else
++	      {
++		value[regno] = val;
++		used[regno] = used[refregno];
++	      }
+ 	  }
+ 
+ 	clearRefsByMask(1<<regno, index);
+@@ -379,6 +390,10 @@
+     if (GET_MODE_SIZE(mode) == 1)
+       andMask[regno] = (andMask[regno] & 0xffffff00) | (mask & 0xff);
+     else
++    if (GET_MODE_SIZE(mode) == 2 && regno >= 8 && regno < 16)
++      /* move.w x,An extends the sign.  */
++      andMask[regno] = (mask & 0x8000) ? (mask | 0xffff0000) : (mask & 0xffff);
++    else
+     if (GET_MODE_SIZE(mode) == 2)
+       andMask[regno] = (andMask[regno] & 0xffff0000) | (mask & 0xffff);
+     else
