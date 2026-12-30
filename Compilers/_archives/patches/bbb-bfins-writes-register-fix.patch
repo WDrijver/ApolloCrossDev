@@ -1,0 +1,32 @@
+m68k: bbb-opts: a bit field insert changes its register.
+
+"bfins d0,d3{#0:#16}" writes only a part of d3. The scan of the instructions took
+d3 as read and not as written. Pass r (register renaming) then did not see that a
+register it wanted to use again was changed:
+     move.l d4,d3 ; bfins d0,d3{#0:#16} ; ... d4 used again
+became
+     bfins d0,d4{#0:#16} ; ... d4 used again, with the wrong value.
+Now the register is read and written, as with add.l.
+
+Found with a random program (an endless loop at -O2) on a V4.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -1676,6 +1676,16 @@
+ 	  myuse16 = mu16;
+ 	  use32 = u32;
+ 	  myuse32 = mu32;
++	}
++      else if (GET_CODE(dst) == ZERO_EXTRACT)
++	{
++	  /* bfins keeps the other bits: the register is read and written.  */
++	  rtx reg = XEXP(dst, 0);
++	  if (GET_CODE(reg) == SUBREG)
++	    reg = XEXP(reg, 0);
++	  if (REG_P(reg))
++	    for (int r = REGNO(reg); r < (int) END_REGNO (reg); ++r)
++	      mark_def (r);
+ 	}
+ 
+       // avoid side effects from myuse -> def, e.g. adding the dst reg to def by src auto inc
