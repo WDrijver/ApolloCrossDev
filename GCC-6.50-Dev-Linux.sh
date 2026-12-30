@@ -289,6 +289,8 @@ patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-subflags-moveq.patch >>$LOGFILES/vasm
 # -m68080: move3q; move.l with b0-b7 is an error, its opcodes are MOVE3Q and MOVE.B now
 patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-move3q.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log || fail "4. Patch vasm2_0g-apollo-move3q.patch" $LOGFILES/vasm.log "The patch does not apply."
 make CPU=m68k SYNTAX=mot >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
+# amiga-gcc installs its own: remove it, so that a failed build here is noticed
+rm -f $PREFIX/bin/{vasmm68k_mot,vobjdump}
 cp -f vasmm68k_mot $PREFIX/bin/vasmm68k_mot >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 cp -f vobjdump $PREFIX/bin/vobjdump >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 cd $ARCHIVES/vasm
@@ -298,9 +300,11 @@ need "4. Build vasm" $LOGFILES/vasm_err.log $PREFIX/bin/{vasmm68k_mot,vobjdump}
 
 # Build Linker (vlink)
 cd $ARCHIVES/vlink
-tar -xzf vlink.tar
+# not compressed: GNU tar refuses -z here
+tar -xf vlink.tar
 cd vlink
 make CPU=m68k >>$LOGFILES/vlink.log 2>>$LOGFILES/vlink_err.log
+rm -f $PREFIX/bin/vlink
 cp -f vlink $PREFIX/bin/vlink >>$LOGFILES/vlink.log 2>>$LOGFILES/vlink_err.log
 cd $ARCHIVES/vlink
 rm -rf vlink
@@ -499,6 +503,11 @@ cp -r -f clib/* $PREFIX/$TARGET/include/clib >>$LOGFILES/part6.log 2>>$LOGFILES/
 cp -r -f libraries/* $PREFIX/$TARGET/include/libraries >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 $PREFIX/bin/fd2pragma -i fd/mpega.fd -c clib/mpega_protos.h -s 38 -t $PREFIX/$TARGET/include/proto >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
 $PREFIX/bin/fd2pragma -i fd/mpega.fd -c clib/mpega_protos.h -s 40 -t $PREFIX/$TARGET/include/inline >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+
+# fd2pragma names them MPEGA.h. Programs include mpega.h, which is another file on Linux
+for d in proto inline; do
+  cp -f $PREFIX/$TARGET/include/$d/{MPEGA,mpega}.h >>$LOGFILES/part6.log 2>>$LOGFILES/part6_err.log
+done
 
 need "6. MPEGA" $LOGFILES/part6_err.log $PREFIX/$TARGET/include/{proto,inline}/mpega.h $PREFIX/$TARGET/include/libraries/mpega.h
 

@@ -72,8 +72,10 @@ The progress tracker for the toolchain. Keep it current.
       (install scripts, GCC/binutils patches, Python helpers) runs on the
       Ubuntu and macOS hosts; the V4 rule covers the generated code and
       the 68k examples in Projects/."
-- [ ] Linux end-to-end run of the Dev script after the latest fixes, now also
-      with the new-FPU and MOVE3Q patches.
+- [x] Linux end-to-end run of the Dev script, with the new-FPU and MOVE3Q
+      patches (Ubuntu 24.04, 2026-12-30). It showed two older faults, now fixed:
+      our vlink was never built (its archive isn't compressed, so the one of
+      amiga-gcc was installed), and `mpega.h` was installed as `MPEGA.h` only.
 
 ## Decisions
 
