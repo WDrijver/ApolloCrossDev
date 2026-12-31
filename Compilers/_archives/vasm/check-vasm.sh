@@ -47,6 +47,12 @@ r "move3q #0"                                        -m68080 "	move3q	#0,(a0)"
 r "move.l (a0)+,b0"                                  -m68080 "	move.l	(a0)+,b0"
 r "move.l b0,(a0)+"                                  -m68080 "	move.l	b0,(a0)+"
 r "move.l d0,b1"                                     -m68080 "	move.l	d0,b1"
+#  TEX and REX (decoder sheet): Ay in bits 14-12 and Ax in bits 2-0 of word 3
+c fix  "tex (a2,a3,a4*d0),d1"                        -m68080 fe32013e4003 "	tex	(a2,a3,a4*d0),d1"
+c fix  "rex.b d1,(a2,a3,a4*d0)"                      -m68080 fe32013f4003 "	rex.b	d1,(a2,a3,a4*d0)"
+c fix  "tex (a7,a6,a5*d4),d3"                        -m68080 fe37433e5006 "	tex	(a7,a6,a5*d4),d3"
+r "tex.w: bytes only"                                -m68080 "	tex.w	(a2,a3,a4*d0),d1"
+r "the old tex.b a2,a3,a4,#256,d1"                   -m68080 "	tex.b	a2,a3,a4,#256,d1"
 #  other CPUs are unchanged
 c ctrl "-m68020 add.l stays add.l"                   -m68020 d2bc000003e8 "	add.l	#1000,d1"
 c ctrl "-m68020 label destination stays abs.l"       -m68020 13f001b0 "	move.b	(table.l,d0.w),dest"

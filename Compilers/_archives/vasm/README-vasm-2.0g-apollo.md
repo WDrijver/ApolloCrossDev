@@ -102,3 +102,16 @@ Not reported to Frank Wille yet.
   anything yet (measured on a V4, 2026-12-29). vasm never turns a `move.l` into it by itself.
 - `move.l` to and from `b0`-`b7` is an error now. Its opcodes became MOVE3Q and MOVE.B in core 13011.
 - The LineA `mov3q` (cores 10280-10904) is gone.
+
+## Added in ApolloCrossDev: TEX and REX (2026-12-31)
+
+`vasm2_0g-apollo-tex-rex.patch`, applied after the three above:
+
+- `tex (An,Ax,Ay*Dm),Dn` reads the byte at An + X + Y x Dm, `rex Dn,(An,Ax,Ay*Dm)` writes it. The
+  words are those of the decoder sheet. Checked against it on a PC in all 65536 combinations of registers.
+- **The third word depends on the core.** This form (`$4003` for the example `(a2,a3,a4*d0)`) is right on
+  core 13083 and newer. It is wrong on core 13067, which needs `$C00B` there and otherwise takes Y from a
+  data register. Core 13062 was only tested with `$C00B`. For those cores write the words with `dc.w`.
+- `.b` is the only size. An, Ax and Ay are `a0`-`a7`, Dm and Dn are `d0`-`d7`.
+- The form that stock vasm has, `tex.b a2,a3,a4,#256,d1`, is an error now: its third word had another
+  layout that the decoder sheet doesn't have.
