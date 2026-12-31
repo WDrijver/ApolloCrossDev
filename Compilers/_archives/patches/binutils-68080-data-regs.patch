@@ -1,0 +1,281 @@
+binutils: D8-D31 of the 68080, in the assembler and the disassembler.
+
+The assembler writes the BANK prefix ($7100 | source bank << 2 | destination bank) in front of an instruction with
+one of the registers d8-d31, with -m68080. It refuses an instruction which can't have one.
+mulu.l and muls.l with a 32 bit result need no prefix: their second word has the banks.
+The disassembler (-m m68k:68080) shows the prefix on a line of its own, before the
+instruction with the plain register: "bank d8-d15,d16-d23", "add.l d1,d1" is add.l d9,d17.
+
+diff --git a/gas/config/m68k-parse.h b/gas/config/m68k-parse.h
+--- a/gas/config/m68k-parse.h
++++ b/gas/config/m68k-parse.h
+@@ -380,6 +380,11 @@
+ 
+ /* The parsing function.  */
+ 
++/* 68080: D8-D31 (DATA0 + 8 to DATA0 + 31), or 0; and the bank of the last
++   such register that was read.  */
++extern enum m68k_register m68k_bank_reg_parse (char **);
++extern int m68k_bank;
++
+ extern int m68k_ip_op (char *, struct m68k_op *);
+ 
+ /* Whether register prefixes are optional.  */
+diff --git a/gas/config/m68k-parse.y b/gas/config/m68k-parse.y
+--- a/gas/config/m68k-parse.y
++++ b/gas/config/m68k-parse.y
+@@ -839,6 +839,18 @@
+ 	      return *str++;
+ 	    }
+ 	}
++    }
++
++  /* D8-D31 of the 68080.  The operand gets the plain register of the same
++     number modulo 8; m68k_ip writes the bank prefix.  */
++  reg = m68k_bank_reg_parse (&str);
++  if (reg != 0)
++    {
++      m68k_bank = (reg - DATA0) >> 3;
++      yylval.reg = DATA0 + ((reg - DATA0) & 7);
++      if (*str == '.' || *str == ':' || *str == '*')
++	yyerror (_("d8-d31 are not allowed as an index"));
++      return DR;
+     }
+ 
+   /* See if it's a register.  */
+diff --git a/gas/config/tc-m68k.c b/gas/config/tc-m68k.c
+--- a/gas/config/tc-m68k.c
++++ b/gas/config/tc-m68k.c
+@@ -1424,6 +1424,145 @@
+    m68k_ip_begin() will crash.  */
+ static htab_t op_hash;
+ 
++/* 68080: D8-D31.  They have no place in the instruction itself.  A prefix
++   word $7100 | AA << 2 | BB selects bank AA (D8-D15, D16-D23, D24-D31) for
++   the source register and bank BB for the destination register.  An
++   instruction with one data register needs AA = BB.  */
++
++int m68k_bank;
++static int op_bank[6];
++
++enum m68k_register
++m68k_bank_reg_parse (char **ccp)
++{
++  char *s = *ccp, *e;
++  char name[4];
++  int n;
++
++  if (!(current_architecture & m68080))
++    return 0;
++#ifdef REGISTER_PREFIX
++  if (*s == REGISTER_PREFIX)
++    s++;
++  else if (!flag_reg_prefix_optional)
++    return 0;
++#endif
++  if ((*s != 'd' && *s != 'D') || !ISDIGIT (s[1]))
++    return 0;
++  n = s[1] - '0';
++  e = s + 2;
++  if (ISDIGIT (*e))
++    n = n * 10 + (*e++ - '0');
++  if (n < 8 || n > 31 || s[1] == '0' || (is_part_of_name (*e) && *e != '.') || *e == '$')
++    return 0;
++  /* A symbol of that name stays a symbol.  */
++  memcpy (name, s, e - s);
++  name[e - s] = 0;
++  if (s == *ccp && symbol_find (name) != NULL)
++    return 0;
++  *ccp = e;
++  return (enum m68k_register) (DATA0 + n);
++}
++
++/* The bank prefix for the assembled instruction, or 0.  Banks in the
++   operands that the CPU can't use give an error.  */
++
++static int
++bank_prefix (int nops)
++{
++  unsigned op = the_ins.opcode[0] & 0xffff;
++  int i, any = 0, src, dst;
++  int line = op >> 12, opmode = (op >> 6) & 7;
++  int ok = 0;
++
++  for (i = 0; i < nops; i++)
++    any |= op_bank[i];
++  if (!any)
++    return 0;
++
++  src = op_bank[0];
++  dst = op_bank[nops - 1];
++
++  /* mulu.l and muls.l with a 32 bit result have the banks in the second
++     word.  */
++  if ((op & 0xffc0) == 0x4c00 && !(the_ins.opcode[1] & 0x0400) && nops == 2)
++    {
++      the_ins.opcode[1] |= src << 8 | dst << 6;
++      return 0;
++    }
++
++  switch (line)
++    {
++    case 0:			/* Immediate and bit instructions.  */
++      ok = (op & 0x0138) != 0x0108 && (op & 0xff00) != 0x0e00;
++      break;
++    case 1:
++    case 2:
++    case 3:			/* move, not movea.  */
++      ok = opmode != 1;
++      break;
++    case 4:			/* clr neg not tst ext extb swap.  */
++      ok = ((op & 0xf900) == 0x4000 || (op & 0xff00) == 0x4200
++	    || (op & 0xff00) == 0x4400 || (op & 0xff00) == 0x4600
++	    || (op & 0xff00) == 0x4a00 || (op & 0xfe38) == 0x4800)
++	    && opmode != 3;
++      if ((op & 0xfff8) == 0x4808)
++	ok = 0;
++      if ((op & 0xfff8) == 0x4840 || (op & 0xfff8) == 0x4880
++	  || (op & 0xfff8) == 0x48c0 || (op & 0xfff8) == 0x49c0
++	  || (op & 0xfff8) == 0x4e00)	/* cmpiw  */
++	ok = 1;
++      break;
++    case 5:			/* addq subq scc, not dbcc.  */
++      ok = (op & 0x00f8) != 0x00c8;
++      break;
++    case 7:			/* moveq moviw.  */
++      ok = 1;
++      break;
++    case 8:
++    case 0xc:			/* or and mul div exg, not bcd or pack.  */
++      ok = (op & 0x01f0) != 0x0100 && (op & 0x01f0) != 0x0180
++	   && ((op & 0x01f0) != 0x0140 || line == 0xc);
++      if (line == 0xc && (op & 0x01f8) == 0x0148)
++	ok = 0;
++      break;
++    case 9:
++    case 0xb:
++    case 0xd:			/* sub cmp eor add, no address register.  */
++      ok = opmode != 3 && opmode != 7;
++      break;
++    case 0xe:			/* Shifts and bit fields.  */
++      ok = 1;
++      if ((op & 0x08c0) == 0x08c0)
++	{
++	  /* Operands: ea, offset, width, and the other register.  */
++	  int first = (op & 0x0700) == 0x0700 ? 1 : 0;	/* bfins  */
++	  for (i = 0; i < nops; i++)
++	    if (op_bank[i] && i != first && i != 0
++		&& !(i == nops - 1 && !first))
++	      ok = 0;
++	  if (first)
++	    dst = op_bank[1];
++	  else if (nops == 3)
++	    dst = src;
++	}
++      break;
++    default:
++      break;
++    }
++
++  /* Only one register: both fields.  */
++  if (nops == 1 || the_ins.operands[0].mode == IMMED)
++    src = dst;
++
++  if (!ok)
++    {
++      the_ins.error = _("d8-d31 are not allowed in this instruction");
++      return 0;
++    }
++  return 0x7100 | src << 2 | dst;
++}
++
+ /* Assemble an m68k instruction.  */
+ 
+ static void
+@@ -1524,9 +1663,18 @@
+       return;
+     }
+ 
++  memset (op_bank, 0, sizeof (op_bank));
+   for (opP = &the_ins.operands[0]; *p; opP++)
+     {
++      m68k_bank = 0;
+       p = crack_operand (p, opP);
++      if (m68k_bank && !opP->error)
++	{
++	  if (opP->mode != DREG)
++	    opP->error = _("d8-d31 are only allowed as a data register");
++	  else if (opP - the_ins.operands < 6)
++	    op_bank[opP - the_ins.operands] = m68k_bank;
++	}
+ 
+       if (opP->error)
+ 	{
+@@ -4446,6 +4594,7 @@
+   int m, n = 0;
+   char *to_beg_P;
+   int shorts_this_frag;
++  int prefix = 0;
+   fixS *fixP;
+ 
+   if (!selected_cpu && !selected_arch)
+@@ -4496,6 +4645,8 @@
+ 
+   memset (&the_ins, '\0', sizeof (the_ins));
+   m68k_ip (str);
++  if (!the_ins.error)
++    prefix = bank_prefix (the_ins.numargs);
+   er = the_ins.error;
+   if (!er)
+     {
+@@ -4524,6 +4675,9 @@
+   dwarf2_emit_insn (0);
+ #endif
+ 
++  if (prefix)
++    md_number_to_chars (frag_more (2), prefix, 2);
++
+   if (the_ins.nfrag == 0)
+     {
+       /* No frag hacking involved; just put it out.  */
+diff --git a/opcodes/m68k-dis.c b/opcodes/m68k-dis.c
+--- a/opcodes/m68k-dis.c
++++ b/opcodes/m68k-dis.c
+@@ -1991,6 +1991,37 @@
+       val = m68k_scan_mask (memaddr, info, arch_mask);
+     }
+ 
++  /* 68080: the prefix for D8-D31 in the next instruction.  */
++  if (val <= 0 && buffer[0] == 0x71 && buffer[1] > 0 && buffer[1] < 16
++      && (!arch_mask || (arch_mask & m68080)))
++    {
++      static const char *const bank[] = { "d0-d7", "d8-d15", "d16-d23", "d24-d31" };
++      info->fprintf_func (info->stream, "bank %s,%s", bank[buffer[1] >> 2],
++			  bank[buffer[1] & 3]);
++      return 2;
++    }
++
++  /* 68080: mulu.l and muls.l have the banks in the second word.  */
++  if (val <= 0 && buffer[0] == 0x4c && (buffer[1] & 0xc0) == 0
++      && (!arch_mask || (arch_mask & m68080))
++      && fetch_data (info, buffer + 4)
++      && (buffer[2] & 0x84) == 0 && (buffer[3] & 0x3f) == 0
++      && ((buffer[2] & 3) || (buffer[3] & 0xc0)))
++    {
++      static const char *const bank[] = { "d0-d7", "d8-d15", "d16-d23", "d24-d31" };
++      int src = buffer[2] & 3, dst = buffer[3] >> 6;
++
++      buffer[2] &= ~3;
++      buffer[3] = 0;
++      val = m68k_scan_mask (memaddr, info, arch_mask ? arch_mask : m68k_mask);
++      if (val > 0)
++	{
++	  info->fprintf_func (info->stream, " {bank %s,%s}", bank[src],
++			      bank[dst]);
++	  return val;
++	}
++    }
++
+   if (val <= 0)
+     {
+       /* Handle undefined instructions.  */
