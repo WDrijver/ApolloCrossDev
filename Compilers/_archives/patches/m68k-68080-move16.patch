@@ -1,0 +1,216 @@
+m68k: -m68080 copies and clears blocks with MOVE16 and CLR16.
+
+Copies and clears of a known size of 16 bytes and more (structs, arrays,
+memcpy and memset with a constant length) used one move.l or clr.l for every
+4 bytes. Now they use one move16 or clr16 for every 16 bytes, at any
+alignment. The largest size that is written in line stays the same; above it GCC still calls
+the library function. Volatile data is never copied this way, since it can
+be a hardware register.
+
+On by default for the 68080, off with -mno-move16. CLR16 exists from about
+core 12889 on. Both instructions leave the flags alone.
+
+Needs binutils-68080-clr16.patch: the assembler didn't know clr16.
+
+GCSE leaves these instructions alone: they write memory and step their pointers
+in one instruction, and GCSE would delete the write together with a step that
+it finds redundant. The last 1 to 15 bytes use (d,An), because the passes
+before register allocation do not see the step of an (An)+.
+
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -4911,9 +4911,12 @@
+       rtx dest = SET_DEST (XVECEXP (exp, 0, 0));
+       rtx src  = SET_SRC  (XVECEXP (exp, 0, 0));
+ 
++      /* move16 and clr16.  */
++      if (GET_MODE (dest) == TImode)
++	CC_STATUS_INIT;
+       /* call_value_pop (-mrtd) : the flags after a call say nothing about
+ 	 the returned value, as for the plain call_value above.  */
+-      if (GET_CODE (src) == CALL)
++      else if (GET_CODE (src) == CALL)
+ 	CC_STATUS_INIT;
+       else if (TARGET_NEW_FPU
+ 	       && (FP_REG_P (dest) || FLOAT_MODE_P (GET_MODE (dest))
+@@ -8485,6 +8488,52 @@
+   /* no need for small items. */
+   if (align == 16) align = 32;
+   return size * 8 / align < 2;
++}
++
++/* 68080: copy SIZE bytes, 16 or more, from SRC to DST with move16, or clear
++   them with clr16 when SRC is NULL.  UNROLL blocks of 16 in one turn of the
++   loop; less than two turns, or two blocks, become straight code.
++
++   The last 0 to 15 bytes use (d,An), not (An)+: the passes before reload don't
++   see the step of an (An)+ written here, but do see the step of move16.  With
++   both on one register, GCSE takes an old value for the new one.  */
++
++static void
++m68080_emit_block16 (rtx dst, rtx src, int size, int unroll)
++{
++  int count = size / 16;
++  int turns = count / unroll;
++
++  if (turns >= 2 && count > 2)
++    {
++      rtx counter = gen_reg_rtx (HImode);
++      rtx_code_label *loop = gen_label_rtx ();
++
++      emit_move_insn (counter, GEN_INT (turns - 1));
++      emit_label (loop);
++      for (int i = 0; i < unroll; i++)
++	emit_insn (src ? gen_m68080_move16 (dst, src, dst, src)
++		       : gen_m68080_clr16 (dst, dst));
++      emit_jump_insn (gen_dbne_hi (counter, loop));
++      count -= turns * unroll;
++    }
++
++  while (count-- > 0)
++    emit_insn (src ? gen_m68080_move16 (dst, src, dst, src)
++		   : gen_m68080_clr16 (dst, dst));
++
++  size %= 16;
++  for (int offset = 0; size > 0; )
++    {
++      machine_mode mode = size >= 4 ? SImode : size >= 2 ? HImode : QImode;
++      rtx to = gen_rtx_MEM (mode, plus_constant (Pmode, dst, offset));
++
++      emit_move_insn (to, src ? gen_rtx_MEM (mode, plus_constant (Pmode, src,
++								  offset))
++			      : const0_rtx);
++      offset += GET_MODE_SIZE (mode);
++      size -= GET_MODE_SIZE (mode);
++    }
+ }
+ 
+ int
+@@ -8527,6 +8576,14 @@
+ 
+   regdst = dst;
+ 
++  if (TARGET_MOVE16 && value == 0 && size >= 16 && !MEM_VOLATILE_P (blkdest))
++    {
++      if (size / (n * 4) > 161)
++	return false;
++      m68080_emit_block16 (regdst, NULL_RTX, size, n / 4);
++      return true;
++    }
++
+   /* move bytes. */
+   if (align == 1 && TUNE_68000_10)
+     {
+@@ -8613,6 +8670,15 @@
+   add_reg_note (dinsn, REG_INC, dst);
+   regdst = dst;
+ 
++  if (TARGET_MOVE16 && size >= 16
++      && !MEM_VOLATILE_P (blkdest) && !MEM_VOLATILE_P (blksrc))
++    {
++      if (size / (n * 4) > 161)
++	return false;
++      m68080_emit_block16 (regdst, regsrc, size, n / 4);
++      return true;
++    }
++
+   /* move bytes. */
+   if (align == 1 && TUNE_68000_10)
+     {
+--- a/gcc/config/m68k/m68k.h
++++ b/gcc/config/m68k/m68k.h
+@@ -264,6 +264,7 @@
+ #define TARGET_68060		((m68k_cpu_flags & FL_ISA_68060) != 0)
+ #define TARGET_68080		((m68k_cpu_flags & FL_ISA_68080) != 0)
+ #define TARGET_MOVE3Q		(m68k_move3q_option && TARGET_68080)
++#define TARGET_MOVE16		(m68k_move16_option && TARGET_68080)
+ #define TARGET_COLDFIRE		((m68k_cpu_flags & FL_COLDFIRE) != 0)
+ #define TARGET_COLDFIRE_FPU	(m68k_fpu == FPUTYPE_COLDFIRE)
+ #define TARGET_68881		(m68k_fpu == FPUTYPE_68881)
+--- a/gcc/config/m68k/m68k.md
++++ b/gcc/config/m68k/m68k.md
+@@ -292,6 +292,27 @@
+ ;; Allowable 68881 constant constraints
+ (define_mode_attr const [(SF "F") (DF "G") (XF "")])
+ 
++;; 68080: 16 bytes with one instruction, for the copies and clears of a known
++;; size below.  Any alignment.  They do not change the condition codes.
++;; The address registers are operands of their own, not (post_inc): reload can
++;; then also handle a pointer that did not get an address register.
++(define_insn "m68080_move16"
++  [(set (mem:TI (match_operand:SI 2 "register_operand" "0"))
++	(mem:TI (match_operand:SI 3 "register_operand" "1")))
++   (set (match_operand:SI 0 "register_operand" "=a")
++	(plus:SI (match_dup 2) (const_int 16)))
++   (set (match_operand:SI 1 "register_operand" "=a")
++	(plus:SI (match_dup 3) (const_int 16)))]
++  "TARGET_MOVE16"
++  "move16 (%1)+,(%0)+")
++
++(define_insn "m68080_clr16"
++  [(set (mem:TI (match_operand:SI 1 "register_operand" "0")) (const_int 0))
++   (set (match_operand:SI 0 "register_operand" "=a")
++	(plus:SI (match_dup 1) (const_int 16)))]
++  "TARGET_MOVE16"
++  "clr16 (%0)+")
++
+ ;; Argument 0 is the destination
+ ;; Argument 1 is the source
+ ;; Argument 2 is the length
+--- a/gcc/config/m68k/m68k.opt
++++ b/gcc/config/m68k/m68k.opt
+@@ -80,6 +80,10 @@
+ m68080
+ Target RejectNegative Alias(mcpu=, 68080)
+ Generate code for a 68080.
++
++mmove16
++Target Report Var(m68k_move16_option) Init(1)
++Copy and clear blocks with the move16 and clr16 instructions of the 68080 (core 12893 and later).
+ 
+ mmove3q
+ Target Report Var(m68k_move3q_option) Init(0)
+--- a/gcc/doc/invoke.texi
++++ b/gcc/doc/invoke.texi
+@@ -806,7 +806,7 @@
+ -mno-short  -mhard-float  -m68881  -msoft-float  -mpcrel @gol
+ -mnew-fpu  -mnew-fpu-strict  -mnew-fpu-regs=@var{n}  -mnew-fpu-features=@var{mask} @gol
+ -mnew-data-regs=@var{n} @gol
+--mprivate-regparm @gol
++-mprivate-regparm  -mno-move16 @gol
+ -malign-int  -mstrict-align  -msep-data  -mno-sep-data @gol
+ -mshared-library-id=n  -mid-shared-library  -mno-id-shared-library @gol
+ -mxgot -mno-xgot}
+@@ -17232,6 +17232,14 @@
+ Do not use this option for interrupt handlers, nor for any function called from
+ one: nothing saves @code{d8} and up there, and the interrupted program would lose
+ its values.
++
++@item -mmove16
++@itemx -mno-move16
++@opindex mmove16
++@opindex mno-move16
++Copy and clear blocks of a known size with the @code{move16} and @code{clr16}
++instructions of the 68080.  This is the default with @option{-m68080}.  Use
++@option{-mno-move16} for programs that must run on cores before 12893.
+ 
+ @item -mprivate-regparm
+ @itemx -mno-private-regparm
+--- a/gcc/gcse.c
++++ b/gcc/gcse.c
+@@ -1372,6 +1372,15 @@
+   else if (GET_CODE (pat) == CALL)
+     hash_scan_call (pat, insn, table);
+ 
++  /* m68k move16 and clr16 write memory and step their pointers.  When nothing
++     uses the pointers after it, single_set gives the write, and deleting the
++     redundant step would delete the write as well.  */
++  else if (GET_CODE (pat) == PARALLEL
++	   && GET_CODE (XVECEXP (pat, 0, 0)) == SET
++	   && MEM_P (SET_DEST (XVECEXP (pat, 0, 0)))
++	   && GET_MODE (SET_DEST (XVECEXP (pat, 0, 0))) == TImode)
++    return;
++
+   else if (GET_CODE (pat) == PARALLEL)
+     for (i = 0; i < XVECLEN (pat, 0); i++)
+       {

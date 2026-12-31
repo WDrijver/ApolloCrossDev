@@ -317,8 +317,11 @@ apply_patch m68k-new-data-regs.patch
 apply_patch bbb-cmp-same-register-fix.patch
 # reload: an argument of a call in a register could get lost
 apply_patch reload-call-argument-fix.patch
+# move16 and clr16 for block copies and clears with -m68080
+apply_patch m68k-68080-move16.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-data-regs.patch
+apply_patch binutils-68080-clr16.patch
 
 # Apply Patches for ISL
 echo -e "\e[0m\e[36mApplying Patches for ISL"

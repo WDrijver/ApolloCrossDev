@@ -25,6 +25,9 @@ The progress tracker for the toolchain. Keep it current.
       #67, #68, #69, #70, #73), found with random programs compared with the host. Programs built with an
       older compiler can have them. To rebuild: ApolloOS R10, RHLOS, ApolloPDF,
       sagasd.device.
+- [x] `move16` and `clr16` for copies and clears of a known size of 16 bytes and
+      more with `-m68080` (`-mno-move16` for older cores). Measured on cores 13067
+      and 13074: 64 bytes copied in 10 cycles, was 34.
 - [x] 68080 pipeline model, FPU latencies and `dbra` counter (PR #60), and up to 32
       FPU registers with `-mnew-fpu-regs=32` (PR #61, #62; default 8). POV-Ray is
       about 1.6 % faster.

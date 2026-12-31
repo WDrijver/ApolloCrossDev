@@ -1,0 +1,15 @@
+m68k: CLR16 of the 68080 in the assembler and the disassembler.
+
+"clr16 (a0)+" clears 16 bytes at any alignment. Encoding from the core
+developer's decoder sheet: $0E40 + effective address, $081E.
+
+--- a/opcodes/m68k-opc.c
++++ b/opcodes/m68k-opc.c
+@@ -255,6 +255,7 @@
+ #undef SCOPE_PAGE
+ #undef SCOPE_ALL
+ 
++{"clr16", 4,	two(0x0e40, 0x081e), two(0xffc0, 0xffff), "~s", m68080 },	// 68080 APOLLO
+ {"clrb", 2,	one(0041000),	one(0177700), "$s", m68000up | mcfisa_a },
+ {"clrw", 2,	one(0041100),	one(0177700), "$s", m68000up | mcfisa_a },
+ {"clrl", 2,	one(0041200),	one(0177700), "$s", m68000up | mcfisa_a },
