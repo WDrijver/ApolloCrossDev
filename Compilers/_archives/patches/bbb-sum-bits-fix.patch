@@ -1,0 +1,48 @@
+bbb-opts: after an addition, the bits which can be set were wrong.
+
+track_regs keeps a mask of the bits which can be set in each register. For a sum
+it used ((a | b) << 1) | 1, which loses bits: for a value with the bits $ff00 plus 1
+it gave $1fe01, without bit 8. An and.l #511 behind it then seemed to leave less than
+9 bits, and opt_elim_dead_assign2 deleted a clr.l in front of a move.b:
+
+    and.l #511,d1
+    move.w (a0,d1.l*2),a1
+    clr.l d1                        (deleted)
+    move.b d3,d1
+
+A carry can set every bit from the lowest one to one above the highest.
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -4873,7 +4873,22 @@
+     }
+ }
+ 
++/* The bits which can be set in the sum of two values with the bits A and B: a
++   carry can go from the lowest bit to one above the highest.  */
+ static unsigned
++sum_mask (unsigned a, unsigned b)
++{
++  unsigned m = a | b;
++
++  if (!a || !b)
++    return m;
++  unsigned low = m & -m;
++  for (int i = 1; i < 32; i <<= 1)
++    m |= m >> i;
++  return (m | (m << 1)) & -low;
++}
++
++static unsigned
+ track_regs ()
+ {
+ // reset visited flags
+@@ -5061,7 +5076,7 @@
+ 			track->setMask(dregno, mask | dmask, ii.get_mode());
+ 		      }
+ 		      else if (ii.get_src_op() == PLUS) {
+-			track->setMask(dregno, ((mask | dmask) << 1) | 1, ii.get_mode());
++			track->setMask(dregno, sum_mask (mask, dmask), ii.get_mode());
+ 		      }
+ 		    }
+ 		}

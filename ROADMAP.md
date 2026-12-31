@@ -4,7 +4,7 @@ The progress tracker for the toolchain. Keep it current.
 
 ## Status
 
-- GCC-6.50-Dev is the recommended compiler; fixes through PR #69
+- GCC-6.50-Dev is the recommended compiler; fixes through PR #70
   (2026-12-31). Joined Apollo Projects on 2026-12-12.
 
 ## Open items
@@ -21,8 +21,8 @@ The progress tracker for the toolchain. Keep it current.
       `libgcc-unwind-fpu-regs-fix`, `dwarf2out-eh-frame-align-fix`). C++ code
       must be compiled again. Stable and Base probably have the same faults:
       not checked.
-- [x] Wrong code: nineteen faults and two compiler crashes corrected (PR #64, #65,
-      #67, #68, #69), found with random programs compared with the host. Programs built with an
+- [x] Wrong code: twenty-two faults and two compiler crashes corrected (PR #64, #65,
+      #67, #68, #69, #70), found with random programs compared with the host. Programs built with an
       older compiler can have them. To rebuild: ApolloOS R10, RHLOS, ApolloPDF,
       sagasd.device.
 - [x] 68080 pipeline model, FPU latencies and `dbra` counter (PR #60), and up to 32
