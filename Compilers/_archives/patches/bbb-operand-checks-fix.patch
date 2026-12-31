@@ -1,22 +1,32 @@
-m68k: bbb-opts: read and write only the operands an expression has.
+m68k: read and write only the operands an expression has.
 
+Found with a build of today's compiler with --enable-checking=rtl,gc, on all C files
+of ApolloOS R10. Each of these used memory that belongs to something else, so what
+happened depended on the computer: mostly nothing, on x86-64 Linux a segmentation
+fault or "internal compiler error: in m68k_output_movem" in clib2's stdio_file_init.c.
+
+bbb-opts.c:
 1. patch_mem_offsets, used when a post-increment shortens the offsets behind it,
    changed the address of every memory operand of an insn, also of those without
    the register. For a fixed address, (mem (const (plus (symbol) 4))), it wrote a
-   second operand into the CONST, which has one: the next object in memory was
-   overwritten. What happened then depended on the memory: nothing, a segmentation
-   fault, or "internal compiler error: in m68k_output_movem". On x86-64 Linux the
-   build of clib2's stdio_file_init.c with -Os stopped there. Now only
-   (plus (reg) (number)) with that register changes, and there must be exactly one;
-   otherwise there is no post-increment. An address "register + symbol" keeps its
-   symbol.
+   second operand into the CONST, which has one, and so damaged the next object.
+   Now only (plus (reg) (number)) with that register changes, and there must be
+   exactly one; otherwise there is no post-increment.
+2. track_regs took the width of a bit field from a register number when the width
+   is in a register. "bfextu d0{#0:d1},d2" then seemed to give one bit. Wrong code
+   was possible.
+3. opt_elim_dead_assign added a register note to a deleted insn, which has no room
+   for it.
+4. fledder took the name of a SYMBOL_REF for an expression. fledder and
+   make_post_inc read a COMPARE as if it were a SET.
+5. get_src_mem_regno and the three like it took a register number out of a POST_INC.
+6. opt_propagate_moves used "return" as a label; opt_reg_rename, track_regs,
+   try_auto_inc and opt_shrink_stack_frame read the pattern of labels and deleted insns.
 
-2. fledder took operand 0 of a SYMBOL_REF, the text of its name, for an expression,
-   and read the operands of a COMPARE and of other codes as those of a SET.
+m68k.md: three peepholes took a register number out of a SUBREG.
+reload.c: the address space of something that is no MEM.
 
-3. get_src_mem_regno and the three like it took a register number out of a POST_INC.
-
-Found with --enable-checking=rtl,gc.
+The code of all 5609 C files of ApolloOS R10 is the same as before.
 
 diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
 --- a/gcc/bbb-opts.c
@@ -72,7 +82,22 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  
    /* return bits for alternate free registers. */
    unsigned
-@@ -1580,25 +1587,34 @@
+@@ -1501,11 +1508,12 @@
+     set = SET_SRC(set);
+   rtx mem;
+ 
++  /* A SET or a COMPARE.  */
+   if (get_dst_mem_regno () == regno)
+-    mem = SET_DEST(set);
++    mem = XEXP(set, 0);
+   else
+     {
+-      mem = SET_SRC(set);
++      mem = XEXP(set, 1);
+       if (!MEM_P(mem))
+ 	{
+ 	  const char * format = GET_RTX_FORMAT(GET_CODE(mem));
+@@ -1580,25 +1588,34 @@
    return newpat;
  }
  
@@ -112,7 +137,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  }
  
  void
-@@ -1629,7 +1645,7 @@
+@@ -1629,7 +1646,7 @@
    else if (get_src_mem_regno () == regno)
      {
        int offset = get_src_mem_addr() - size * addend;
@@ -121,7 +146,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        if (offset == 0)
  	src_mem_addr = 0;
        else
-@@ -1638,7 +1654,7 @@
+@@ -1638,7 +1655,7 @@
    if (get_dst_mem_regno () == regno)
      {
        int offset = get_dst_mem_addr() - size * addend;
@@ -130,7 +155,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        if (offset == 0)
  	dst_mem_addr = 0;
        else
-@@ -1670,10 +1686,13 @@
+@@ -1670,10 +1687,13 @@
    if (is_compare ())
      set = SET_SRC(set);
  
@@ -148,7 +173,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
  
    return !insn_invalid_p (test, 0);
  }
-@@ -1973,8 +1992,10 @@
+@@ -1973,8 +1993,10 @@
      {
        compare = true;
        set = src;
@@ -161,7 +186,7 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
      }
  
    if (GET_CODE(dst) == STRICT_LOW_PART || GET_CODE(dst) == SUBREG)
-@@ -2018,6 +2039,9 @@
+@@ -2018,6 +2040,9 @@
  	      fledder_src_mem (operand);
  	    }
  	}
@@ -171,3 +196,118 @@ diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
        src = XEXP(src, 0);
      }
  
+@@ -3208,6 +3233,8 @@
+ //	      }
+ 
+ 	      rtx_insn * insn = rr.get_insn ();
++	      if (!INSN_P(insn))
++		continue;
+ 
+ 	      /* get rename modes. */
+ 	      regs.clear();
+@@ -3388,7 +3415,7 @@
+ 	  if (label != current_label)
+ 	    {
+ 	      /* collect the labels for a later check if a fixup is possible. */
+-	      if (LABEL_NUSES(label) == 1 && BARRIER_P(PREV_INSN (label)))
++	      if (label && LABEL_P(label) && LABEL_NUSES(label) == 1 && BARRIER_P(PREV_INSN (label)))
+ 		jump_out.push_back (label);
+ 	      else
+ 		current_label = 0;
+@@ -4705,7 +4732,7 @@
+       for (unsigned index = 0; index < infos->size (); ++index)
+ 	{
+ 	  insn_info & ii = (*infos)[index];
+-	  if (ii.in_proepi () != IN_CODE)
++	  if (ii.in_proepi () != IN_CODE || !INSN_P(ii.get_insn ()))
+ 	    continue;
+ 
+ 	  rtx pattern = PATTERN (ii.get_insn ());
+@@ -5027,6 +5054,9 @@
+ 	      // unconditional jump
+ 	      break;
+ 	    }
++
++	  if (!INSN_P(ii.get_insn ()))
++	    continue;
+ 
+ 	  if (!set)
+ 	    {
+@@ -5096,7 +5126,11 @@
+ 		    }
+ 		}
+ 	      else if (ii.get_src_op() == ZERO_EXTRACT) {
+-		  unsigned mask = (1 << INTVAL(XEXP(SET_SRC(set), 1))) - 1;
++		  /* The width can also be in a register: then every bit can be set.  */
++		  rtx width = XEXP(SET_SRC(set), 1);
++		  unsigned mask = 0xffffffff;
++		  if (CONST_INT_P(width) && INTVAL(width) > 0 && INTVAL(width) < 32)
++		    mask = (1u << INTVAL(width)) - 1;
+ 		  track->setMask(dregno, mask, ii.get_mode());
+ 	      }
+ 	      else if (ii.get_src_op() == LSHIFTRT || ii.get_src_op() == ASHIFT)
+@@ -5260,7 +5294,7 @@
+ 
+       if (ii.is_compare ())
+ 	{
+-	  if (blocked_regno == FIRST_PSEUDO_REGISTER && ii.get_dst_reg())
++	  if (blocked_regno == FIRST_PSEUDO_REGISTER && ii.get_dst_reg() && INSN_P(ii.get_insn ()))
+ 	    {
+ 	      unsigned lmask = ii.get_track_var()->getMask(ii.get_dst_regno());
+ 	      if (lmask != 0xffffffff)
+@@ -5811,6 +5845,10 @@
+ 		return 0;
+ 	    break;
+ 	  }
++
++	  // a deleted insn
++	  if (!INSN_P(jj.get_insn ()))
++	    continue;
+ 
+ 	  // abort if a parallel insn is touched.
+ 	  if (GET_CODE(PATTERN(jj.get_insn())) == PARALLEL && (jj.is_def(regno) || jj.is_myuse(regno)))
+diff --git a/gcc/config/m68k/m68k.md b/gcc/config/m68k/m68k.md
+--- a/gcc/config/m68k/m68k.md
++++ b/gcc/config/m68k/m68k.md
+@@ -8667,7 +8667,7 @@
+         (call (mem (match_dup 0))
+               (match_operand 5 "const_int_operand")))]
+   "reload_completed && 
+-   INTVAL(operands[2]) < 0x8000 && INTVAL(operands[2]) > -0x7fff && REGNO(operands[1]) > 7
++   INTVAL(operands[2]) < 0x8000 && INTVAL(operands[2]) > -0x7fff && REG_P (operands[1]) && REGNO(operands[1]) > 7
+ && peep2_reg_dead_p (2, operands[0])
+   "
+   [
+@@ -9074,7 +9074,7 @@
+ 		                          (const_int 1)
+ 				                  (match_operand 3 "const_int_operand" ""))
+ 				 (const_int 0)))]
+-  "REGNO (operands[0]) == REGNO (operands[2])
++  "REG_P (operands[0]) && REG_P (operands[2]) && REGNO (operands[0]) == REGNO (operands[2])
+   && ((GET_CODE (XEXP (operands[1], 0)) == PLUS 
+     && REG_P (XEXP (XEXP (operands[1], 0), 0))
+     && CONST_INT_P (XEXP (XEXP (operands[1], 0), 1))) 
+@@ -9114,7 +9114,8 @@
+ 		                          (const_int 1)
+ 				                  (match_operand 3 "const_int_operand" ""))
+ 				 (const_int 0)))]
+-  "DATA_REG_P (operands[1]) && peep2_reg_dead_p (2, operands[0]) && REGNO (operands[0]) == REGNO (operands[2])"
++  "DATA_REG_P (operands[1]) && REG_P (operands[0]) && REG_P (operands[2])
++   && peep2_reg_dead_p (2, operands[0]) && REGNO (operands[0]) == REGNO (operands[2])"
+   [(set (cc0)
+ 		(compare (zero_extract:SI (match_dup 1) (const_int 1) (match_dup 3)) 
+ 				 (const_int 0)))]
+diff --git a/gcc/reload.c b/gcc/reload.c
+--- a/gcc/reload.c
++++ b/gcc/reload.c
+@@ -4906,7 +4906,9 @@
+ 		      rtx *loc, int opnum, enum reload_type type,
+ 		      int ind_levels, rtx_insn *insn)
+ {
+-  addr_space_t as = memrefloc? MEM_ADDR_SPACE (*memrefloc)
++  /* An address inside an address: *MEMREFLOC is not always a MEM.  */
++  addr_space_t as = memrefloc && MEM_P (*memrefloc)
++			     ? MEM_ADDR_SPACE (*memrefloc)
+ 			     : ADDR_SPACE_GENERIC;
+   int regno;
+   int removed_and = 0;

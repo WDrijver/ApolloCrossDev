@@ -1,0 +1,32 @@
+sched: the note for the start of the epilogue needs a real insn.
+
+remove_notes keeps "the epilogue starts here" as a register note on the next insn. When
+another note follows, that of a basic block for example, it wrote the register note into
+that note, which has no room for it: the next object in memory was damaged.
+
+diff --git a/gcc/haifa-sched.c b/gcc/haifa-sched.c
+--- a/gcc/haifa-sched.c
++++ b/gcc/haifa-sched.c
+@@ -4240,10 +4240,18 @@
+ 	case NOTE_INSN_EPILOGUE_BEG:
+ 	  if (insn != tail)
+ 	    {
+-	      remove_insn (insn);
+-	      add_reg_note (next, REG_SAVE_NOTE,
+-			    GEN_INT (NOTE_INSN_EPILOGUE_BEG));
+-	      break;
++	      /* Another note can follow, that of a basic block for example.
++		 Notes have no register notes: use the next real insn.  */
++	      rtx_insn *real = next;
++	      while (real != next_tail && !INSN_P (real))
++		real = NEXT_INSN (real);
++	      if (real != next_tail)
++		{
++		  remove_insn (insn);
++		  add_reg_note (real, REG_SAVE_NOTE,
++				GEN_INT (NOTE_INSN_EPILOGUE_BEG));
++		  break;
++		}
+ 	    }
+ 	  /* FALLTHRU */
+ 

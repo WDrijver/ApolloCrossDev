@@ -99,6 +99,16 @@ echo -e -n "\e[0m\e[36mClone Repos (>1 min)\e[0m\e[36m\n"
 # -k: a repository gone upstream (vbcc's master branch, 2026-10) no longer stops the others
 make update -k $CPU NDK=3.2 PREFIX=$PREFIX >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
+# Aminet can be down (502 on 2026-12-31): then the NDK is an empty file. Two mirrors have the same one.
+NDK_LHA=$SOURCES/amiga-gcc/download/NDK3.2.lha
+for m in https://ftp.fau.de/aminet http://mirrors.xmission.com/aminet; do
+  [ -s "$NDK_LHA" ] && break
+  wget -O "$NDK_LHA" $m/dev/misc/NDK3.2.lha 2>>$LOGFILES/part4_err.log
+  sha256sum "$NDK_LHA" | grep -q ^96cabd4ad683dced632e147bf86dee0f50dcb1254386216c25c362916a6409bb || rm -f "$NDK_LHA"
+done
+[ -s "$NDK_LHA" ] || rm -f "$NDK_LHA"
+need "4. Download the NDK" $LOGFILES/part4_err.log "$NDK_LHA"
+
 for r in gcc binutils newlib-cygwin libnix clib2 ira; do
   need "4. Clone Repos" $LOGFILES/part4_err.log $SOURCES/amiga-gcc/projects/$r/.git
 done
@@ -324,6 +334,7 @@ apply_patch m68k-68080-move16.patch
 apply_patch m68k-arg-reg-number-fix.patch
 # Operands an expression does not have (compiler crash on Linux)
 apply_patch bbb-operand-checks-fix.patch
+apply_patch sched-epilogue-note-fix.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-data-regs.patch
 apply_patch binutils-68080-clr16.patch
