@@ -1,0 +1,27 @@
+reload: an argument of a call in a register could get lost.
+
+An argument that the call takes in an address register can be calculated in a
+data register: reload then adds a move to the address register before the call.
+When a later instruction writes the same address register through the same data
+register, delete_output_reload removes that first move if nothing uses the
+register in between. It looked only at the pattern of the instructions. The
+registers of the arguments of a call are not there, but in
+CALL_INSN_FUNCTION_USAGE. So the move was removed and the function got an old
+value. Needs arguments in registers (-mregparm, or -mprivate-regparm, which is
+on for the 68080).
+
+--- a/gcc/reload1.c
++++ b/gcc/reload1.c
+@@ -9065,6 +9065,12 @@
+     {
+       if (NOTE_INSN_BASIC_BLOCK_P (i1))
+ 	return;
++      /* A call also uses the registers of its arguments, and they are not in
++	 its pattern.  */
++      if (CALL_P (i1) && regno < FIRST_PSEUDO_REGISTER)
++	for (k = 0; k < nregs; k++)
++	  if (find_regno_fusage (i1, USE, regno + k))
++	    return;
+       if ((NONJUMP_INSN_P (i1) || CALL_P (i1))
+ 	  && refers_to_regno_p (regno, regno + nregs, PATTERN (i1), NULL))
+ 	{

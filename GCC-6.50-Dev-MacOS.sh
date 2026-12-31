@@ -336,6 +336,8 @@ apply_patch bbb-add-move-index-fix.patch
 apply_patch m68k-new-data-regs.patch
 # Bebbo's passes: a register compared with itself lost its value
 apply_patch bbb-cmp-same-register-fix.patch
+# reload: an argument of a call in a register could get lost
+apply_patch reload-call-argument-fix.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-data-regs.patch
 
