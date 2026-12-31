@@ -1,0 +1,118 @@
+bbb-opts: a mask was deleted together with the clear it relied on.
+
+opt_elim_dead_assign deletes an and.l when the register's upper bits are
+known to be zero already, mostly because of an earlier clr.l followed by a
+move.b or move.w. For the later passes that move sets the whole register, so
+they then deleted the clr.l as dead, and the upper bits held rubbish:
+
+    clr.l d0                        (deleted)
+    move.b (a2)+,d0
+    and.b #15,d0
+    and.l #15,d0                    (deleted)
+
+Before the mask goes, the byte and word sets that reach it are now marked as
+sets of the low part only. moveq with a small constant clears the upper bits
+itself and becomes a set of the whole register.
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -5130,7 +5130,88 @@
+   (*infos)[index + 1].clear_visited();
+   update_insn_infos ();
+ }
++
++/* The and with MASK at INDEX is about to go: it relies on the upper bits of
++   REGNO as an earlier insn left them, mostly an earlier clear.  A byte or
++   word set of REGNO keeps the upper bits, but for the later passes it is a
++   set of the whole register, and they delete the clear as dead.  Make the
++   sets of this kind that reach INDEX STRICT_LOW_PART.  Return false if one
++   of them can't be changed.  */
++static bool
++keep_upper_bits (unsigned regno, unsigned index, unsigned mask)
++{
++  auto_vec<rtx_insn *> found;
++  auto_vec<unsigned> todo;
++  std::vector<bool> done (infos->size (), false);
++
++  todo.safe_push (index);
++  while (!todo.is_empty ())
++    {
++      /* Look at the insns before POS.  */
++      unsigned pos = todo.pop ();
++      while (pos-- > 0 && !done[pos])
++	{
++	  insn_info & ii = (*infos)[pos];
++	  rtx_insn * insn = ii.get_insn ();
+ 
++	  done[pos] = true;
++	  if (ii.is_label ())
++	    {
++	      bool known = false;
++	      for (j2l_iterator k = jump2label->begin (); k != jump2label->end (); ++k)
++		if (k->second == pos)
++		  {
++		    known = true;
++		    todo.safe_push (k->first);
++		  }
++	      /* Reached in another way: a caught exception, a stored address.  */
++	      if (!known && LABEL_P (insn) && LABEL_NUSES (insn) > 0)
++		return false;
++	      continue;
++	    }
++	  if (!insn || !INSN_P (insn))
++	    continue;
++	  if (JUMP_P (insn))
++	    {
++	      /* Nothing falls through an unconditional jump.  */
++	      if (any_uncondjump_p (insn) || ANY_RETURN_P (PATTERN (insn))
++		  || tablejump_p (insn, NULL, NULL))
++		break;
++	      continue;
++	    }
++	  if (!ii.is_def (regno))
++	    continue;
++
++	  rtx set = single_set (insn);
++	  if (!set || !REG_P (SET_DEST (set)) || REGNO (SET_DEST (set)) != regno)
++	    continue;
++	  if (GET_MODE_SIZE (GET_MODE (SET_DEST (set))) >= 4)
++	    break;
++	  if (!reg_overlap_mentioned_p (SET_DEST (set), SET_SRC (set)))
++	    found.safe_push (insn);
++	}
++    }
++
++  unsigned i;
++  rtx_insn * insn;
++  FOR_EACH_VEC_ELT (found, i, insn)
++    {
++      rtx set = single_set (insn);
++      rtx src = SET_SRC (set);
++
++      /* moveq clears the upper bits as well, right if they are all zero.  */
++      if ((mask & ~GET_MODE_MASK (GET_MODE (SET_DEST (set)))) == 0
++	  && CONST_INT_P (src) && IN_RANGE (INTVAL (src), 0, 127) && DATA_REGNO_P (regno)
++	  && validate_unshare_change (insn, &PATTERN (insn),
++				      gen_rtx_SET (gen_rtx_REG (SImode, regno), src), false))
++	continue;
++      if (!validate_unshare_change (insn, &SET_DEST (set),
++				    gen_rtx_STRICT_LOW_PART (VOIDmode, SET_DEST (set)), false))
++	return false;
++    }
++  return true;
++}
++
+ /*
+  * Some optimizations (e.g. propagate_moves) might result into an unused assignment behind the loop.
+  * delete those insns.
+@@ -5248,7 +5329,9 @@
+ 		    }
+ //printf("%d: and 0x%x, %s : 0x%x\n", index, nmask, reg_names[ii.get_dst_regno ()], lmask);
+ //debug(ii.get_insn());
+-		  if ((lmask & nmask) == lmask)
++		  if ((lmask & nmask) == lmask
++		      && (GET_MODE_SIZE(ii.get_mode()) < 4
++			  || keep_upper_bits (ii.get_dst_regno (), index, nmask)))
+ 		    {
+ 		      log ("(e) %d: eliminate superfluous 'and' to %s  %08x->%08x\n",
+ 			   index, reg_names[ii.get_dst_regno ()], lmask, nmask);
