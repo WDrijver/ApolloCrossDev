@@ -6,6 +6,11 @@ Apollo 68080: TEX in the layout of the decoder sheet, and REX (new).
 Both move one byte, so .b is the only size. The old form with five operands
 (tex.b/.w/.l An,Ax,Ay,#width,Dn) is gone: the decoder sheet doesn't have it.
 
+The third word depends on the core. This is the form of the decoder sheet:
+right on core 13083 and newer, WRONG on core 13067 (it needs bits 15 and 3 set,
+$C00B instead of $4003, and takes Y from a data register otherwise), untested
+on core 13062 (only $C00B was tested there).
+
 --- a/cpus/m68k/cpu.h
 +++ b/cpus/m68k/cpu.h
 @@ -292,6 +292,7 @@
@@ -26,13 +31,14 @@ Both move one byte, so .b is the only size. The old form with five operands
  
 --- a/cpus/m68k/cpu.c
 +++ b/cpus/m68k/cpu.c
-@@ -1656,7 +1656,30 @@
+@@ -1656,7 +1656,31 @@
      }
    }
  
 -  if (reqflags & OTF_DATA) {
 +  if (reqflags & OTF_TEXEA) {
-+    /* Apollo TEX/REX: (An,Ax,Ay*Dm) */
++    /* Apollo TEX/REX: (An,Ax,Ay*Dm). Third word as in the decoder sheet:
++       right on core 13083 and newer, wrong on 13067, untested on 13062 */
 +    static const char sep[] = "(,,*";
 +    signed char r[4];
 +
@@ -58,7 +64,7 @@ Both move one byte, so .b is the only size. The old form with five operands
      /* a data definition */
      op->mode = MODE_Extended;
      op->reg = REG_Immediate;
-@@ -5340,19 +5363,6 @@
+@@ -5340,19 +5364,6 @@
              case SIZE_WORD:     *(dbstart+2) |= 0x10; break;
              case SIZE_DOUBLE:   *(dbstart+2) |= 0x14; break;
              case SIZE_BYTE:     *(dbstart+2) |= 0x18; break;
