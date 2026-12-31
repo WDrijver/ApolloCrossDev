@@ -311,6 +311,10 @@ apply_patch bbb-elim-and-upper-bits-fix.patch
 apply_patch bbb-sum-bits-fix.patch
 # Bebbo's passes: a store with an index register lost the index
 apply_patch bbb-add-move-index-fix.patch
+# D8-D31 of the 68080 (-mnew-data-regs=32), off by default. See the patches' headers
+apply_patch m68k-new-data-regs.patch
+cd $SOURCES/amiga-gcc/projects/binutils
+apply_patch binutils-68080-data-regs.patch
 
 # Apply Patches for ISL
 echo -e "\e[0m\e[36mApplying Patches for ISL"

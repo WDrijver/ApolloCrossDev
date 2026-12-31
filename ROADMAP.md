@@ -36,7 +36,10 @@ The progress tracker for the toolchain. Keep it current.
 - [x] Parameters in registers for functions that are private to one file:
       `-mprivate-regparm`, default for the 68080 (PR #68). POV-Ray is 2.8 %
       faster (average over 5 function orders, core 13074).
-- [ ] Use D8-D31.
+- [x] D8-D31 as scratch registers for 32-bit values: `-mnew-data-regs=32`, off by
+      default (8). Never for interrupt code. ApolloTube's decoder is 1.0 to 1.6 %
+      faster (three films, core 13067), POV-Ray is not faster (0.3 % slower, average
+      over 5 function orders).
 - [ ] POV-Ray crashed once on a V4 in a build with an earlier version of the FPU
       patches (illegal instruction while memory was freed). Not explained, and
       not seen again.

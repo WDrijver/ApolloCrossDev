@@ -1,0 +1,2238 @@
+m68k: -mnew-data-regs=N, use of D8-D31 of the 68080. The default is 8: off.
+
+D8-D31 are scratch registers for values of up to 32 bits: nothing is kept in them over a
+call. The operating system has to save them at a task switch. Nothing saves them at an
+interrupt, so interrupt code must be compiled without the option; the interrupt
+attributes give an error with it.
+
+An instruction with one of them has a BANK prefix, 2 bytes. So the allocator (IRA) first
+works as if they were not there, and then gives them to the values it left on the stack,
+when 3/4 of the price of the memory accesses is more than the change costs. A target says
+which registers are given out late with IRA_LATE_HARD_REG_P and IRA_CLASS_LATE_REGS_NUM.
+Without these two macros, and with 8 registers, nothing changes in the allocator.
+
+They work in most integer instructions with a data register, but not in addresses, in
+bit fields, as a pair of 64 bits, in movem, or in asm statements.
+
+Needs binutils-68080-data-regs.patch.
+
+Checked without the option: 5,603 files of ApolloOS R10. The output is the same, except
+for 6 files where equal choices fall the other way, because all pseudo registers now have
+a number that is 24 higher.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -598,6 +598,9 @@
+     clear (SImode, 9, index);
+     clear (SImode, 16, index);
+     clear (SImode, 17, index);
++    for (int i = FP8_REG; i <= D31_REG; ++i)
++      if (!fixed_regs[i])
++	clear (SImode, i, index);
+   }
+ 
+   void
+@@ -1728,7 +1731,7 @@
+       mark_def (9);
+       mark_def (16);
+       mark_def (17);
+-      for (int i = FP8_REG; i <= FP31_REG; ++i)
++      for (int i = FP8_REG; i <= D31_REG; ++i)
+ 	if (!fixed_regs[i])
+ 	  mark_def (i);
+       /* also mark all registers as not renamable */
+@@ -4971,7 +4974,8 @@
+ 	    track->clear (ii.get_mode (), dregno, index);
+ 
+ 	  // a byte or word insn may change the rest of the register too
+-	  if (dregno >= 0 && dregno < 16 && !keeps_upper_bits (ii))
++	  if (dregno >= 0 && (dregno < 16 || EDATA_REGNO_P (dregno))
++	      && !keeps_upper_bits (ii))
+ 	    track->setMask (dregno, 0xffffffff, SImode);
+ 
+ 	  if (ii.is_call ())
+@@ -5753,6 +5757,9 @@
+ 	  insn_info & jj = (*infos)[pos];
+ 
+ 	  // do not auto_inc over calls for d0/d1/a0/a1/a7
++	  if (jj.is_call() && regno < FIRST_PSEUDO_REGISTER
++	      && call_used_regs[regno] && regno >= 16)
++	    return 0;
+ 	  if (jj.is_call() && regno < 16 && ((1 << regno) & ( (1<<15)|(1<<9)|(1<<8)|(1<<1)|(1<<0) )) != 0)
+ 	    return 0;
+ 
+diff --git a/gcc/config/m68k/constraints.md b/gcc/config/m68k/constraints.md
+--- a/gcc/config/m68k/constraints.md
++++ b/gcc/config/m68k/constraints.md
+@@ -23,6 +23,9 @@
+ (define_register_constraint "d" "DATA_REGS"
+   "Data register.")
+ 
++(define_register_constraint "e" "m68k_new_data_regs > 8 ? ALL_DATA_REGS : DATA_REGS"
++  "Data register, D8-D31 of the 68080 with -mnew-data-regs included.")
++
+ (define_register_constraint "f" "TARGET_HARD_FLOAT ? FP_REGS : NO_REGS"
+   "Floating point register.")
+ 
+diff --git a/gcc/config/m68k/m68k-protos.h b/gcc/config/m68k/m68k-protos.h
+--- a/gcc/config/m68k/m68k-protos.h
++++ b/gcc/config/m68k/m68k-protos.h
+@@ -103,6 +103,10 @@
+ #endif
+ extern enum reg_class m68k_secondary_reload_class (enum reg_class,
+ 						   machine_mode, rtx);
++extern enum reg_class m68k_secondary_input_reload_class (enum reg_class,
++						   machine_mode, rtx);
++extern enum reg_class m68k_secondary_output_reload_class (enum reg_class,
++						   machine_mode, rtx);
+ extern enum reg_class m68k_preferred_reload_class (rtx, enum reg_class);
+ extern int flags_in_68881 (void);
+ extern void m68k_expand_prologue (void);
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -80,7 +80,13 @@
+   ADDR_REGS,
+   FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS,
+   FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS,
+-  FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS
++  FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS, FP_REGS,
++  EDATA_REGS, EDATA_REGS, EDATA_REGS, EDATA_REGS,
++  EDATA_REGS, EDATA_REGS, EDATA_REGS, EDATA_REGS,
++  EDATA_REGS, EDATA_REGS, EDATA_REGS, EDATA_REGS,
++  EDATA_REGS, EDATA_REGS, EDATA_REGS, EDATA_REGS,
++  EDATA_REGS, EDATA_REGS, EDATA_REGS, EDATA_REGS,
++  EDATA_REGS, EDATA_REGS, EDATA_REGS, EDATA_REGS
+ };
+ 
+ 
+@@ -701,6 +707,11 @@
+ #endif
+     }
+ 
++  if (!IN_RANGE (m68k_new_data_regs, 8, 32))
++    error ("-mnew-data-regs= needs a number from 8 to 32");
++  else if (m68k_new_data_regs > 8 && !TARGET_68080)
++    error ("-mnew-data-regs= needs -m68080");
++
+   if (m68k_new_fpu_option)
+     {
+       if (!TARGET_68080)
+@@ -961,6 +972,10 @@
+       error ("interrupt_thread is available only on fido");
+       *no_add_attrs = true;
+     }
++
++  /* Nothing saves D8-D31 at an interrupt.  */
++  if (m68k_new_data_regs > 8)
++    error ("%qE attribute: interrupt code needs -mnew-data-regs=8", name);
+ 
+   return NULL_TREE;
+ }
+@@ -1212,6 +1227,14 @@
+ {
+   HOST_WIDE_INT fsize_with_regs;
+   rtx limit, src, dest;
++
++  if (m68k_get_function_kind (current_function_decl) == m68k_fk_interrupt_handler)
++    for (int regno = D8_REG; regno <= D31_REG; regno++)
++      if (df_regs_ever_live_p (regno))
++	{
++	  error ("%<-mnew-data-regs=%> can%'t be used for an interrupt function");
++	  break;
++	}
+ 
+   m68k_compute_frame_layout ();
+ 
+@@ -5571,7 +5594,9 @@
+ }
+ 
+ /* Implement TARGET_MD_ASM_ADJUST.  An asm with an FP register operand can hold
+-   68881 instructions, which know only FP0-FP7: keep the others away.  */
++   68881 instructions, which know only FP0-FP7: keep the others away.
++   Every asm can call a library or use AMMX, and does not name D8-D31 as
++   changed then: keep no value in them.  */
+ static rtx_insn *
+ m68k_md_asm_adjust (vec<rtx> &outputs, vec<rtx> &inputs,
+ 		    vec<const char *> &constraints, vec<rtx> &clobbers,
+@@ -5581,6 +5606,21 @@
+   int regno;
+   bool fp = false;
+   rtx x;
++
++  for (regno = D8_REG; regno <= D31_REG; regno++)
++    {
++      bool used = fixed_regs[regno];
++
++      FOR_EACH_VEC_ELT (outputs, i, x)
++	used |= REG_P (x) && REGNO (x) == (unsigned) regno;
++      FOR_EACH_VEC_ELT (inputs, i, x)
++	used |= REG_P (x) && REGNO (x) == (unsigned) regno;
++      if (!used && !TEST_HARD_REG_BIT (clobbered_regs, regno))
++	{
++	  clobbers.safe_push (gen_rtx_REG (SImode, regno));
++	  SET_HARD_REG_BIT (clobbered_regs, regno);
++	}
++    }
+ 
+   if (!TARGET_NEW_FPU || m68k_new_fpu_regs <= 8)
+     return NULL;
+@@ -6585,6 +6625,9 @@
+       if (regno + GET_MODE_SIZE (mode) / 4 <= 8)
+ 	return true;
+     }
++  else if (EDATA_REGNO_P (regno))
++    /* The OS saves 32 bits.  */
++    return mode == SImode || mode == HImode || mode == QImode;
+   else if (ADDRESS_REGNO_P (regno))
+     {
+       if (mode == QImode)
+@@ -6637,6 +6680,16 @@
+       && ((class1 == DATA_REGS && class2 == ADDR_REGS)
+           || (class1 == ADDR_REGS && class2 == DATA_REGS)))
+     return cost + 2;
++
++  /* D8-D31 need a prefix word, and can't be moved to an address register
++     directly.  */
++  if (class1 == EDATA_REGS || class2 == EDATA_REGS)
++    {
++      cost++;
++      if (class1 == EDATA_REGS
++	  && reg_classes_intersect_p (class2, ADDR_REGS))
++	cost += 2;
++    }
+ 
+   return cost;
+ }
+@@ -6675,6 +6728,29 @@
+   return NO_REGS;
+ }
+ 
++/* The same for an input reload: D8-D31 can't be moved to an address
++   register directly.  */
++
++enum reg_class
++m68k_secondary_input_reload_class (enum reg_class rclass,
++				   machine_mode mode, rtx x)
++{
++  if (reg_classes_intersect_p (rclass, ADDR_REGS)
++      && EDATA_REGNO_P (true_regnum (x)))
++    return DATA_REGS;
++  return m68k_secondary_reload_class (rclass, mode, x);
++}
++
++enum reg_class
++m68k_secondary_output_reload_class (enum reg_class rclass,
++				    machine_mode mode, rtx x)
++{
++  if (reg_classes_intersect_p (rclass, EDATA_REGS)
++      && ADDRESS_REGNO_P (true_regnum (x)))
++    return DATA_REGS;
++  return m68k_secondary_reload_class (rclass, mode, x);
++}
++
+ /* Implement PREFERRED_RELOAD_CLASS.  */
+ 
+ enum reg_class
+@@ -6684,7 +6760,7 @@
+ 
+   /* If RCLASS might need a secondary reload, try restricting it to
+      a class that doesn't.  */
+-  secondary_class = m68k_secondary_reload_class (rclass, GET_MODE (x), x);
++  secondary_class = m68k_secondary_input_reload_class (rclass, GET_MODE (x), x);
+   if (secondary_class != NO_REGS
+       && reg_class_subset_p (secondary_class, rclass))
+     return secondary_class;
+@@ -8022,6 +8098,8 @@
+   if (TARGET_NEW_FPU)
+     for (i = 8; i < m68k_new_fpu_regs; i++)
+       fixed_regs[FP8_REG + i - 8] = 0;
++  for (i = 8; i < m68k_new_data_regs; i++)
++    fixed_regs[D8_REG + i - 8] = 0;
+   if (flag_pic)
+     fixed_regs[PIC_REG] = call_used_regs[PIC_REG] = 1;
+ 
+diff --git a/gcc/config/m68k/m68k.h b/gcc/config/m68k/m68k.h
+--- a/gcc/config/m68k/m68k.h
++++ b/gcc/config/m68k/m68k.h
+@@ -394,10 +394,13 @@
+    and the 68881 floating point registers numbers 020-027 (16-23).
+    We also have a fake `arg-pointer' register 030 (24) used for
+    register elimination.
+-   FP8-FP31 of the 68080, for -mnew-fpu-regs, are 25-48.  */
+-#define FIRST_PSEUDO_REGISTER 49
++   FP8-FP31 of the 68080, for -mnew-fpu-regs, are 25-48.
++   D8-D31 of the 68080, for -mnew-data-regs, are 49-72.  */
++#define FIRST_PSEUDO_REGISTER 73
+ #define FP8_REG 25
+ #define FP31_REG 48
++#define D8_REG 49
++#define D31_REG 72
+ 
+ /* All m68k targets (except AmigaOS) use %a5 as the PIC register  */
+ #define PIC_OFFSET_TABLE_REGNUM				\
+@@ -425,6 +428,12 @@
+                                \
+   /* FP8-FP31, freed by        \
+      -mnew-fpu-regs.  */       \
++  1, 1, 1, 1, 1, 1, 1, 1,      \
++  1, 1, 1, 1, 1, 1, 1, 1,      \
++  1, 1, 1, 1, 1, 1, 1, 1,      \
++                               \
++  /* D8-D31, freed by          \
++     -mnew-data-regs.  */      \
+   1, 1, 1, 1, 1, 1, 1, 1,      \
+   1, 1, 1, 1, 1, 1, 1, 1,      \
+   1, 1, 1, 1, 1, 1, 1, 1 }
+@@ -452,13 +461,30 @@
+   /* FP8-FP31.  */              \
+   1, 1, 1, 1, 1, 1, 1, 1,       \
+   1, 1, 1, 1, 1, 1, 1, 1,       \
++  1, 1, 1, 1, 1, 1, 1, 1,       \
++                                \
++  /* D8-D31.  */                \
++  1, 1, 1, 1, 1, 1, 1, 1,       \
++  1, 1, 1, 1, 1, 1, 1, 1,       \
+   1, 1, 1, 1, 1, 1, 1, 1 }
++
++/* D8-D31 need a prefix word in every instruction.  The allocator first works
++   as if they were not there, and then gives them to values which would
++   otherwise be on the stack.  */
++#define IRA_LATE_HARD_REG_P(REGNO) EDATA_REGNO_P (REGNO)
++#define IRA_CLASS_LATE_REGS_NUM(CLASS) \
++  (TEST_HARD_REG_BIT (reg_class_contents[CLASS], D8_REG) \
++   ? m68k_new_data_regs - 8 : 0)
+ 
+ #define REG_ALLOC_ORDER		\
+ { /* d0/d1/a0/a1 */		\
+   0, 1, 8, 9,			\
+   /* d2-d7 */			\
+   2, 3, 4, 5, 6, 7,		\
++  /* d8-d31 */			\
++  49, 50, 51, 52, 53, 54, 55, 56,\
++  57, 58, 59, 60, 61, 62, 63, 64,\
++  65, 66, 67, 68, 69, 70, 71, 72,\
+   /* a2-a7/arg */		\
+   10, 11, 12, 13, 14, 15, 24,	\
+   /* fp0-fp1, fp8-fp31 */	\
+@@ -485,8 +511,10 @@
+ #define HARD_REGNO_MODE_OK(REGNO, MODE) \
+   m68k_regno_mode_ok ((REGNO), (MODE))
+ 
+-#define SECONDARY_RELOAD_CLASS(CLASS, MODE, X) \
+-  m68k_secondary_reload_class (CLASS, MODE, X)
++#define SECONDARY_INPUT_RELOAD_CLASS(CLASS, MODE, X) \
++  m68k_secondary_input_reload_class (CLASS, MODE, X)
++#define SECONDARY_OUTPUT_RELOAD_CLASS(CLASS, MODE, X) \
++  m68k_secondary_output_reload_class (CLASS, MODE, X)
+ 
+ #define MODES_TIEABLE_P(MODE1, MODE2)			\
+   (! TARGET_HARD_FLOAT					\
+@@ -514,11 +542,15 @@
+ 
+ 
+ /* The m68k has three kinds of registers, so eight classes would be
+-   a complete set.  One of them is not needed.  */
++   a complete set.  One of them is not needed.
++   EDATA_REGS are D8-D31 of the 68080.  They work in most integer
++   instructions, but not in addresses.  */
+ enum reg_class {
+   NO_REGS, DATA_REGS,
+   ADDR_REGS, FP_REGS,
+-  GENERAL_REGS, DATA_OR_FP_REGS,
++  EDATA_REGS, ALL_DATA_REGS,
++  GENERAL_REGS, ALL_GENERAL_REGS,
++  DATA_OR_FP_REGS,
+   ADDR_OR_FP_REGS, ALL_REGS,
+   LIM_REG_CLASSES };
+ 
+@@ -527,19 +559,24 @@
+ #define REG_CLASS_NAMES \
+  { "NO_REGS", "DATA_REGS", \
+    "ADDR_REGS", "FP_REGS",              \
+-   "GENERAL_REGS", "DATA_OR_FP_REGS",   \
++   "EDATA_REGS", "ALL_DATA_REGS",       \
++   "GENERAL_REGS", "ALL_GENERAL_REGS",  \
++   "DATA_OR_FP_REGS",                   \
+    "ADDR_OR_FP_REGS", "ALL_REGS" }
+ 
+ #define REG_CLASS_CONTENTS \
+ {					\
+-  {0x00000000, 0x00000000},  /* NO_REGS */		\
+-  {0x000000ff, 0x00000000},  /* DATA_REGS */	\
+-  {0x0100ff00, 0x00000000},  /* ADDR_REGS */	\
+-  {0xfeff0000, 0x0001ffff},  /* FP_REGS */		\
+-  {0x0100ffff, 0x00000000},  /* GENERAL_REGS */	\
+-  {0xfeff00ff, 0x0001ffff},  /* DATA_OR_FP_REGS */	\
+-  {0xffffff00, 0x0001ffff},  /* ADDR_OR_FP_REGS */	\
+-  {0xffffffff, 0x0001ffff},  /* ALL_REGS */		\
++  {0x00000000, 0x00000000, 0x00000000},  /* NO_REGS */		\
++  {0x000000ff, 0x00000000, 0x00000000},  /* DATA_REGS */	\
++  {0x0100ff00, 0x00000000, 0x00000000},  /* ADDR_REGS */	\
++  {0xfeff0000, 0x0001ffff, 0x00000000},  /* FP_REGS */		\
++  {0x00000000, 0xfffe0000, 0x000001ff},  /* EDATA_REGS */	\
++  {0x000000ff, 0xfffe0000, 0x000001ff},  /* ALL_DATA_REGS */	\
++  {0x0100ffff, 0x00000000, 0x00000000},  /* GENERAL_REGS */	\
++  {0x0100ffff, 0xfffe0000, 0x000001ff},  /* ALL_GENERAL_REGS */	\
++  {0xfeff00ff, 0x0001ffff, 0x00000000},  /* DATA_OR_FP_REGS */	\
++  {0xffffff00, 0x0001ffff, 0x00000000},  /* ADDR_OR_FP_REGS */	\
++  {0xffffffff, 0xffffffff, 0x000001ff},  /* ALL_REGS */		\
+ }
+ 
+ extern enum reg_class regno_reg_class[];
+@@ -736,6 +773,9 @@
+ /* True for data registers, D0 through D7.  */
+ #define DATA_REGNO_P(REGNO)	IN_RANGE (REGNO, 0, 7)
+ 
++/* True for D8 through D31 of the 68080.  */
++#define EDATA_REGNO_P(REGNO)	IN_RANGE (REGNO, D8_REG, D31_REG)
++
+ /* True for address registers, A0 through A7.  */
+ #define ADDRESS_REGNO_P(REGNO)	IN_RANGE (REGNO, 8, 15)
+ 
+@@ -783,6 +823,9 @@
+ /* 1 if X is a data register.  */
+ #define DATA_REG_P(X)	(REG_P (X) && DATA_REGNO_P (REGNO (X)))
+ 
++/* 1 if X is one of D8-D31.  */
++#define EDATA_REG_P(X)	(REG_P (X) && EDATA_REGNO_P (REGNO (X)))
++
+ /* 1 if X is an fp register.  */
+ #define FP_REG_P(X)	(REG_P (X) && FP_REGNO_P (REGNO (X)))
+ 
+@@ -951,7 +994,13 @@
+  REGISTER_PREFIX"fp20", REGISTER_PREFIX"fp21", REGISTER_PREFIX"fp22", \
+  REGISTER_PREFIX"fp23", REGISTER_PREFIX"fp24", REGISTER_PREFIX"fp25", \
+  REGISTER_PREFIX"fp26", REGISTER_PREFIX"fp27", REGISTER_PREFIX"fp28", \
+- REGISTER_PREFIX"fp29", REGISTER_PREFIX"fp30", REGISTER_PREFIX"fp31" }
++ REGISTER_PREFIX"fp29", REGISTER_PREFIX"fp30", REGISTER_PREFIX"fp31", \
++ REGISTER_PREFIX"d8", REGISTER_PREFIX"d9", REGISTER_PREFIX"d10", REGISTER_PREFIX"d11", \
++ REGISTER_PREFIX"d12", REGISTER_PREFIX"d13", REGISTER_PREFIX"d14", REGISTER_PREFIX"d15", \
++ REGISTER_PREFIX"d16", REGISTER_PREFIX"d17", REGISTER_PREFIX"d18", REGISTER_PREFIX"d19", \
++ REGISTER_PREFIX"d20", REGISTER_PREFIX"d21", REGISTER_PREFIX"d22", REGISTER_PREFIX"d23", \
++ REGISTER_PREFIX"d24", REGISTER_PREFIX"d25", REGISTER_PREFIX"d26", REGISTER_PREFIX"d27", \
++ REGISTER_PREFIX"d28", REGISTER_PREFIX"d29", REGISTER_PREFIX"d30", REGISTER_PREFIX"d31" }
+ 
+ #define M68K_FP_REG_NAME REGISTER_PREFIX"fp"
+ 
+diff --git a/gcc/config/m68k/m68k.md b/gcc/config/m68k/m68k.md
+--- a/gcc/config/m68k/m68k.md
++++ b/gcc/config/m68k/m68k.md
+@@ -391,7 +391,7 @@
+ ;; reread page B-167 of the 68020 manual more carefully.
+ (define_insn "*tstsi_internal_68020_cf"
+   [(set (cc0)
+-	(compare (match_operand:SI 0 "nonimmediate_operand" "rm")
++	(compare (match_operand:SI 0 "nonimmediate_operand" "erm")
+ 		 (const_int 0)))]
+   "TARGET_68020 || TARGET_COLDFIRE"
+   "tst%.l %0"
+@@ -400,7 +400,7 @@
+ ;; On an address reg, cmpw may replace cmpl.
+ (define_insn "*tstsi_internal"
+   [(set (cc0)
+-	(compare (match_operand:SI 0 "nonimmediate_operand" "dm,r")
++	(compare (match_operand:SI 0 "nonimmediate_operand" "em,er")
+ 		 (const_int 0)))]
+   "!(TARGET_68020 || TARGET_COLDFIRE)"
+   "@
+@@ -412,7 +412,7 @@
+ ;; with address registers as second operand always test the whole word.
+ (define_insn "*tsthi_internal"
+   [(set (cc0)
+-	(compare (match_operand:HI 0 "nonimmediate_operand" "dm")
++	(compare (match_operand:HI 0 "nonimmediate_operand" "em")
+ 		 (const_int 0)))]
+   ""
+   "tst%.w %0"
+@@ -420,7 +420,7 @@
+ 
+ (define_insn "*tstqi_internal"
+   [(set (cc0)
+-	(compare (match_operand:QI 0 "nonimmediate_operand" "dm")
++	(compare (match_operand:QI 0 "nonimmediate_operand" "em")
+ 		 (const_int 0)))]
+   ""
+   "tst%.b %0"
+@@ -548,8 +548,8 @@
+ ;; versions in the various comparison expanders, patterns, for comparisons.
+ (define_insn ""
+   [(set (cc0)
+-        (compare (match_operand:SI 0 "nonimmediate_operand" "rKT,rKs,mr,ma,>")
+-                 (match_operand:SI 1 "general_operand" "mr,ma,KTr,Ksr,>")))]
++        (compare (match_operand:SI 0 "nonimmediate_operand" "rKT,rKs,mr,ma,>,eKT,em")
++                 (match_operand:SI 1 "general_operand" "mr,ma,KTr,Ksr,>,em,eKT")))]
+   "!TARGET_COLDFIRE && !TUNE_68040_80"
+ {
+   if (GET_CODE (operands[0]) == MEM && GET_CODE (operands[1]) == MEM)
+@@ -572,8 +572,8 @@
+ 
+ (define_insn ""
+   [(set (cc0)
+-        (compare (match_operand:SI 0 "nonimmediate_operand" "rnT,rKs,mr,ma,>")
+-                 (match_operand:SI 1 "general_operand" "mr,ma,nTr,Ksr,>")))]
++        (compare (match_operand:SI 0 "nonimmediate_operand" "rnT,rKs,mr,ma,>,enT,em")
++                 (match_operand:SI 1 "general_operand" "mr,ma,nTr,Ksr,>,em,enT")))]
+   "!TARGET_COLDFIRE && TUNE_68040_80"
+ {
+   if (GET_CODE (operands[0]) == MEM && GET_CODE (operands[1]) == MEM)
+@@ -637,8 +637,8 @@
+ 
+ (define_insn ""
+   [(set (cc0)
+-        (compare (match_operand:HI 0 "nonimmediate_operand" "rnm,d,n,m,>")
+-                 (match_operand:HI 1 "general_operand" "d,rnm,m,n,>")))]
++        (compare (match_operand:HI 0 "nonimmediate_operand" "rnm,d,n,m,>,enm,e")
++                 (match_operand:HI 1 "general_operand" "d,rnm,m,n,>,e,ernm")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[0]) == MEM && GET_CODE (operands[1]) == MEM)
+@@ -676,8 +676,8 @@
+ 
+ (define_insn ""
+   [(set (cc0)
+-        (compare (match_operand:QI 0 "nonimmediate_operand" "dn,dm,>")
+-                 (match_operand:QI 1 "general_operand" "dm,nd,>")))]
++        (compare (match_operand:QI 0 "nonimmediate_operand" "en,em,>")
++                 (match_operand:QI 1 "general_operand" "em,ne,>")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[0]) == MEM && GET_CODE (operands[1]) == MEM)
+@@ -787,10 +787,10 @@
+ (define_insn ""
+   [(set
+     (cc0)
+-    (compare (zero_extract:SI (match_operand:SI 0 "register_operand" "d")
++    (compare (zero_extract:SI (match_operand:SI 0 "register_operand" "e")
+ 			       (const_int 1)
+ 			       (minus:SI (const_int 31)
+-				         (match_operand:SI 1 "general_operand" "di")))
++				         (match_operand:SI 1 "general_operand" "ei")))
+ 	     (const_int 0)))]
+   ""
+ {
+@@ -819,11 +819,11 @@
+ (define_insn ""
+   [(set
+     (cc0)
+-    (compare (zero_extract:SI (match_operand:SI 0 "register_operand" "d")
++    (compare (zero_extract:SI (match_operand:SI 0 "register_operand" "e")
+ 			       (const_int 1)
+ 			       (minus:SI (const_int 31)
+ 				         (and:SI
+-				          (match_operand:SI 1 "register_operand" "d")
++				          (match_operand:SI 1 "register_operand" "e")
+ 				          (const_int 31))))
+ 	     (const_int 0)))]
+   ""
+@@ -849,7 +849,7 @@
+ (define_insn ""
+   [(set
+     (cc0)
+-    (compare (zero_extract:SI (match_operand:SI 0 "register_operand" "do")
++    (compare (zero_extract:SI (match_operand:SI 0 "register_operand" "eo")
+ 			      (const_int 1)
+ 			    (match_operand:SI 1 "const_int_operand" "n"))
+ 	     (const_int 0)))]
+@@ -906,11 +906,15 @@
+ 
+ ;This is used if spill registers are sold out.
+ (define_insn "swapsi"
+-  [(set (match_operand 0 "nonimmediate_operand" "+r")
+-	(match_operand 1 "nonimmediate_operand" "+r"))
++  [(set (match_operand 0 "nonimmediate_operand" "+r,e,a,e")
++	(match_operand 1 "nonimmediate_operand" "+r,e,e,a"))
+    (set (match_dup 1) (match_dup 0))]
+   ""
+-  "exg %1,%0")
++  "@
++   exg %1,%0
++   exg %1,%0
++   move%.l %1,%-\;move%.l %0,%1\;move%.l %+,%0
++   move%.l %0,%-\;move%.l %1,%0\;move%.l %+,%1")
+ 
+ ;; Special case of fullword move when source is zero for 68000_10.
+ ;; moveq is faster on the 68000.
+@@ -928,7 +932,7 @@
+ ;; Special case of fullword move when source is zero for 68040_60.
+ ;; On the '040, 'subl an,an' takes 2 clocks while lea takes only 1
+ (define_insn "*movsi_const0_68040_60"
+-  [(set (match_operand:SI 0 "movsi_const0_operand" "=a,g")
++  [(set (match_operand:SI 0 "movsi_const0_operand" "=a,eg")
+ 	(const_int 0))]
+   "TUNE_68040_80"
+ {
+@@ -946,7 +950,7 @@
+ 
+ ;; Special case of fullword move when source is zero.
+ (define_insn "*movsi_const0"
+-  [(set (match_operand:SI 0 "movsi_const0_operand" "=a,g")
++  [(set (match_operand:SI 0 "movsi_const0_operand" "=a,eg")
+ 	(const_int 0))]
+   "!(TUNE_68000_10 || TUNE_68040_80)"
+   "@
+@@ -1043,8 +1047,8 @@
+ (define_insn "*movsi_m68k"
+   ;; Notes: make sure no alternative allows g vs g.
+   ;; We don't allow f-regs since fixed point cannot go in them.
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=g,d,a<")
+-        (match_operand:SI 1 "general_src_operand" "damSnT,n,i"))]
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=g,em,e,a<")
++        (match_operand:SI 1 "general_src_operand" "damSnT,eamSnT,n,i"))]
+   "!TARGET_COLDFIRE && (reload_completed || TUNE_68040_80)"
+ {
+   return output_move_simode (operands);
+@@ -1054,8 +1058,8 @@
+ ;; force integer constants in range for a moveq to be reloaded
+ ;; if they are headed for memory.
+ (define_insn "*movsi_m68k2"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=g,d,a<")
+-        (match_operand:SI 1 "general_src_operand" "damSKT,n,i"))]
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=g,em,e,a<")
++        (match_operand:SI 1 "general_src_operand" "damSKT,eamSKT,n,i"))]
+ 
+   "!TARGET_COLDFIRE && !TUNE_68040_80"
+ {
+@@ -1133,8 +1137,8 @@
+   "")
+ 
+ (define_insn ""
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=g")
+-        (match_operand:HI 1 "general_src_operand" "gS"))]
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=g,em")
++        (match_operand:HI 1 "general_src_operand" "gS,egS"))]
+   "!TARGET_COLDFIRE"
+   "* return output_move_himode (operands);")
+ 
+@@ -1151,8 +1155,8 @@
+   "")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+dm"))
+-	(match_operand:HI 1 "general_src_operand" "rmSn"))]
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+em"))
++	(match_operand:HI 1 "general_src_operand" "ermSn"))]
+   "!TARGET_COLDFIRE"
+   "* return output_move_stricthi (operands);"
+   [(set_attr "type" "move")])
+@@ -1170,8 +1174,8 @@
+   "")
+ 
+ (define_insn ""
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=d,*a,m")
+-	(match_operand:QI 1 "general_src_operand" "dmSi*a,di*a,dmSi"))]
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=e,*a,m")
++	(match_operand:QI 1 "general_src_operand" "emSi*a,di*a,emSi"))]
+   "!TARGET_COLDFIRE"
+   "* return output_move_qimode (operands);")
+ 
+@@ -1188,8 +1192,8 @@
+   "")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+dm"))
+-	(match_operand:QI 1 "general_src_operand" "dmSn"))]
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+em"))
++	(match_operand:QI 1 "general_src_operand" "emSn"))]
+   "!TARGET_COLDFIRE"
+   "* return output_move_strictqi (operands);"
+   [(set_attr "type" "move")])
+@@ -1665,9 +1669,9 @@
+ 
+ ;; truncation instructions
+ (define_insn "truncsiqi2"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=dm,d")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=em,e")
+ 	(truncate:QI
+-	 (match_operand:SI 1 "general_src_operand" "doJS,i")))]
++	 (match_operand:SI 1 "general_src_operand" "eoJS,i")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[0]) == REG)
+@@ -1683,9 +1687,9 @@
+ })
+ 
+ (define_insn "trunchiqi2"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=dm,d")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=em,e")
+ 	(truncate:QI
+-	 (match_operand:HI 1 "general_src_operand" "doJS,i")))]
++	 (match_operand:HI 1 "general_src_operand" "eoJS,i")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[0]) == REG
+@@ -1710,9 +1714,9 @@
+ })
+ 
+ (define_insn "truncsihi2"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=dm,d")
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=em,e")
+ 	(truncate:HI
+-	 (match_operand:SI 1 "general_src_operand" "roJS,i")))]
++	 (match_operand:SI 1 "general_src_operand" "eroJS,i")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[0]) == REG)
+@@ -1826,8 +1830,8 @@
+   [(set_attr "type" "mvsz")])
+ 
+ (define_insn "zero_extendhisi2"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
+-	(zero_extend:SI (match_operand:HI 1 "nonimmediate_src_operand" "rmS")))]
++  [(set (match_operand:SI 0 "register_operand" "=e")
++	(zero_extend:SI (match_operand:HI 1 "nonimmediate_src_operand" "ermS")))]
+   ""
+   "#")
+ 
+@@ -1838,8 +1842,8 @@
+   "")
+ 
+ (define_insn "*zero_extendqihi2"
+-  [(set (match_operand:HI 0 "register_operand" "=d")
+-	(zero_extend:HI (match_operand:QI 1 "nonimmediate_src_operand" "dmS")))]
++  [(set (match_operand:HI 0 "register_operand" "=e")
++	(zero_extend:HI (match_operand:QI 1 "nonimmediate_src_operand" "emS")))]
+   "!TARGET_COLDFIRE"
+   "#")
+ 
+@@ -1851,8 +1855,8 @@
+   [(set_attr "type" "mvsz")])
+ 
+ (define_insn "zero_extendqisi2"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
+-	(zero_extend:SI (match_operand:QI 1 "nonimmediate_src_operand" "dmS")))]
++  [(set (match_operand:SI 0 "register_operand" "=e")
++	(zero_extend:SI (match_operand:QI 1 "nonimmediate_src_operand" "emS")))]
+   ""
+   "#")
+ 
+@@ -2024,7 +2028,7 @@
+   [(set_attr "type" "mvsz")])
+ 
+ (define_insn "*68k_extendhisi2"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=*d,a")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=*e,a")
+ 	(sign_extend:SI
+ 	 (match_operand:HI 1 "nonimmediate_src_operand" "0,rmS")))]
+   "!ISA_HAS_MVS_MVZ"
+@@ -2034,7 +2038,7 @@
+   [(set_attr "type" "ext,move")])
+ 
+ (define_insn "extendqihi2"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=d")
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=e")
+ 	(sign_extend:HI (match_operand:QI 1 "nonimmediate_operand" "0")))]
+   ""
+   "ext%.w %0"
+@@ -2054,7 +2058,7 @@
+   [(set_attr "type" "mvsz")])
+ 
+ (define_insn "*68k_extendqisi2"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e")
+ 	(sign_extend:SI (match_operand:QI 1 "nonimmediate_operand" "0")))]
+   "TARGET_68020 || (TARGET_COLDFIRE && !ISA_HAS_MVS_MVZ)"
+   "extb%.l %0"
+@@ -2676,18 +2680,18 @@
+ ;; This is needed since they are not themselves reloaded,
+ ;; so commutativity won't apply to them.
+ (define_insn "*addsi3_68080"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=m,d,?a,?a,?a")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=m,e,?a,?a,?a")
+         (plus:SI (match_operand:SI 1 "general_operand" "%0,0,0,a,rJK")
+-                 (match_operand:SI 2 "general_src_operand" "dIKLT,mSrIKLT,mSrIKLs,rJK,a")))]
++                 (match_operand:SI 2 "general_src_operand" "eIKLT,emSrIKLT,mSrIKLs,rJK,a")))]
+ 
+ 
+   "TUNE_68080"
+   "* return output_addsi3 (operands);")
+ 
+ (define_insn "*addsi3_internal"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=m,d,?a,?a,?a")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=m,e,?a,?a,?a")
+         (plus:SI (match_operand:SI 1 "general_operand" "%0,0,0,a,rJK")
+-                 (match_operand:SI 2 "general_src_operand" "dIKLT,mSrIKLT,mSrIKLs,rJK,a")))]
++                 (match_operand:SI 2 "general_src_operand" "eIKLT,emSrIKLT,mSrIKLs,rJK,a")))]
+ 
+ 
+   "! TARGET_COLDFIRE && !TUNE_68080"
+@@ -2751,9 +2755,9 @@
+   "add%.w %2,%0")
+ 
+ (define_insn "addhi3"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=m,r")
+-	(plus:HI (match_operand:HI 1 "general_operand" "%0,0")
+-		 (match_operand:HI 2 "general_src_operand" "dn,rmSn")))]
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=m,r,e")
++	(plus:HI (match_operand:HI 1 "general_operand" "%0,0,0")
++		 (match_operand:HI 2 "general_src_operand" "en,rmSn,ermSn")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[2]) == CONST_INT)
+@@ -2806,9 +2810,9 @@
+ ;; operand in both positions.
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,d"))
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,e"))
+ 	(plus:HI (match_dup 0)
+-		 (match_operand:HI 1 "general_src_operand" "dn,rmSn")))]
++		 (match_operand:HI 1 "general_src_operand" "en,ermSn")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[1]) == CONST_INT)
+@@ -2855,8 +2859,8 @@
+ })
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,d"))
+-	(plus:HI (match_operand:HI 1 "general_src_operand" "dn,rmSn")
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,e"))
++	(plus:HI (match_operand:HI 1 "general_src_operand" "en,ermSn")
+ 		 (match_dup 0)))]
+   "!TARGET_COLDFIRE"
+ {
+@@ -2904,9 +2908,9 @@
+ })
+ 
+ (define_insn "addqi3"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=m,d")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=m,e")
+ 	(plus:QI (match_operand:QI 1 "general_operand" "%0,0")
+-		 (match_operand:QI 2 "general_src_operand" "dn,dmSn")))]
++		 (match_operand:QI 2 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[2]) == CONST_INT)
+@@ -2927,9 +2931,9 @@
+ })
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,d"))
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,e"))
+ 	(plus:QI (match_dup 0)
+-		 (match_operand:QI 1 "general_src_operand" "dn,dmSn")))]
++		 (match_operand:QI 1 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[1]) == CONST_INT)
+@@ -2950,8 +2954,8 @@
+ })
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,d"))
+-	(plus:QI (match_operand:QI 1 "general_src_operand" "dn,dmSn")
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,e"))
++	(plus:QI (match_operand:QI 1 "general_src_operand" "en,emSn")
+ 		 (match_dup 0)))]
+   "!TARGET_COLDFIRE"
+ {
+@@ -3157,9 +3161,9 @@
+ })
+ 
+ (define_insn "subsi3"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=mda,m,d,a")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=mea,m,e,a")
+ 	(minus:SI (match_operand:SI 1 "general_operand" "0,0,0,0")
+-		  (match_operand:SI 2 "general_src_operand" "I,dT,mSrT,mSrs")))]
++		  (match_operand:SI 2 "general_src_operand" "I,eT,emSrT,mSrs")))]
+   ""
+   "@
+    subq%.l %2, %0
+@@ -3178,30 +3182,30 @@
+   "sub%.w %2,%0")
+ 
+ (define_insn "subhi3"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=m,r")
+-	(minus:HI (match_operand:HI 1 "general_operand" "0,0")
+-		  (match_operand:HI 2 "general_src_operand" "dn,rmSn")))]
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=m,r,e")
++	(minus:HI (match_operand:HI 1 "general_operand" "0,0,0")
++		  (match_operand:HI 2 "general_src_operand" "en,rmSn,ermSn")))]
+   "!TARGET_COLDFIRE"
+   "sub%.w %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,d"))
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,e"))
+ 	(minus:HI (match_dup 0)
+-		  (match_operand:HI 1 "general_src_operand" "dn,rmSn")))]
++		  (match_operand:HI 1 "general_src_operand" "en,ermSn")))]
+   "!TARGET_COLDFIRE"
+   "sub%.w %1,%0")
+ 
+ (define_insn "subqi3"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=m,d")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=m,e")
+ 	(minus:QI (match_operand:QI 1 "general_operand" "0,0")
+-		  (match_operand:QI 2 "general_src_operand" "dn,dmSn")))]
++		  (match_operand:QI 2 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "sub%.b %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,d"))
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,e"))
+ 	(minus:QI (match_dup 0)
+-		  (match_operand:QI 1 "general_src_operand" "dn,dmSn")))]
++		  (match_operand:QI 1 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "sub%.b %1,%0")
+ 
+@@ -3276,9 +3280,9 @@
+ ;; multiply instructions
+ 
+ (define_insn "mulhi3"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=d")
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=e")
+ 	(mult:HI (match_operand:HI 1 "general_operand" "%0")
+-		 (match_operand:HI 2 "general_src_operand" "dmSn")))]
++		 (match_operand:HI 2 "general_src_operand" "emSn")))]
+   ""
+ {
+   return MOTOROLA ? "muls%.w %2,%0" : "muls %2,%0";
+@@ -3287,11 +3291,11 @@
+    (set_attr "opy" "2")])
+ 
+ (define_insn "mulhisi3"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e")
+ 	(mult:SI (sign_extend:SI
+ 		  (match_operand:HI 1 "nonimmediate_operand" "%0"))
+ 		 (sign_extend:SI
+-		  (match_operand:HI 2 "nonimmediate_src_operand" "dmS"))))]
++		  (match_operand:HI 2 "nonimmediate_src_operand" "emS"))))]
+   ""
+ {
+   return MOTOROLA ? "muls%.w %2,%0" : "muls %2,%0";
+@@ -3300,7 +3304,7 @@
+    (set_attr "opy" "2")])
+ 
+ (define_insn "*mulhisisi3_s"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e")
+ 	(mult:SI (sign_extend:SI
+ 		  (match_operand:HI 1 "nonimmediate_operand" "%0"))
+ 		 (match_operand:SI 2 "const_int_operand" "n")))]
+@@ -3319,9 +3323,9 @@
+   "")
+ 
+ (define_insn "*mulsi3_68020"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e")
+ 	(mult:SI (match_operand:SI 1 "general_operand" "%0")
+-                 (match_operand:SI 2 "general_src_operand" "dmSTK")))]
++                 (match_operand:SI 2 "general_src_operand" "emSTK")))]
+   "TARGET_68020"
+   "muls%.l %2,%0"
+   [(set_attr "type" "mul_l")
+@@ -3337,11 +3341,11 @@
+    (set_attr "opy" "2")])
+ 
+ (define_insn "umulhisi3"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e")
+ 	(mult:SI (zero_extend:SI
+ 		  (match_operand:HI 1 "nonimmediate_operand" "%0"))
+ 		 (zero_extend:SI
+-		  (match_operand:HI 2 "nonimmediate_src_operand" "dmS"))))]
++		  (match_operand:HI 2 "nonimmediate_src_operand" "emS"))))]
+   ""
+ {
+   return MOTOROLA ? "mulu%.w %2,%0" : "mulu %2,%0";
+@@ -3350,7 +3354,7 @@
+    (set_attr "opy" "2")])
+ 
+ (define_insn "*mulhisisi3_z"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e")
+ 	(mult:SI (zero_extend:SI
+ 		  (match_operand:HI 1 "nonimmediate_operand" "%0"))
+ 		 (match_operand:SI 2 "const_int_operand" "n")))]
+@@ -3871,7 +3875,7 @@
+ 
+ ;; produced by split operations after reload finished
+ (define_insn "*andsi3_split"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(and:SI (match_operand:SI 1 "register_operand" "0")
+ 		(match_operand:SI 2 "const_int_operand" "i")))]
+   "reload_completed && !TARGET_COLDFIRE"
+@@ -3880,18 +3884,18 @@
+ })
+ 
+ (define_insn "andsi3_internal"
+-  [(set (match_operand:SI 0 "not_sp_operand" "=m,d")
++  [(set (match_operand:SI 0 "not_sp_operand" "=m,e")
+ 	(and:SI (match_operand:SI 1 "general_operand" "%0,0")
+-		(match_operand:SI 2 "general_src_operand" "dKT,dmSM")))]
++		(match_operand:SI 2 "general_src_operand" "eKT,emSM")))]
+   "!TARGET_COLDFIRE && !TUNE_68080"
+ {
+   return output_andsi3 (operands);
+ })
+ 
+ (define_insn "andsi3_68080"
+-  [(set (match_operand:SI 0 "not_sp_operand" "=m,d")
++  [(set (match_operand:SI 0 "not_sp_operand" "=m,e")
+ 	(and:SI (match_operand:SI 1 "general_operand" "%0,0")
+-		(match_operand:SI 2 "general_src_operand" "dKT,dmSMi")))]
++		(match_operand:SI 2 "general_src_operand" "eKT,emSMi")))]
+   "TUNE_68080"
+ {
+   return output_andsi3 (operands);
+@@ -3916,43 +3920,43 @@
+ })
+ 
+ (define_insn "andhi3"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=m,d")
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=m,e")
+ 	(and:HI (match_operand:HI 1 "general_operand" "%0,0")
+-		(match_operand:HI 2 "general_src_operand" "dn,dmSn")))]
++		(match_operand:HI 2 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "and%.w %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,d"))
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,e"))
+ 	(and:HI (match_dup 0)
+-		(match_operand:HI 1 "general_src_operand" "dn,dmSn")))]
++		(match_operand:HI 1 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "and%.w %1,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,d"))
+-	(and:HI (match_operand:HI 1 "general_src_operand" "dn,dmSn")
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,e"))
++	(and:HI (match_operand:HI 1 "general_src_operand" "en,emSn")
+ 		(match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "and%.w %1,%0")
+ 
+ (define_insn "andqi3"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=m,d")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=m,e")
+ 	(and:QI (match_operand:QI 1 "general_operand" "%0,0")
+-		(match_operand:QI 2 "general_src_operand" "dn,dmSn")))]
++		(match_operand:QI 2 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "and%.b %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,d"))
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,e"))
+ 	(and:QI (match_dup 0)
+-		(match_operand:QI 1 "general_src_operand" "dn,dmSn")))]
++		(match_operand:QI 1 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "and%.b %1,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,d"))
+-	(and:QI (match_operand:QI 1 "general_src_operand" "dn,dmSn")
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,e"))
++	(and:QI (match_operand:QI 1 "general_src_operand" "en,emSn")
+ 		(match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "and%.b %1,%0")
+@@ -3992,18 +3996,18 @@
+   "")
+ 
+ (define_insn "iorsi3_internal"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=m,d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=m,e")
+ 	(ior:SI (match_operand:SI 1 "general_operand" "%0,0")
+-                (match_operand:SI 2 "general_src_operand" "dKT,dmSMT")))]
++                (match_operand:SI 2 "general_src_operand" "eKT,emSMT")))]
+   "! TARGET_COLDFIRE && !TUNE_68080"
+ {
+   return output_iorsi3 (operands);
+ })
+ 
+ (define_insn "iorsi3_68080"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=m,d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=m,e")
+ 	(ior:SI (match_operand:SI 1 "general_operand" "%0,0")
+-                (match_operand:SI 2 "general_src_operand" "dKT,dmSMTi")))]
++                (match_operand:SI 2 "general_src_operand" "eKT,emSMTi")))]
+   "TUNE_68080"
+ {
+   return output_iorsi3 (operands);
+@@ -4019,43 +4023,43 @@
+ })
+ 
+ (define_insn "iorhi3"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=m,d")
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=m,e")
+ 	(ior:HI (match_operand:HI 1 "general_operand" "%0,0")
+-		(match_operand:HI 2 "general_src_operand" "dn,dmSn")))]
++		(match_operand:HI 2 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "or%.w %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,d"))
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,e"))
+ 	(ior:HI (match_dup 0)
+-		(match_operand:HI 1 "general_src_operand" "dn,dmSn")))]
++		(match_operand:HI 1 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "or%.w %1,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,d"))
+-	(ior:HI (match_operand:HI 1 "general_src_operand" "dn,dmSn")
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+m,e"))
++	(ior:HI (match_operand:HI 1 "general_src_operand" "en,emSn")
+ 		(match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "or%.w %1,%0")
+ 
+ (define_insn "iorqi3"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=m,d")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=m,e")
+ 	(ior:QI (match_operand:QI 1 "general_operand" "%0,0")
+-                (match_operand:QI 2 "general_src_operand" "dn,dmSn")))]
++                (match_operand:QI 2 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "or%.b %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,d"))
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,e"))
+ 	(ior:QI (match_dup 0)
+-                (match_operand:QI 1 "general_src_operand" "dn,dmSn")))]
++                (match_operand:QI 1 "general_src_operand" "en,emSn")))]
+   "!TARGET_COLDFIRE"
+   "or%.b %1,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,d"))
+-        (ior:QI (match_operand:QI 1 "general_src_operand" "dn,dmSn")
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+m,e"))
++        (ior:QI (match_operand:QI 1 "general_src_operand" "en,emSn")
+ 		(match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "or%.b %1,%0")
+@@ -4108,9 +4112,9 @@
+   "")
+ 
+ (define_insn "xorsi3_internal"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d,o,m")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e,o,m")
+ 	(xor:SI (match_operand:SI 1 "general_operand" "%0, 0,0")
+-                (match_operand:SI 2 "general_operand" "di,dK,dKT")))]
++                (match_operand:SI 2 "general_operand" "ei,eK,eKT")))]
+ 
+   "!TARGET_COLDFIRE"
+ {
+@@ -4127,43 +4131,43 @@
+ })
+ 
+ (define_insn "xorhi3"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=dm")
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=em")
+ 	(xor:HI (match_operand:HI 1 "general_operand" "%0")
+-		(match_operand:HI 2 "general_operand" "dn")))]
++		(match_operand:HI 2 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   "eor%.w %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+dm"))
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+em"))
+ 	(xor:HI (match_dup 0)
+-		(match_operand:HI 1 "general_operand" "dn")))]
++		(match_operand:HI 1 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   "eor%.w %1,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+dm"))
+-	(xor:HI (match_operand:HI 1 "general_operand" "dn")
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+em"))
++	(xor:HI (match_operand:HI 1 "general_operand" "en")
+ 		(match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "eor%.w %1,%0")
+ 
+ (define_insn "xorqi3"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=dm")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=em")
+ 	(xor:QI (match_operand:QI 1 "general_operand" "%0")
+-		(match_operand:QI 2 "general_operand" "dn")))]
++		(match_operand:QI 2 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   "eor%.b %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+dm"))
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+em"))
+ 	(xor:QI (match_dup 0)
+-		(match_operand:QI 1 "general_operand" "dn")))]
++		(match_operand:QI 1 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   "eor%.b %1,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+dm"))
+-	(xor:QI (match_operand:QI 1 "general_operand" "dn")
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+em"))
++	(xor:QI (match_operand:QI 1 "general_operand" "en")
+ 		(match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "eor%.b %1,%0")
+@@ -4221,7 +4225,7 @@
+ })
+ 
+ (define_insn "negsi2_internal"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=dm")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=em")
+ 	(neg:SI (match_operand:SI 1 "general_operand" "0")))]
+   "!TARGET_COLDFIRE"
+   "neg%.l %0"
+@@ -4235,25 +4239,25 @@
+   [(set_attr "type" "neg_l")])
+ 
+ (define_insn "neghi2"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=dm")
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=em")
+ 	(neg:HI (match_operand:HI 1 "general_operand" "0")))]
+   "!TARGET_COLDFIRE"
+   "neg%.w %0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+dm"))
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+em"))
+ 	(neg:HI (match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "neg%.w %0")
+ 
+ (define_insn "negqi2"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=dm")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=em")
+ 	(neg:QI (match_operand:QI 1 "general_operand" "0")))]
+   "!TARGET_COLDFIRE"
+   "neg%.b %0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+dm"))
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+em"))
+ 	(neg:QI (match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "neg%.b %0")
+@@ -4617,7 +4621,7 @@
+ })
+ 
+ (define_insn "one_cmplsi2_internal"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=dm")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=em")
+ 	(not:SI (match_operand:SI 1 "general_operand" "0")))]
+   "!TARGET_COLDFIRE"
+   "not%.l %0")
+@@ -4630,25 +4634,25 @@
+   [(set_attr "type" "neg_l")])
+ 
+ (define_insn "one_cmplhi2"
+-  [(set (match_operand:HI 0 "nonimmediate_operand" "=dm")
++  [(set (match_operand:HI 0 "nonimmediate_operand" "=em")
+ 	(not:HI (match_operand:HI 1 "general_operand" "0")))]
+   "!TARGET_COLDFIRE"
+   "not%.w %0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+dm"))
++  [(set (strict_low_part (match_operand:HI 0 "nonimmediate_operand" "+em"))
+ 	(not:HI (match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "not%.w %0")
+ 
+ (define_insn "one_cmplqi2"
+-  [(set (match_operand:QI 0 "nonimmediate_operand" "=dm")
++  [(set (match_operand:QI 0 "nonimmediate_operand" "=em")
+ 	(not:QI (match_operand:QI 1 "general_operand" "0")))]
+   "!TARGET_COLDFIRE"
+   "not%.b %0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+dm"))
++  [(set (strict_low_part (match_operand:QI 0 "nonimmediate_operand" "+em"))
+ 	(not:QI (match_dup 0)))]
+   "!TARGET_COLDFIRE"
+   "not%.b %0")
+@@ -4869,7 +4873,7 @@
+ ;; On most 68k models, this makes faster code in a special case.
+ 
+ (define_insn "ashlsi_16"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashift:SI (match_operand:SI 1 "register_operand" "0")
+ 		   (const_int 16)))]
+   "!TUNE_68060"
+@@ -4884,7 +4888,7 @@
+ ;; On the 68000, this makes faster code in a special case.
+ 
+ (define_insn "ashlsi_18_24"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashift:SI (match_operand:SI 1 "register_operand" "0")
+ 		   (match_operand:SI 2 "const_int_operand" "n")))]
+   "TUNE_68000_10
+@@ -4898,7 +4902,7 @@
+ })
+ 
+ (define_insn "ashlsi_17"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashift:SI (match_operand:SI 1 "register_operand" "0")
+ 		   (match_operand:SI 2 "const_int_operand" "n")))]
+   "TUNE_68000_10
+@@ -4911,7 +4915,7 @@
+ })
+ 
+ (define_insn "ashlsi_9_16"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashift:SI (match_operand:SI 1 "register_operand" "0")
+ 		   (match_operand:SI 2 "const_int_operand" "n")))]
+   "INTVAL (operands[2]) <= 16 && INTVAL (operands[2]) > 8"
+@@ -4924,9 +4928,9 @@
+ 
+ 
+ (define_insn "ashlsi3"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashift:SI (match_operand:SI 1 "register_operand" "0")
+-		   (match_operand:SI 2 "general_operand" "dI")))]
++		   (match_operand:SI 2 "general_operand" "eI")))]
+   ""
+ {
+   if (operands[2] == const1_rtx)
+@@ -4938,9 +4942,9 @@
+ })
+ 
+ (define_insn "ashlhi3"
+-  [(set (match_operand:HI 0 "register_operand" "=d")
++  [(set (match_operand:HI 0 "register_operand" "=e")
+ 	(ashift:HI (match_operand:HI 1 "register_operand" "0")
+-		   (match_operand:SI 2 "general_operand" "dn")))]
++		   (match_operand:SI 2 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[2]))
+@@ -4958,9 +4962,9 @@
+   })
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+e"))
+ 	(ashift:HI (match_dup 0)
+-		   (match_operand:SI 1 "general_operand" "dn")))]
++		   (match_operand:SI 1 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[1]))
+@@ -4978,9 +4982,9 @@
+   })
+ 
+ (define_insn "ashlqi3"
+-  [(set (match_operand:QI 0 "register_operand" "=d")
++  [(set (match_operand:QI 0 "register_operand" "=e")
+ 	(ashift:QI (match_operand:QI 1 "register_operand" "0")
+-		   (match_operand:SI 2 "general_operand" "dn")))]
++		   (match_operand:SI 2 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[2]) && (INTVAL (operands[2]) & 63) > 7)
+@@ -4989,9 +4993,9 @@
+   })
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+e"))
+ 	(ashift:QI (match_dup 0)
+-		   (match_operand:SI 1 "general_operand" "dn")))]
++		   (match_operand:SI 1 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[1]) && (INTVAL (operands[1]) & 63) > 7)
+@@ -5002,7 +5006,7 @@
+ ;; On most 68k models, this makes faster code in a special case.
+ 
+ (define_insn "ashrsi_16"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashiftrt:SI (match_operand:SI 1 "register_operand" "0")
+ 		     (const_int 16)))]
+   "!TUNE_68060"
+@@ -5011,7 +5015,7 @@
+ ;; On the 68000, this makes faster code in a special case.
+ 
+ (define_insn ""
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashiftrt:SI (match_operand:SI 1 "register_operand" "0")
+ 		     (match_operand:SI 2 "const_int_operand" "n")))]
+   "TUNE_68000_10
+@@ -5023,7 +5027,7 @@
+ })
+ 
+ (define_insn "ashrsi_9_16"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashiftrt:SI (match_operand:SI 1 "register_operand" "0")
+ 		     (match_operand:SI 2 "const_int_operand" "n")))]
+   "INTVAL (operands[2]) <= 16 && INTVAL (operands[2]) > 8"
+@@ -5211,7 +5215,7 @@
+ ;; On all 68k models, this makes faster code in a special case.
+ 
+ (define_insn "ashrsi_31"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashiftrt:SI (match_operand:SI 1 "register_operand" "0")
+ 		     (const_int 31)))]
+   ""
+@@ -5220,18 +5224,18 @@
+ })
+ 
+ (define_insn "ashrsi3"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(ashiftrt:SI (match_operand:SI 1 "register_operand" "0")
+-		     (match_operand:SI 2 "general_operand" "dI")))]
++		     (match_operand:SI 2 "general_operand" "eI")))]
+   ""
+   "asr%.l %2,%0"
+   [(set_attr "type" "shift")
+    (set_attr "opy" "2")])
+ 
+ (define_insn "ashrhi3"
+-  [(set (match_operand:HI 0 "register_operand" "=d")
++  [(set (match_operand:HI 0 "register_operand" "=e")
+ 	(ashiftrt:HI (match_operand:HI 1 "register_operand" "0")
+-		     (match_operand:SI 2 "general_operand" "dn")))]
++		     (match_operand:SI 2 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[2]))
+@@ -5249,9 +5253,9 @@
+   })
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+e"))
+ 	(ashiftrt:HI (match_dup 0)
+-		     (match_operand:SI 1 "general_operand" "dn")))]
++		     (match_operand:SI 1 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[1]))
+@@ -5269,9 +5273,9 @@
+   })
+ 
+ (define_insn "ashrqi3"
+-  [(set (match_operand:QI 0 "register_operand" "=d")
++  [(set (match_operand:QI 0 "register_operand" "=e")
+ 	(ashiftrt:QI (match_operand:QI 1 "register_operand" "0")
+-		     (match_operand:SI 2 "general_operand" "dn")))]
++		     (match_operand:SI 2 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[2]) && (INTVAL (operands[2]) & 63) > 7)
+@@ -5279,9 +5283,9 @@
+     return "asr%.b %2,%0";
+   })
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+e"))
+ 	(ashiftrt:QI (match_dup 0)
+-		     (match_operand:SI 1 "general_operand" "dn")))]
++		     (match_operand:SI 1 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[1]) && (INTVAL (operands[1]) & 63) > 7)
+@@ -5513,7 +5517,7 @@
+ ;; On all 68k models, this makes faster code in a special case.
+ 
+ (define_insn "lshrsi_31"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(lshiftrt:SI (match_operand:SI 1 "register_operand" "0")
+ 		     (const_int 31)))]
+   ""
+@@ -5524,7 +5528,7 @@
+ ;; On most 68k models, this makes faster code in a special case.
+ 
+ (define_insn "lshrsi_16"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(lshiftrt:SI (match_operand:SI 1 "register_operand" "0")
+ 		     (const_int 16)))]
+   "!TUNE_68060"
+@@ -5536,7 +5540,7 @@
+ ;; On the 68000, this makes faster code in a special case.
+ 
+ (define_insn "lshrsi_17_24"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(lshiftrt:SI (match_operand:SI 1 "register_operand" "0")
+ 		     (match_operand:SI 2 "const_int_operand" "n")))]
+   "TUNE_68000_10
+@@ -5549,18 +5553,18 @@
+ })
+ 
+ (define_insn "lshrsi3"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(lshiftrt:SI (match_operand:SI 1 "register_operand" "0")
+-		     (match_operand:SI 2 "general_operand" "dI")))]
++		     (match_operand:SI 2 "general_operand" "eI")))]
+   ""
+   "lsr%.l %2,%0"
+   [(set_attr "type" "shift")
+    (set_attr "opy" "2")])
+ 
+ (define_insn "lshrhi3"
+-  [(set (match_operand:HI 0 "register_operand" "=d")
++  [(set (match_operand:HI 0 "register_operand" "=e")
+ 	(lshiftrt:HI (match_operand:HI 1 "register_operand" "0")
+-		     (match_operand:SI 2 "general_operand" "dn")))]
++		     (match_operand:SI 2 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[2]))
+@@ -5578,9 +5582,9 @@
+   })
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+e"))
+ 	(lshiftrt:HI (match_dup 0)
+-		     (match_operand:SI 1 "general_operand" "dn")))]
++		     (match_operand:SI 1 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[1]))
+@@ -5598,9 +5602,9 @@
+   })
+ 
+ (define_insn "lshrqi3"
+-  [(set (match_operand:QI 0 "register_operand" "=d")
++  [(set (match_operand:QI 0 "register_operand" "=e")
+ 	(lshiftrt:QI (match_operand:QI 1 "register_operand" "0")
+-		     (match_operand:SI 2 "general_operand" "dn")))]
++		     (match_operand:SI 2 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[2]) && (INTVAL (operands[2]) & 63) > 7)
+@@ -5609,9 +5613,9 @@
+   })
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+e"))
+ 	(lshiftrt:QI (match_dup 0)
+-		     (match_operand:SI 1 "general_operand" "dn")))]
++		     (match_operand:SI 1 "general_operand" "en")))]
+   "!TARGET_COLDFIRE"
+   {
+     if (CONST_INT_P (operands[1]) && (INTVAL (operands[1]) & 63) > 7)
+@@ -5622,7 +5626,7 @@
+ ;; rotate instructions
+ 
+ (define_insn "rotlsi_16"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(rotate:SI (match_operand:SI 1 "register_operand" "0")
+ 		   (const_int 16)))]
+   ""
+@@ -5630,9 +5634,9 @@
+   [(set_attr "type" "shift")])
+ 
+ (define_insn "rotlsi3"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(rotate:SI (match_operand:SI 1 "register_operand" "0")
+-		   (match_operand:SI 2 "general_operand" "dINO")))]
++		   (match_operand:SI 2 "general_operand" "eINO")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[2]) == CONST_INT && INTVAL (operands[2]) == 16)
+@@ -5647,9 +5651,9 @@
+ })
+ 
+ (define_insn "rotlhi3"
+-  [(set (match_operand:HI 0 "register_operand" "=d")
++  [(set (match_operand:HI 0 "register_operand" "=e")
+ 	(rotate:HI (match_operand:HI 1 "register_operand" "0")
+-		   (match_operand:HI 2 "general_operand" "dIP")))]
++		   (match_operand:HI 2 "general_operand" "eIP")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[2]) == CONST_INT && INTVAL (operands[2]) >= 8)
+@@ -5662,9 +5666,9 @@
+ })
+ 
+ (define_insn "*rotlhi3_lowpart"
+-  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+e"))
+ 	(rotate:HI (match_dup 0)
+-		   (match_operand:HI 1 "general_operand" "dIP")))]
++		   (match_operand:HI 1 "general_operand" "eIP")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[1]) == CONST_INT && INTVAL (operands[1]) >= 8)
+@@ -5677,9 +5681,9 @@
+ })
+ 
+ (define_insn "rotlqi3"
+-  [(set (match_operand:QI 0 "register_operand" "=d")
++  [(set (match_operand:QI 0 "register_operand" "=e")
+ 	(rotate:QI (match_operand:QI 1 "register_operand" "0")
+-		   (match_operand:QI 2 "general_operand" "dI")))]
++		   (match_operand:QI 2 "general_operand" "eI")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[2]) == CONST_INT && INTVAL (operands[2]) >= 4)
+@@ -5692,9 +5696,9 @@
+ })
+ 
+ (define_insn "*rotlqi3_lowpart"
+-  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+e"))
+ 	(rotate:QI (match_dup 0)
+-		   (match_operand:QI 1 "general_operand" "dI")))]
++		   (match_operand:QI 1 "general_operand" "eI")))]
+   "!TARGET_COLDFIRE"
+ {
+   if (GET_CODE (operands[1]) == CONST_INT && INTVAL (operands[1]) >= 4)
+@@ -5707,37 +5711,37 @@
+ })
+ 
+ (define_insn "rotrsi3"
+-  [(set (match_operand:SI 0 "register_operand" "=d")
++  [(set (match_operand:SI 0 "register_operand" "=e")
+ 	(rotatert:SI (match_operand:SI 1 "register_operand" "0")
+-		     (match_operand:SI 2 "general_operand" "dI")))]
++		     (match_operand:SI 2 "general_operand" "eI")))]
+   "!TARGET_COLDFIRE"
+   "ror%.l %2,%0")
+ 
+ (define_insn "rotrhi3"
+-  [(set (match_operand:HI 0 "register_operand" "=d")
++  [(set (match_operand:HI 0 "register_operand" "=e")
+ 	(rotatert:HI (match_operand:HI 1 "register_operand" "0")
+-		     (match_operand:HI 2 "general_operand" "dI")))]
++		     (match_operand:HI 2 "general_operand" "eI")))]
+   "!TARGET_COLDFIRE"
+   "ror%.w %2,%0")
+ 
+ (define_insn "rotrhi_lowpart"
+-  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:HI 0 "register_operand" "+e"))
+ 	(rotatert:HI (match_dup 0)
+-		     (match_operand:HI 1 "general_operand" "dI")))]
++		     (match_operand:HI 1 "general_operand" "eI")))]
+   "!TARGET_COLDFIRE"
+   "ror%.w %1,%0")
+ 
+ (define_insn "rotrqi3"
+-  [(set (match_operand:QI 0 "register_operand" "=d")
++  [(set (match_operand:QI 0 "register_operand" "=e")
+ 	(rotatert:QI (match_operand:QI 1 "register_operand" "0")
+-		     (match_operand:QI 2 "general_operand" "dI")))]
++		     (match_operand:QI 2 "general_operand" "eI")))]
+   "!TARGET_COLDFIRE"
+   "ror%.b %2,%0")
+ 
+ (define_insn ""
+-  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+d"))
++  [(set (strict_low_part (match_operand:QI 0 "register_operand" "+e"))
+ 	(rotatert:QI (match_dup 0)
+-		     (match_operand:QI 1 "general_operand" "dI")))]
++		     (match_operand:QI 1 "general_operand" "eI")))]
+   "!TARGET_COLDFIRE"
+   "ror%.b %1,%0")
+ 
+@@ -6206,16 +6210,16 @@
+ ;; (or at least were intended to do so).
+ 
+ (define_insn "*extv_bfexts_reg"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d")
+-	(sign_extract:SI (match_operand:SI 1 "register_operand" "d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e")
++	(sign_extract:SI (match_operand:SI 1 "register_operand" "e")
+ 			 (match_operand:SI 2 "const_int_operand" "n")
+ 			 (match_operand:SI 3 "const_int_operand" "n")))]
+   "TARGET_68020 && TARGET_BITFIELD"
+   "bfexts %1{%b3:%b2},%0")
+ 
+ (define_insn "*extv_bfextu_reg"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=d")
+-	(zero_extract:SI (match_operand:SI 1 "register_operand" "d")
++  [(set (match_operand:SI 0 "nonimmediate_operand" "=e")
++	(zero_extract:SI (match_operand:SI 1 "register_operand" "e")
+ 			 (match_operand:SI 2 "const_int_operand" "n")
+ 			 (match_operand:SI 3 "const_int_operand" "n")))]
+   "TARGET_68020 && TARGET_BITFIELD"
+@@ -6233,7 +6237,7 @@
+ })
+ 
+ (define_insn "*insv_bfclr_reg"
+-  [(set (zero_extract:SI (match_operand:SI 0 "register_operand" "+d")
++  [(set (zero_extract:SI (match_operand:SI 0 "register_operand" "+e")
+ 			 (match_operand:SI 1 "const_int_operand" "n")
+ 			 (match_operand:SI 2 "const_int_operand" "n"))
+ 	(const_int 0))]
+@@ -6244,7 +6248,7 @@
+ })
+ 
+ (define_insn "*insv_bfset_reg"
+-  [(set (zero_extract:SI (match_operand:SI 0 "register_operand" "+d")
++  [(set (zero_extract:SI (match_operand:SI 0 "register_operand" "+e")
+ 			 (match_operand:SI 1 "const_int_operand" "n")
+ 			 (match_operand:SI 2 "const_int_operand" "n"))
+ 	(const_int -1))]
+@@ -6255,10 +6259,10 @@
+ })
+ 
+ (define_insn "*insv_bfins_reg"
+-  [(set (zero_extract:SI (match_operand:SI 0 "register_operand" "+d")
++  [(set (zero_extract:SI (match_operand:SI 0 "register_operand" "+e")
+ 			 (match_operand:SI 1 "const_int_operand" "n")
+ 			 (match_operand:SI 2 "const_int_operand" "n"))
+-	(match_operand:SI 3 "register_operand" "d"))]
++	(match_operand:SI 3 "register_operand" "e"))]
+   "TARGET_68020 && TARGET_BITFIELD"
+ {
+ #if 0
+@@ -7365,7 +7369,7 @@
+ (define_insn "dbne_hi"
+   [(set (pc)
+ 	(if_then_else
+-	 (ne (match_operand:HI 0 "nonimmediate_operand" "+d*g")
++	 (ne (match_operand:HI 0 "nonimmediate_operand" "+d*ge")
+ 	     (const_int 0))
+ 	 (label_ref (match_operand 1 "" ""))
+ 	 (pc)))
+@@ -7377,7 +7381,7 @@
+   CC_STATUS_INIT;
+   if (DATA_REG_P (operands[0]))
+     return "dbra %0,%l1";
+-  if (GET_CODE (operands[0]) == MEM)
++  if (GET_CODE (operands[0]) == MEM || EDATA_REG_P (operands[0]))
+     return "subq%.w #1,%0\;jcc %l1";
+   /* An address register: subq.w and cmp.w (cmpa.w) act on all 32 bits
+      there, and the high word of a 16-bit value in it need not be the sign
+@@ -7397,7 +7401,7 @@
+ (define_insn "dbne_si"
+   [(set (pc)
+ 	(if_then_else
+-	 (ne (match_operand:SI 0 "nonimmediate_operand" "+d*g")
++	 (ne (match_operand:SI 0 "nonimmediate_operand" "+d*ge")
+ 	     (const_int 0))
+ 	 (label_ref (match_operand 1 "" ""))
+ 	 (pc)))
+@@ -7415,7 +7419,7 @@
+             return "subq%.l #1,%0;jcc %l1";
+     return "dbra %0,%l1;clr%.w %0;subq%.l #1,%0;jcc %l1";
+ 	}
+-  if (GET_CODE (operands[0]) == MEM)
++  if (GET_CODE (operands[0]) == MEM || EDATA_REG_P (operands[0]))
+     return "subq%.l #1,%0\;jcc %l1";
+   return "subq%.l #1,%0\;cmp%.l #-1,%0\;jne %l1";
+ })
+@@ -7425,7 +7429,7 @@
+ (define_insn "*dbge_hi"
+   [(set (pc)
+ 	(if_then_else
+-	  (ge (plus:HI (match_operand:HI 0 "nonimmediate_operand" "+d*am")
++	  (ge (plus:HI (match_operand:HI 0 "nonimmediate_operand" "+d*ame")
+ 		       (const_int -1))
+ 	      (const_int 0))
+ 	  (label_ref (match_operand 1 "" ""))
+@@ -7438,7 +7442,7 @@
+   CC_STATUS_INIT;
+   if (DATA_REG_P (operands[0]))
+     return "dbra %0,%l1";
+-  if (GET_CODE (operands[0]) == MEM)
++  if (GET_CODE (operands[0]) == MEM || EDATA_REG_P (operands[0]))
+     return "subq%.w #1,%0\;jcc %l1";
+   /* An address register: subq.w and cmp.w (cmpa.w) act on all 32 bits
+      there, and the high word of a 16-bit value in it need not be the sign
+@@ -7472,7 +7476,7 @@
+ (define_insn "*dbge_si"
+   [(set (pc)
+ 	(if_then_else
+-	  (ge (plus:SI (match_operand:SI 0 "nonimmediate_operand" "+d*am")
++	  (ge (plus:SI (match_operand:SI 0 "nonimmediate_operand" "+d*ame")
+ 		       (const_int -1))
+ 	      (const_int 0))
+ 	  (label_ref (match_operand 1 "" ""))
+@@ -7489,7 +7493,7 @@
+ 		  return "subq%.l #1,%0\;jcc %l1";
+       return "dbra %0,%l1\;clr%.w %0\;subq%.l #1,%0\;jcc %l1";
+ 	}
+-  if (GET_CODE (operands[0]) == MEM)
++  if (GET_CODE (operands[0]) == MEM || EDATA_REG_P (operands[0]))
+     return "subq%.l #1,%0\;jcc %l1";
+   return "subq%.l #1,%0\;cmp%.l #-1,%0\;jne %l1";
+ })
+diff --git a/gcc/config/m68k/m68k.opt b/gcc/config/m68k/m68k.opt
+--- a/gcc/config/m68k/m68k.opt
++++ b/gcc/config/m68k/m68k.opt
+@@ -253,6 +253,10 @@
+ V    be very verbose\n
+ x    dump insns\n
+ Default: -fbbb=+ which yields -fbbb=abcefhilmnprsz0
++
++mnew-data-regs=
++Target RejectNegative Joined UInteger Var(m68k_new_data_regs) Init(8)
++Use D0 to D<N-1> (8 to 32) of the 68080. D8 and up are scratch registers for values up to 32 bits; the OS has to save them at a task switch. Not for interrupt code.
+ 
+ mnew-fpu-regs=
+ Target RejectNegative Joined UInteger Var(m68k_new_fpu_regs) Init(8)
+diff --git a/gcc/doc/invoke.texi b/gcc/doc/invoke.texi
+--- a/gcc/doc/invoke.texi
++++ b/gcc/doc/invoke.texi
+@@ -805,6 +805,7 @@
+ -mnobitfield  -mrtd  -mno-rtd  -mdiv  -mno-div  -mshort @gol
+ -mno-short  -mhard-float  -m68881  -msoft-float  -mpcrel @gol
+ -mnew-fpu  -mnew-fpu-strict  -mnew-fpu-regs=@var{n}  -mnew-fpu-features=@var{mask} @gol
++-mnew-data-regs=@var{n} @gol
+ -mprivate-regparm @gol
+ -malign-int  -mstrict-align  -msep-data  -mno-sep-data @gol
+ -mshared-library-id=n  -mid-shared-library  -mno-id-shared-library @gol
+@@ -17217,9 +17218,21 @@
+ @item -mnew-fpu-regs=@var{n}
+ @opindex mnew-fpu-regs
+ With @option{-mnew-fpu}, use the registers @code{fp0} to @code{fp}@var{n-1},
+-@var{n} from 8 (the default) to 14.  @code{fp8} and up are scratch registers.
++@var{n} from 8 (the default) to 32.  @code{fp8} and up are scratch registers.
+ The operating system has to preserve them when it switches tasks.
+ 
++@item -mnew-data-regs=@var{n}
++@opindex mnew-data-regs
++With @option{-m68080}, use the registers @code{d0} to @code{d}@var{n-1}, @var{n}
++from 8 (the default) to 32.  @code{d8} and up are scratch registers for values of
++up to 32 bits.  Each instruction with one of them is 2 bytes longer, so they are
++only used for values which would otherwise be on the stack.  The operating system
++has to preserve them when it switches tasks.
++
++Do not use this option for interrupt handlers, nor for any function called from
++one: nothing saves @code{d8} and up there, and the interrupted program would lose
++its values.
++
+ @item -mprivate-regparm
+ @itemx -mno-private-regparm
+ @opindex mprivate-regparm
+diff --git a/gcc/gcse.c b/gcc/gcse.c
+--- a/gcc/gcse.c
++++ b/gcc/gcse.c
+@@ -2933,7 +2933,7 @@
+ 	     targets like x86, x86_64, mips and powerpc.  */
+ 	  else if (CONST_INT_P (expr->expr)
+ 		   || (BB_DATA (bb)->max_reg_pressure[pressure_class]
+-			 >= ira_class_hard_regs_num[pressure_class]
++			 >= ira_class_early_regs_num (pressure_class)
+ 		       && decreased_pressure < *nregs))
+ 	    distance -= bb_size[bb->index];
+ 	}
+diff --git a/gcc/ira-build.c b/gcc/ira-build.c
+--- a/gcc/ira-build.c
++++ b/gcc/ira-build.c
+@@ -2150,7 +2150,7 @@
+   for (i = 0; i < ira_pressure_classes_num; i++)
+     {
+       pclass = ira_pressure_classes[i];
+-      if (node->reg_pressure[pclass] > ira_class_hard_regs_num[pclass]
++      if (node->reg_pressure[pclass] > ira_class_early_regs_num (pclass)
+ 	  && ira_class_hard_regs_num[pclass] > 1)
+ 	return false;
+     }
+diff --git a/gcc/ira-color.c b/gcc/ira-color.c
+--- a/gcc/ira-color.c
++++ b/gcc/ira-color.c
+@@ -1041,6 +1041,10 @@
+ 	  mode = ALLOCNO_MODE (a);
+ 	  COPY_HARD_REG_SET (data->profitable_hard_regs,
+ 			     ira_useful_class_mode_regs[aclass][mode]);
++	  if (IRA_CLASS_LATE_REGS_NUM (aclass) > 0)
++	    for (j = 0; j < FIRST_PSEUDO_REGISTER; j++)
++	      if (IRA_LATE_HARD_REG_P (j))
++		CLEAR_HARD_REG_BIT (data->profitable_hard_regs, j);
+ 	  nobj = ALLOCNO_NUM_OBJECTS (a);
+ 	  for (k = 0; k < nobj; k++)
+ 	    {
+@@ -3261,7 +3265,7 @@
+ 	pclass = ira_pressure_class_translate[rclass];
+ 	if (flag_ira_region == IRA_REGION_MIXED
+ 	    && (loop_tree_node->reg_pressure[pclass]
+-		<= ira_class_hard_regs_num[pclass]))
++		<= ira_class_early_regs_num (pclass)))
+ 	  {
+ 	    mode = ALLOCNO_MODE (a);
+ 	    hard_regno = ALLOCNO_HARD_REGNO (a);
+@@ -3314,7 +3318,7 @@
+ 				    ALLOCNO_NUM (subloop_allocno)));
+ 	  if ((flag_ira_region == IRA_REGION_MIXED
+ 	       && (loop_tree_node->reg_pressure[pclass]
+-		   <= ira_class_hard_regs_num[pclass]))
++		   <= ira_class_early_regs_num (pclass)))
+ 	      || (pic_offset_table_rtx != NULL
+ 		  && regno == (int) REGNO (pic_offset_table_rtx))
+ 	      /* Avoid overlapped multi-registers. Moves between them
+@@ -3579,6 +3583,135 @@
+ 	 aclass, 0, ALLOCNO_CONFLICT_HARD_REG_COSTS (a));
+       ALLOCNO_UPDATED_HARD_REG_COSTS (a)[i] -= cp->freq * cost;
+       ALLOCNO_UPDATED_CONFLICT_HARD_REG_COSTS (a)[i] -= cp->freq * cost;
++    }
++}
++
++/* Add COST to the updated cost of the late registers for allocno A, or only
++   for HARD_REGNO if that is not negative.  */
++static void
++add_late_regs_cost (ira_allocno_t a, int hard_regno, int cost)
++{
++  enum reg_class aclass = ALLOCNO_CLASS (a);
++
++  ira_allocate_and_set_or_copy_costs
++    (&ALLOCNO_UPDATED_HARD_REG_COSTS (a), aclass, ALLOCNO_CLASS_COST (a),
++     ALLOCNO_HARD_REG_COSTS (a));
++  for (int j = ira_class_hard_regs_num[aclass] - 1; j >= 0; j--)
++    {
++      int regno = ira_class_hard_regs[aclass][j];
++
++      if (IRA_LATE_HARD_REG_P (regno)
++	  && (hard_regno < 0 || regno == hard_regno))
++	ALLOCNO_UPDATED_HARD_REG_COSTS (a)[j] += cost;
++    }
++}
++
++/* The price of using a late register FREQ times, when the same uses in memory
++   cost as much as in MODE and ACLASS: 3/4 of that, which was the best of the
++   values tried with a video decoder on the 68080.  */
++static int
++late_regs_price (machine_mode mode, enum reg_class aclass, int freq)
++{
++  return (ira_memory_move_cost[mode][aclass][0]
++	  + ira_memory_move_cost[mode][aclass][1]) * freq * 3 / 8;
++}
++
++/* Update the current costs of A before a try to give it a hard register after
++   the coloring.  */
++static void
++update_retry_costs (ira_allocno_t a)
++{
++  enum reg_class aclass = ALLOCNO_CLASS (a);
++
++  update_curr_costs (a);
++  if (aclass != NO_REGS && IRA_CLASS_LATE_REGS_NUM (aclass) > 0)
++    add_late_regs_cost (a, -1, late_regs_price (ALLOCNO_MODE (a), aclass,
++						ALLOCNO_FREQ (a)));
++}
++
++/* Give the late registers to the allocnos which the coloring left in
++   memory.  */
++static void
++assign_late_regs (void)
++{
++  int i, n = 0;
++  ira_allocno_t a;
++  ira_allocno_iterator ai;
++
++  FOR_EACH_ALLOCNO (a, ai)
++    if (ALLOCNO_CLASS (a) != NO_REGS
++	&& IRA_CLASS_LATE_REGS_NUM (ALLOCNO_CLASS (a)) > 0
++	&& ALLOCNO_CAP_MEMBER (a) == NULL
++	&& ALLOCNO_ASSIGNED_P (a)
++	&& ALLOCNO_HARD_REGNO (a) < 0
++	&& !ira_equiv_no_lvalue_p (ALLOCNO_REGNO (a)))
++      sorted_allocnos[n++] = a;
++  if (n == 0)
++    return;
++  setup_allocno_priorities (sorted_allocnos, n);
++  if (n > 1)
++    qsort (sorted_allocnos, n, sizeof (ira_allocno_t),
++	   allocno_priority_compare_func);
++  for (i = 0; i < n; i++)
++    {
++      a = sorted_allocnos[i];
++      int regno = ALLOCNO_REGNO (a);
++      machine_mode mode = ALLOCNO_MODE (a);
++      enum reg_class aclass = ALLOCNO_CLASS (a);
++      ira_loop_tree_node_t node = ALLOCNO_LOOP_TREE_NODE (a), sub;
++      ira_allocno_t other;
++      int freq = ALLOCNO_FREQ (a), extra = 0, hard_regno, border;
++
++      ALLOCNO_ASSIGNED_P (a) = false;
++      update_curr_costs (a);
++      /* The costs contain those of the same register in the loops inside.  */
++      for (sub = node->subloops; sub != NULL; sub = sub->subloop_next)
++	if ((other = sub->regno_allocno_map[regno]) != NULL)
++	  {
++	    if (ALLOCNO_CAP (other) != NULL)
++	      continue;
++	    freq -= ALLOCNO_FREQ (other);
++	    extra += ALLOCNO_MEMORY_COST (other) - ALLOCNO_CLASS_COST (other);
++	    border = (ira_loop_edge_freq (sub, regno, true)
++		      + ira_loop_edge_freq (sub, regno, false));
++	    if ((hard_regno = ALLOCNO_HARD_REGNO (other)) < 0)
++	      extra += ira_memory_move_cost[mode][aclass][0] * border;
++	    else
++	      {
++		extra -= ira_memory_move_cost[mode][aclass][0] * border;
++		if (IRA_LATE_HARD_REG_P (hard_regno))
++		  add_late_regs_cost (a, hard_regno,
++				      -ira_register_move_cost[mode][aclass]
++							     [aclass]
++				      * border);
++		extra += (ira_register_move_cost[mode][aclass][aclass]
++			  * border);
++	      }
++	  }
++      if (node->parent != NULL && ALLOCNO_CAP (a) == NULL
++	  && (other = node->parent->regno_allocno_map[regno]) != NULL)
++	{
++	  border = (ira_loop_edge_freq (node, regno, true)
++		    + ira_loop_edge_freq (node, regno, false));
++	  if ((hard_regno = ALLOCNO_HARD_REGNO (other)) < 0)
++	    extra += ira_memory_move_cost[mode][aclass][0] * border;
++	  else
++	    {
++	      extra -= ira_memory_move_cost[mode][aclass][0] * border;
++	      if (IRA_LATE_HARD_REG_P (hard_regno))
++		add_late_regs_cost (a, hard_regno,
++				    -ira_register_move_cost[mode][aclass]
++							   [aclass] * border);
++	      extra += ira_register_move_cost[mode][aclass][aclass] * border;
++	    }
++	}
++      add_late_regs_cost (a, -1,
++			  extra + late_regs_price (mode, aclass,
++						   MAX (freq, 0)));
++      if (assign_hard_reg (a, true)
++	  && internal_flag_ira_verbose > 3 && ira_dump_file != NULL)
++	fprintf (ira_dump_file, "      Late: assign hard reg %d to a%dr%d\n",
++		 ALLOCNO_HARD_REGNO (a), ALLOCNO_NUM (a), regno);
+     }
+ }
+ 
+@@ -3649,7 +3782,7 @@
+     {
+       a = sorted_allocnos[i];
+       ALLOCNO_ASSIGNED_P (a) = false;
+-      update_curr_costs (a);
++      update_retry_costs (a);
+     }
+   for (i = 0; i < allocnos_to_color_num; i++)
+     {
+@@ -4329,7 +4462,7 @@
+     }
+   ALLOCNO_ASSIGNED_P (a) = false;
+   aclass = ALLOCNO_CLASS (a);
+-  update_curr_costs (a);
++  update_retry_costs (a);
+   assign_hard_reg (a, true);
+   hard_regno = ALLOCNO_HARD_REGNO (a);
+   reg_renumber[regno] = hard_regno;
+@@ -4769,9 +4902,10 @@
+   memset (allocated_hardreg_p, 0, sizeof (allocated_hardreg_p));
+   ira_initiate_assign ();
+   do_coloring ();
++  move_spill_restore ();
++  assign_late_regs ();
+   ira_finish_assign ();
+   allocno_stack_vec.release ();
+-  move_spill_restore ();
+ }
+ 
+ 
+diff --git a/gcc/ira-costs.c b/gcc/ira-costs.c
+--- a/gcc/ira-costs.c
++++ b/gcc/ira-costs.c
+@@ -1608,6 +1608,38 @@
+   bb = loop_tree_node->bb;
+   if (bb != NULL)
+     process_bb_for_costs (bb);
++}
++
++/* Return the allocno class which has the registers of ACLASS and the late
++   registers, if pseudo REGNO can be in one, otherwise ACLASS.  */
++static enum reg_class
++class_with_late_regs (int regno, enum reg_class aclass)
++{
++  HARD_REG_SET early;
++  bool mode_ok = false;
++
++  if (!allocno_p || !optimize || aclass == NO_REGS)
++    return aclass;
++  for (int i = 0; i < ira_allocno_classes_num; i++)
++    {
++      enum reg_class cl = ira_allocno_classes[i];
++
++      if (IRA_CLASS_LATE_REGS_NUM (cl) <= 0
++	  || regno_cost_classes[regno]->index[cl] < 0)
++	continue;
++      COPY_HARD_REG_SET (early, reg_class_contents[cl]);
++      for (int j = 0; j < FIRST_PSEUDO_REGISTER; j++)
++	if (IRA_LATE_HARD_REG_P (j))
++	  {
++	    CLEAR_HARD_REG_BIT (early, j);
++	    mode_ok |= (TEST_HARD_REG_BIT (reg_class_contents[cl], j)
++			&& HARD_REGNO_MODE_OK (j, PSEUDO_REGNO_MODE (regno)));
++	  }
++      if (mode_ok
++	  && hard_reg_set_equal_p (early, reg_class_contents[aclass]))
++	return cl;
++    }
++  return aclass;
+ }
+ 
+ /* Find costs of register classes and memory for allocnos or pseudos
+@@ -1815,6 +1847,8 @@
+ 	  for (k = 0; k < cost_classes_ptr->num; k++)
+ 	    {
+ 	      rclass = cost_classes[k];
++	      if (IRA_CLASS_LATE_REGS_NUM (rclass) > 0)
++		continue;
+ 	      if (i_costs[k] < best_cost)
+ 		{
+ 		  best_cost = i_costs[k];
+@@ -1883,7 +1917,8 @@
+ 		best = alt_class = NO_REGS;
+ 	      else if (best == alt_class)
+ 		alt_class = NO_REGS;
+-	      setup_reg_classes (i, best, alt_class, regno_aclass[i]);
++	      setup_reg_classes (i, best, alt_class,
++				 class_with_late_regs (i, regno_aclass[i]));
+ 	      if ((!allocno_p || internal_flag_ira_verbose > 2)
+ 		  && dump_file != NULL)
+ 		fprintf (dump_file,
+@@ -1920,7 +1955,8 @@
+ 		  for (k = 0; k < cost_classes_ptr->num; k++)
+ 		    {
+ 		      rclass = cost_classes[k];
+-		      if (! ira_class_subset_p[rclass][aclass])
++		      if (! ira_class_subset_p[rclass][aclass]
++			  || IRA_CLASS_LATE_REGS_NUM (rclass) > 0)
+ 			continue;
+ 		      if (total_a_costs[k] < best_cost)
+ 			{
+@@ -2088,7 +2124,7 @@
+     {
+       i = ALLOCNO_NUM (a);
+       regno = ALLOCNO_REGNO (a);
+-      aclass = regno_aclass[regno];
++      aclass = class_with_late_regs (regno, regno_aclass[regno]);
+       cost_classes_ptr = regno_cost_classes[regno];
+       ira_assert (pref[i] == NO_REGS || aclass != NO_REGS);
+       ALLOCNO_MEMORY_COST (a) = COSTS (costs, i)->mem_cost;
+diff --git a/gcc/ira-emit.c b/gcc/ira-emit.c
+--- a/gcc/ira-emit.c
++++ b/gcc/ira-emit.c
+@@ -611,7 +611,7 @@
+ 		  == ALLOCNO_HARD_REGNO (parent_allocno))
+ 	      && (ALLOCNO_HARD_REGNO (allocno) < 0
+ 		  || (parent->reg_pressure[pclass] + 1
+-		      <= ira_class_hard_regs_num[pclass])
++		      <= ira_class_early_regs_num (pclass))
+ 		  || TEST_HARD_REG_BIT (ira_prohibited_mode_move_regs
+ 					[ALLOCNO_MODE (allocno)],
+ 					ALLOCNO_HARD_REGNO (allocno))
+diff --git a/gcc/ira-lives.c b/gcc/ira-lives.c
+--- a/gcc/ira-lives.c
++++ b/gcc/ira-lives.c
+@@ -189,7 +189,7 @@
+ 	continue;
+       curr_reg_pressure[cl] += n;
+       if (high_pressure_start_point[cl] < 0
+-	  && (curr_reg_pressure[cl] > ira_class_hard_regs_num[cl]))
++	  && (curr_reg_pressure[cl] > ira_class_early_regs_num (cl)))
+ 	high_pressure_start_point[cl] = curr_point;
+       if (curr_bb_node->reg_pressure[cl] < curr_reg_pressure[cl])
+ 	curr_bb_node->reg_pressure[cl] = curr_reg_pressure[cl];
+@@ -218,7 +218,7 @@
+       curr_reg_pressure[cl] -= nregs;
+       ira_assert (curr_reg_pressure[cl] >= 0);
+       if (high_pressure_start_point[cl] >= 0
+-	  && curr_reg_pressure[cl] <= ira_class_hard_regs_num[cl])
++	  && curr_reg_pressure[cl] <= ira_class_early_regs_num (cl))
+ 	set_p = true;
+     }
+   if (set_p)
+@@ -232,7 +232,7 @@
+ 	  if (! ira_reg_pressure_class_p[cl])
+ 	    continue;
+ 	  if (high_pressure_start_point[cl] >= 0
+-	      && curr_reg_pressure[cl] <= ira_class_hard_regs_num[cl])
++	      && curr_reg_pressure[cl] <= ira_class_early_regs_num (cl))
+ 	    high_pressure_start_point[cl] = -1;
+ 	}
+     }
+diff --git a/gcc/ira.c b/gcc/ira.c
+--- a/gcc/ira.c
++++ b/gcc/ira.c
+@@ -815,6 +815,20 @@
+ 	     than load/store of the hard registers of the current
+ 	     class.  Such class is a potential candidate to be a
+ 	     register pressure class.  */
++	  cl2 = cl;
++	  /* The late registers don't count: look at the class without
++	     them.  */
++	  if (IRA_CLASS_LATE_REGS_NUM (cl) > 0)
++	    {
++	      COPY_HARD_REG_SET (temp_hard_regset, reg_class_contents[cl]);
++	      for (i = 0; i < FIRST_PSEUDO_REGISTER; i++)
++		if (IRA_LATE_HARD_REG_P (i))
++		  CLEAR_HARD_REG_BIT (temp_hard_regset, i);
++	      for (i = 0; i < N_REG_CLASSES; i++)
++		if (hard_reg_set_equal_p (temp_hard_regset,
++					  reg_class_contents[i]))
++		  cl2 = i;
++	    }
+ 	  for (m = 0; m < NUM_MACHINE_MODES; m++)
+ 	    {
+ 	      COPY_HARD_REG_SET (temp_hard_regset, reg_class_contents[cl]);
+@@ -824,7 +838,7 @@
+ 	      if (hard_reg_set_empty_p (temp_hard_regset))
+ 		continue;
+ 	      ira_init_register_move_cost_if_necessary ((machine_mode) m);
+-	      cost = ira_register_move_cost[m][cl][cl];
++	      cost = ira_register_move_cost[m][cl2][cl2];
+ 	      if (cost <= ira_max_memory_move_cost[m][cl][1]
+ 		  || cost <= ira_max_memory_move_cost[m][cl][0])
+ 		break;
+diff --git a/gcc/ira.h b/gcc/ira.h
+--- a/gcc/ira.h
++++ b/gcc/ira.h
+@@ -150,6 +150,14 @@
+   (this_target_ira->x_ira_memory_move_cost)
+ #define ira_class_hard_regs \
+   (this_target_ira->x_ira_class_hard_regs)
++/* Hard registers which are given out in a second step, only to allocnos which
++   got no other register.  */
++#ifndef IRA_LATE_HARD_REG_P
++#define IRA_LATE_HARD_REG_P(REGNO) false
++#define IRA_CLASS_LATE_REGS_NUM(CLASS) 0
++#endif
++#define ira_class_early_regs_num(CLASS) \
++  (ira_class_hard_regs_num[CLASS] - IRA_CLASS_LATE_REGS_NUM (CLASS))
+ #define ira_class_hard_regs_num \
+   (this_target_ira->x_ira_class_hard_regs_num)
+ #define ira_class_subset_p \
+diff --git a/gcc/loop-invariant.c b/gcc/loop-invariant.c
+--- a/gcc/loop-invariant.c
++++ b/gcc/loop-invariant.c
+@@ -1488,7 +1488,7 @@
+ 	      + (int) regs_needed[pressure_class]
+ 	      + LOOP_DATA (curr_loop)->max_reg_pressure[pressure_class]
+ 	      + IRA_LOOP_RESERVED_REGS
+-	      > ira_class_hard_regs_num[pressure_class])
++	      > ira_class_early_regs_num (pressure_class))
+ 	    break;
+ 	}
+       if (i < ira_pressure_classes_num)
