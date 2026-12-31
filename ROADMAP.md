@@ -15,6 +15,10 @@ The progress tracker for the toolchain. Keep it current.
 - [ ] ApolloLib: four routines got longer with 128-bit AMMX (ConstLoop,
       KeyTransLoop, HorizontalLineLoop, EndianSwapLongBuffer); red flag for
       the core developer.
+- [x] 128-bit AMMX in C: `Projects/ApolloLib/ApolloCrossDev_AMMX.h`, one macro
+      per instruction; the programmer picks V0-V31. 13 to 27 times faster than
+      plain C in three simple loops (cores 13067 and 13074). Later, if there is
+      demand: V0-V31 as registers that GCC allocates itself.
 - [ ] vasm: mnemonics for 128-bit AMMX, so the `V_` macros in
       `ApolloCrossDev_LibASM.s` can go.
 - [ ] C++ exceptions: three fixes for GCC-6.50-Dev (`bbb-eh-handler-live-fix`,
