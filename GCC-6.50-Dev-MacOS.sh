@@ -328,6 +328,8 @@ apply_patch m68k-new-fpu-reload-address-fix.patch
 apply_patch reload-postinc-inherit-fix.patch
 # Bebbo's passes: a mask was deleted together with the clear it relied on
 apply_patch bbb-elim-and-upper-bits-fix.patch
+# Bebbo's passes: wrong idea of the bits in a sum, a clear was deleted
+apply_patch bbb-sum-bits-fix.patch
 
 # Apply Patches for ISL
 echo -e "\033[0m\033[36m   * Applying Patches for ISL\033[0m"
