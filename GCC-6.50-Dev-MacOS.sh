@@ -476,6 +476,10 @@ LIB_CFLAGS="-O2 -m68080 -m68881 -noixemul -fomit-frame-pointer"
 LIB_ENV="CC=$PREFIX/bin/$TARGET-gcc AR=$PREFIX/bin/$TARGET-ar RANLIB=$PREFIX/bin/$TARGET-ranlib STRIP=$PREFIX/bin/$TARGET-strip"
 LIB_CONF="--host=$TARGET --prefix=$PREFIX/$TARGET --disable-shared --enable-static"
 LIB_DEPS="CPPFLAGS=-I$PREFIX/$TARGET/include LDFLAGS=-L$PREFIX/$TARGET/lib"
+# A pkg-config of this computer looks in our folder only: freetype-config and the configure
+# scripts ask it, and it knows neither our FreeType nor that the PC's own libraries are no use here
+export PKG_CONFIG_LIBDIR=$PREFIX/$TARGET/lib/pkgconfig
+unset PKG_CONFIG_PATH
 
 # lib_unpack <archive dir> <tarball>: extract into $SOURCES and cd into it
 lib_unpack() {
