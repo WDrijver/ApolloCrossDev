@@ -4,7 +4,7 @@ The progress tracker for the toolchain. Keep it current.
 
 ## Status
 
-- GCC-6.50-Dev is the recommended compiler; fixes through PR #67
+- GCC-6.50-Dev is the recommended compiler; fixes through PR #68
   (2026-12-30). Joined Apollo Projects on 2026-12-12.
 
 ## Open items
@@ -21,8 +21,8 @@ The progress tracker for the toolchain. Keep it current.
       `libgcc-unwind-fpu-regs-fix`, `dwarf2out-eh-frame-align-fix`). C++ code
       must be compiled again. Stable and Base probably have the same faults:
       not checked.
-- [x] Wrong code: seventeen faults and a compiler crash corrected (PR #64, #65,
-      #67), found with random programs compared with the host. Programs built with an
+- [x] Wrong code: eighteen faults and a compiler crash corrected (PR #64, #65,
+      #67, #68), found with random programs compared with the host. Programs built with an
       older compiler can have them. To rebuild: ApolloOS R10, RHLOS, ApolloPDF,
       sagasd.device.
 - [x] 68080 pipeline model, FPU latencies and `dbra` counter (PR #60), and up to 32
@@ -33,8 +33,9 @@ The progress tracker for the toolchain. Keep it current.
       version, PR #59, was closed: on top of the FPU patches of that moment
       POV-Ray went from 2.6 % to 4.4 % slower (average over 5 function orders,
       core 13067).
-- [ ] Parameters in registers for functions that are private to one file. On by
-      default only if POV-Ray is faster on average over several function orders.
+- [x] Parameters in registers for functions that are private to one file:
+      `-mprivate-regparm`, default for the 68080 (PR #68). POV-Ray is 2.8 %
+      faster (average over 5 function orders, core 13074).
 - [ ] Use D8-D31.
 - [ ] POV-Ray crashed once on a V4 in a build with an earlier version of the FPU
       patches (illegal instruction while memory was freed). Not explained, and
