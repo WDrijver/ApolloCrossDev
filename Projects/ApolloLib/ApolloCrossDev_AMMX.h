@@ -16,8 +16,9 @@
  *   V_SPLATB(16,1);
  *   for (n = bytes / 16; n; n--) { V_ADDUSB_P(src,1,0); V_STORE_P(0,dst); }
  *
- * Not in this core (13074): the compares, minimum and maximum of the decoder sheet. They return b.
- * V_MINUB and V_MAXUB below do it with two instructions.
+ * No macros for the compares, minimum and maximum of the decoder sheet: cores 13067 and 13074 do
+ * not decode them. $29-$2F and $32-$37 all give b OR a there, and $28, $30 and $31 are V_AVGB and the
+ * shifts by 1. V_MINUB and V_MAXUB below do it with two instructions.
  */
 #ifndef APOLLOCROSSDEV_AMMX_H
 #define APOLLOCROSSDEV_AMMX_H
