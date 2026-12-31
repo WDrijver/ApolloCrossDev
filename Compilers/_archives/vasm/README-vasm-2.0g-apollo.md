@@ -115,3 +115,14 @@ Not reported to Frank Wille yet.
 - `.b` is the only size. An, Ax and Ay are `a0`-`a7`, Dm and Dn are `d0`-`d7`.
 - The form that stock vasm has, `tex.b a2,a3,a4,#256,d1`, is an error now: its third word had another
   layout that the decoder sheet doesn't have.
+
+## Added in ApolloCrossDev: no D8-D31 as the source of MOVEA, ADDA or SUBA (2026-12-31)
+
+`vasm2_0g-apollo-bank-address-register.patch`, applied after the four above:
+
+- `movea`, `adda` and `suba` (also written `move`, `add` and `sub`) from `e0`-`e23` (D8-D31) to an
+  address register are an error now. vasm wrote a BANK prefix, but the core doesn't use it there: MOVEA
+  takes D0-D7, and ADDA and SUBA can write to another address register. Tested on core 13083 and 13067.
+  Copy the value to D0-D7 first.
+- `cmpa` from `e0`-`e23` works, and so does an address register as the source with `e0`-`e23` as the
+  destination.

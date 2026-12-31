@@ -53,6 +53,16 @@ c fix  "rex.b d1,(a2,a3,a4*d0)"                      -m68080 fe32013f4003 "	rex.
 c fix  "tex (a7,a6,a5*d4),d3"                        -m68080 fe37433e5006 "	tex	(a7,a6,a5*d4),d3"
 r "tex.w: bytes only"                                -m68080 "	tex.w	(a2,a3,a4*d0),d1"
 r "the old tex.b a2,a3,a4,#256,d1"                   -m68080 "	tex.b	a2,a3,a4,#256,d1"
+#  D8-D31 (e0-e23) can't be the source of MOVEA, ADDA or SUBA: the core doesn't use BANK there
+r "move.l e2,a1"                                     -m68080 "	move.l	e2,a1"
+r "movea.w e2,a1"                                    -m68080 "	movea.w	e2,a1"
+r "add.l e2,a1"                                      -m68080 "	add.l	e2,a1"
+r "adda.w e23,a7"                                    -m68080 "	adda.w	e23,a7"
+r "sub.l e2,a1"                                      -m68080 "	sub.l	e2,a1"
+r "suba.w e2,a1"                                     -m68080 "	suba.w	e2,a1"
+c ctrl "cmpa.l e2,a1 works"                          -m68080 7104b3c2 "	cmpa.l	e2,a1"
+c ctrl "move.l a0,e3: AA is 0"                       -m68080 71012608 "	move.l	a0,e3"
+c ctrl "add.l a0,e3: AA is 0"                        -m68080 7101d688 "	add.l	a0,e3"
 #  other CPUs are unchanged
 c ctrl "-m68020 add.l stays add.l"                   -m68020 d2bc000003e8 "	add.l	#1000,d1"
 c ctrl "-m68020 label destination stays abs.l"       -m68020 13f001b0 "	move.b	(table.l,d0.w),dest"
