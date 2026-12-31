@@ -1,0 +1,55 @@
+reload: a register with the value before a post-increment was taken for the pointer.
+
+When the pointer of (mem (post_inc P)) has no register, P gets a reload
+register of its own and the address gets another one, which holds the old
+value. reload_as_needed has to forget that second register as a copy of P. It
+looked P up in the address, where the first register had already replaced it,
+and so forgot the wrong one. A loop that compared P with its end address then
+compared the old value and ran one time too many:
+
+    move.l (-20,a5),a2
+    move.l a2,a3
+    addq.l #4,a2
+    fload.l (a3),fp0
+    move.l a2,(-20,a5)
+    ...
+    cmp.l (-24,a5),a3       <- must be a2
+
+diff --git a/gcc/reload1.c b/gcc/reload1.c
+--- a/gcc/reload1.c
++++ b/gcc/reload1.c
+@@ -4884,6 +4884,34 @@
+ 	      if (in_reg)
+ 		{
+ 		  enum rtx_code code = GET_CODE (in_reg);
++
++		  /* If the inc/dec pseudo has no hard register, its own
++		     reload register may have replaced it in IN_REG.  The
++		     tests below then look at the wrong register, and the
++		     reload register of the POST_INC / POST_DEC, which holds
++		     the old value, stays recorded as the pseudo.  */
++		  if ((code == POST_INC || code == POST_DEC)
++		      && REG_P (XEXP (in_reg, 0))
++		      && HARD_REGISTER_P (XEXP (in_reg, 0))
++		      && rld[i].reg_rtx
++		      && TEST_HARD_REG_BIT (reg_reloaded_valid,
++					    REGNO (rld[i].reg_rtx)))
++		    {
++		      int hard = REGNO (rld[i].reg_rtx);
++		      int pseudo = reg_reloaded_contents[hard];
++
++		      if (reg_reloaded_insn[hard] == insn
++			  && pseudo >= FIRST_PSEUDO_REGISTER)
++			{
++			  if (reg_last_reload_reg[pseudo]
++			      && (int) REGNO (reg_last_reload_reg[pseudo])
++				 == hard)
++			    reg_last_reload_reg[pseudo] = 0;
++			  CLEAR_HARD_REG_BIT (reg_reloaded_valid, hard);
++			  spill_reg_store[hard] = 0;
++			}
++		    }
++
+ 		  /* PRE_INC / PRE_DEC will have the reload register ending up
+ 		     with the same value as the stack slot, but that doesn't
+ 		     hold true for POST_INC / POST_DEC.  Either we have to

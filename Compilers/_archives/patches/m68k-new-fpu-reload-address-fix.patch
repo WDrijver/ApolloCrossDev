@@ -1,0 +1,37 @@
+m68k: ask for an address register for the memory operand of a new FPU instruction.
+
+A bare pointer without a register stands for its stack slot during reload, and
+reload takes ([N,sp]) for a valid address. The three-operand FPU instructions
+have no such address. The first pass of reload therefore reserved no address
+register and the last pass found none: internal compiler error, seen in MuPDF
+source/fitz/draw-device.c with -mprivate-regparm. The memory constraint "Am"
+now says no to such an address in every pass.
+
+diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
+--- a/gcc/config/m68k/m68k.c
++++ b/gcc/config/m68k/m68k.c
+@@ -5209,10 +5209,23 @@
+   return !address.offset || NEWFPU_HAS (NEWFPU_EA_D16);
+ }
+ 
+-/* The memory constraint "Am".  XFmode has no new form.  */
++/* The memory constraint "Am".  XFmode has no new form.
++   During reload, a bare pointer without a register stands for its stack slot,
++   and reload takes ([N,sp]) for a valid address.  These instructions have no such
++   address, so ask for an address register in every pass: else the first pass
++   reserves none, and the last pass finds none.  */
+ bool
+ m68k_newfpu_mem_p (rtx op)
+ {
++  if (reload_in_progress)
++    {
++      rtx x = XEXP (op, 0);
++      if (MEM_P (x)
++	  || (REG_P (x) && REGNO (x) >= FIRST_PSEUDO_REGISTER
++	      && reg_renumber[REGNO (x)] < 0
++	      && reg_equiv_memory_loc (REGNO (x)) != 0))
++	return false;
++    }
+   return (GET_MODE (op) != XFmode
+ 	  && m68k_newfpu_addr_p (GET_MODE (op), XEXP (op, 0),
+ 				 reload_completed));
