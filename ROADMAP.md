@@ -21,8 +21,8 @@ The progress tracker for the toolchain. Keep it current.
       `libgcc-unwind-fpu-regs-fix`, `dwarf2out-eh-frame-align-fix`). C++ code
       must be compiled again. Stable and Base probably have the same faults:
       not checked.
-- [x] Wrong code: twenty-two faults and two compiler crashes corrected (PR #64, #65,
-      #67, #68, #69, #70), found with random programs compared with the host. Programs built with an
+- [x] Wrong code: twenty-three faults and two compiler crashes corrected (PR #64, #65,
+      #67, #68, #69, #70, #72), found with random programs compared with the host. Programs built with an
       older compiler can have them. To rebuild: ApolloOS R10, RHLOS, ApolloPDF,
       sagasd.device.
 - [x] 68080 pipeline model, FPU latencies and `dbra` counter (PR #60), and up to 32

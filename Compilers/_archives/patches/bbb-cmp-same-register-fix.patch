@@ -1,0 +1,30 @@
+bbb-opts: a register compared with itself lost its value.
+
+opt_const_cmp_to_sub changes
+
+    moveq #1,d0
+    cmp.l d0,d1
+
+into subq.l #1,d1.  When both sides are the constant, GCC can give them the
+same register:
+
+    moveq #1,d0
+    cmp.l d0,d0
+
+The pass then deleted the moveq and wrote subq.l #1,d0, which works on
+whatever was in d0, so the branch after it went the wrong way.  Now such a
+compare is left alone.
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -3868,6 +3868,10 @@
+       /* compare with register - check previous insn for load with constant. */
+       if (i1.is_src_reg ())
+ 	{
++	  /* cmp dx,dx: the constant is the compared value as well.  */
++	  if (i1.get_src_regno () == i1.get_dst_regno ())
++	    continue;
++
+ 	  if (!is_reg_dead (i1.get_src_regno (), index))
+ 	    continue;
+ 

@@ -313,6 +313,8 @@ apply_patch bbb-sum-bits-fix.patch
 apply_patch bbb-add-move-index-fix.patch
 # D8-D31 of the 68080 (-mnew-data-regs=32), off by default. See the patches' headers
 apply_patch m68k-new-data-regs.patch
+# Bebbo's passes: a register compared with itself lost its value
+apply_patch bbb-cmp-same-register-fix.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-data-regs.patch
 
