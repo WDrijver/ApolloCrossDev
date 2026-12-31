@@ -1,0 +1,29 @@
+Apollo 68080: an error for D8-D31 (e0-e23) as the source of MOVEA, ADDA or SUBA.
+
+vasm wrote a BANK prefix in front of them, but the core doesn't use it there: MOVEA takes
+D0-D7, and ADDA and SUBA can write to another address register. Tested on core 13083 and
+13067, with every value of the prefix. CMPA works and stays.
+
+--- a/cpus/m68k/cpu.c
++++ b/cpus/m68k/cpu.c
+@@ -5247,6 +5247,13 @@
+         /* write Apollo bank prefix */
+         uint16_t bank = apollo_bank_prefix(ip);
+ 
++        /* D8-D31 as source of MOVEA, ADDA or SUBA: the core doesn't use the
++           prefix, and gives a wrong result (tested on core 13083 and 13067) */
++        if (mnemo->operand_type[0]==VX && mnemo->operand_type[1]==A_ &&
++            (mnemo->ext.opcode[0]==0x0040 || mnemo->ext.opcode[0]==0xd0c0 ||
++             mnemo->ext.opcode[0]==0x90c0))
++          cpu_error(76);
++
+         *d++ = bank >> 8;
+         *d++ = bank & 0xff;
+         pc += 2;
+--- a/cpus/m68k/cpu_errors.h
++++ b/cpus/m68k/cpu_errors.h
+@@ -76,3 +76,4 @@
+   "%d-bit access to absolute address",WARNING,
+   "accessing odd address",WARNING,
+   "deprecated B<cc>.L on 68000 transformed into B<cc>.W",WARNING,    /* 75 */
++  "e0-e23 can't be the source of MOVEA, ADDA or SUBA: copy to d0-d7 first",ERROR,
