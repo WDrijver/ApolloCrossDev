@@ -301,6 +301,10 @@ apply_patch bbb-shift-notes-fix.patch
 apply_patch m68k-private-regparm.patch
 # libgcc: the unwinder counted on a parameter on the stack
 apply_patch libgcc-unwind-return-address-fix.patch
+# New FPU instructions: a pointer without a register needs an address register
+apply_patch m68k-new-fpu-reload-address-fix.patch
+# reload: the register with the value before a post-increment was taken for the pointer
+apply_patch reload-postinc-inherit-fix.patch
 
 # Apply Patches for ISL
 echo -e "\e[0m\e[36mApplying Patches for ISL"
