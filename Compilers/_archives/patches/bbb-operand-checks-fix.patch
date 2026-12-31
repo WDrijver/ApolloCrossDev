@@ -1,0 +1,173 @@
+m68k: bbb-opts: read and write only the operands an expression has.
+
+1. patch_mem_offsets, used when a post-increment shortens the offsets behind it,
+   changed the address of every memory operand of an insn, also of those without
+   the register. For a fixed address, (mem (const (plus (symbol) 4))), it wrote a
+   second operand into the CONST, which has one: the next object in memory was
+   overwritten. What happened then depended on the memory: nothing, a segmentation
+   fault, or "internal compiler error: in m68k_output_movem". On x86-64 Linux the
+   build of clib2's stdio_file_init.c with -Os stopped there. Now only
+   (plus (reg) (number)) with that register changes, and there must be exactly one;
+   otherwise there is no post-increment. An address "register + symbol" keeps its
+   symbol.
+
+2. fledder took operand 0 of a SYMBOL_REF, the text of its name, for an expression,
+   and read the operands of a COMPARE and of other codes as those of a SET.
+
+3. get_src_mem_regno and the three like it took a register number out of a POST_INC.
+
+Found with --enable-checking=rtl,gc.
+
+diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -912,28 +912,35 @@
+     return dst_reg;
+   }
+ 
++  /* The register at LOC. After make_post_inc there is a POST_INC or PRE_DEC: no plain register.  */
++  static inline int
++  loc_regno (const rtx * loc)
++  {
++    return loc && REG_P(*loc) ? (int) REGNO (*loc) : -1;
++  }
++
+   inline int
+   get_src_mem_regno () const
+   {
+-    return src_addr.base_loc ? REGNO (*src_addr.base_loc): -1;
++    return loc_regno (src_addr.base_loc);
+   }
+ 
+   inline int
+   get_src_mem2_regno () const
+   {
+-    return src_addr.index_loc ? REGNO (*src_addr.index_loc): -1;
++    return loc_regno (src_addr.index_loc);
+   }
+ 
+   inline int
+   get_dst_mem_regno () const
+   {
+-    return dst_addr.base_loc ? REGNO (*dst_addr.base_loc): -1;
++    return loc_regno (dst_addr.base_loc);
+   }
+ 
+   inline int
+   get_dst_mem2_regno () const
+   {
+-    return dst_addr.index_loc ? REGNO (*dst_addr.index_loc): -1;
++    return loc_regno (dst_addr.index_loc);
+   }
+ 
+   inline rtx
+@@ -1446,8 +1453,8 @@
+   bool
+   auto_inc_fixup_valid (int regno, int size, int addend);
+ 
+-  void
+-  patch_mem_offsets(rtx x, int size);
++  int
++  patch_mem_offsets(rtx x, int regno, int size);
+ 
+   /* return bits for alternate free registers. */
+   unsigned
+@@ -1580,25 +1587,34 @@
+   return newpat;
+ }
+ 
+-void insn_info::patch_mem_offsets(rtx x, int size)
++/* Give the memory operands of X with the address REGNO + number the offset SIZE. Return how many
++   there were. Other addresses stay as they are: a CONST has no second operand, writing one
++   overwrites the next object in memory.  */
++int insn_info::patch_mem_offsets(rtx x, int regno, int size)
+ {
+   if (MEM_P(x))
+     {
+       rtx plus = XEXP(x, 0);
+ 
++      if (GET_CODE(plus) != PLUS || !REG_P(XEXP(plus, 0)) || REGNO(XEXP(plus, 0)) != (unsigned) regno
++	  || !CONST_INT_P(XEXP(plus, 1)))
++	return 0;
++
+       if (size == 0)
+ 	XEXP(x, 0) = XEXP(plus, 0);
+       else
+ 	XEXP(plus, 1) = gen_rtx_CONST_INT (VOIDmode, size);
+ 
+-      return;
++      return 1;
+     }
+ 
++  int n = 0;
+   const char * format = GET_RTX_FORMAT(GET_CODE(x));
+   if (format[0] == 'e')
+-    patch_mem_offsets(XEXP(x, 0), size);
+-  if (format[1] == 'e')
+-    patch_mem_offsets(XEXP(x, 1), size);
++    n += patch_mem_offsets(XEXP(x, 0), regno, size);
++  if (format[0] && format[1] == 'e')
++    n += patch_mem_offsets(XEXP(x, 1), regno, size);
++  return n;
+ }
+ 
+ void
+@@ -1629,7 +1645,7 @@
+   else if (get_src_mem_regno () == regno)
+     {
+       int offset = get_src_mem_addr() - size * addend;
+-      patch_mem_offsets(SET_SRC(set), offset);
++      patch_mem_offsets(XEXP(set, 1), regno, offset);
+       if (offset == 0)
+ 	src_mem_addr = 0;
+       else
+@@ -1638,7 +1654,7 @@
+   if (get_dst_mem_regno () == regno)
+     {
+       int offset = get_dst_mem_addr() - size * addend;
+-      patch_mem_offsets(SET_DEST(set), offset);
++      patch_mem_offsets(XEXP(set, 0), regno, offset);
+       if (offset == 0)
+ 	dst_mem_addr = 0;
+       else
+@@ -1670,10 +1686,13 @@
+   if (is_compare ())
+     set = SET_SRC(set);
+ 
+-  if (get_src_mem_regno () == regno)
+-    patch_mem_offsets (SET_SRC(set), get_src_mem_addr() - size * addend);
+-  if (get_dst_mem_regno () == regno)
+-    patch_mem_offsets (SET_DEST(set), get_dst_mem_addr() - size * addend);
++  /* Operand 1 of a SET is the source, of a COMPARE the second value.  */
++  if (get_src_mem_regno () == regno
++      && patch_mem_offsets (XEXP(set, 1), regno, get_src_mem_addr() - size * addend) != 1)
++    return false;
++  if (get_dst_mem_regno () == regno
++      && patch_mem_offsets (XEXP(set, 0), regno, get_dst_mem_addr() - size * addend) != 1)
++    return false;
+ 
+   return !insn_invalid_p (test, 0);
+ }
+@@ -1973,8 +1992,10 @@
+     {
+       compare = true;
+       set = src;
+-      dst = SET_DEST(set);
+-      src = SET_SRC(set);
++      if (GET_CODE(set) != COMPARE)
++	return;
++      dst = XEXP(set, 0);
++      src = XEXP(set, 1);
+     }
+ 
+   if (GET_CODE(dst) == STRICT_LOW_PART || GET_CODE(dst) == SUBREG)
+@@ -2018,6 +2039,9 @@
+ 	      fledder_src_mem (operand);
+ 	    }
+ 	}
++      /* The first operand of a SYMBOL_REF is its name, that of an UNSPEC a vector.  */
++      if (fmt[0] != 'e')
++	return;
+       src = XEXP(src, 0);
+     }
+ 

@@ -319,6 +319,11 @@ apply_patch bbb-cmp-same-register-fix.patch
 apply_patch reload-call-argument-fix.patch
 # move16 and clr16 for block copies and clears with -m68080
 apply_patch m68k-68080-move16.patch
+
+# Parameter registers: only registers 0 to 31 have a bit in the list
+apply_patch m68k-arg-reg-number-fix.patch
+# Operands an expression does not have (compiler crash on Linux)
+apply_patch bbb-operand-checks-fix.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-data-regs.patch
 apply_patch binutils-68080-clr16.patch

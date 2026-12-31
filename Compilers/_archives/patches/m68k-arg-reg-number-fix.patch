@@ -1,0 +1,34 @@
+m68k: the list of parameter registers has bits for registers 0 to 31 only.
+
+m68k_function_arg_reg and m68k_emit_regparm_clobbers looked up every hard register
+with 1 << regno. Since FP8-FP31 and D8-D31 were added there are more than 32, and a
+shift by 32 or more is undefined: on most processors register 32 + n got the answer
+of register n. So a register that never carries a parameter could count as one, and
+a function with register parameters got a CLOBBER for a register it doesn't have.
+
+Found with -fsanitize=undefined on clib2's stdio_file_init.c.
+
+diff --git a/gcc/config/m68k/m68k2.c b/gcc/config/m68k/m68k2.c
+--- a/gcc/config/m68k/m68k2.c
++++ b/gcc/config/m68k/m68k2.c
+@@ -241,7 +241,8 @@
+ int
+ m68k_function_arg_reg (unsigned regno)
+ {
+-  return (mycum.regs_already_used & (1 << regno)) != 0;
++  /* Parameters use registers 0 to 31 only; a shift by more is undefined.  */
++  return regno < 32 && (mycum.regs_already_used & (1u << regno)) != 0;
+ }
+ 
+ rtx
+@@ -399,8 +400,8 @@
+ void
+ m68k_emit_regparm_clobbers (void)
+ {
+-  for (int i = 0; i < FIRST_PSEUDO_REGISTER; ++i)
+-    if (mycum.regs_already_used & (1 << i))
++  for (int i = 0; i < 32; ++i)
++    if (mycum.regs_already_used & (1u << i))
+       {
+ 	rtx reg = gen_raw_REG (Pmode, i);
+ 	emit_insn (gen_rtx_CLOBBER(Pmode, gen_rtx_SET(reg, gen_rtx_MEM(Pmode, reg))));
