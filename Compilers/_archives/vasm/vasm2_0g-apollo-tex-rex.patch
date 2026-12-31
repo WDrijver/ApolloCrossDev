@@ -1,0 +1,166 @@
+Apollo 68080: TEX in the layout of the decoder sheet, and REX (new).
+
+  tex (An,Ax,Ay*Dm),Dn     $FE30+An, Dm Dn $3E, 0 Ay 00000000 0 Ax
+  rex Dn,(An,Ax,Ay*Dm)     $FE30+An, Dm Dn $3F, 0 Ay 00000000 0 Ax
+
+Both move one byte, so .b is the only size. The old form with five operands
+(tex.b/.w/.l An,Ax,Ay,#width,Dn) is gone: the decoder sheet doesn't have it.
+
+--- a/cpus/m68k/cpu.h
++++ b/cpus/m68k/cpu.h
+@@ -292,6 +292,7 @@
+ #define OTF_VXRNG4  0x800 /* Apollo AMMX Rn-Rn+3 vector register range */
+ #define OTF_OPT    0x1000 /* optional operand */
+ #define OTF_DBRA   0x2000 /* DBcc branch is always 16 bits, ignores size */
++#define OTF_TEXEA 0x100000 /* Apollo TEX/REX texture operand (An,Ax,Ay*Dm) */
+ 
+ 
+ /* additional mnemonic data */
+@@ -329,7 +330,6 @@
+ #define S_FP S_EXT+4        /* 2nd word, bits 12-10 (l=0,s,x,p,w,d,b) */
+ #define S_MAC S_FP+4        /* w/l flag in 2nd word bit 11 */
+ #define S_AMMX S_MAC+4      /* q/w flag in 1st word bit 8 */
+-#define S_TEX S_AMMX+4      /* tex instr.: b/w/l in bits 1-0 or 3rd word */
+ #define S_OPCODE_SIZE(n) (n&3)
+ #define S_SIZEMODE(n) (n&0x7c)
+ 
+--- a/cpus/m68k/cpu.c
++++ b/cpus/m68k/cpu.c
+@@ -1656,7 +1656,30 @@
+     }
+   }
+ 
+-  if (reqflags & OTF_DATA) {
++  if (reqflags & OTF_TEXEA) {
++    /* Apollo TEX/REX: (An,Ax,Ay*Dm) */
++    static const char sep[] = "(,,*";
++    signed char r[4];
++
++    for (i=0; i<4; i++) {
++      if (*p != sep[i])
++        return PO_NOMATCH;
++      p = skip(p+1);
++      r[i] = getreg(&p,0);
++      /* An, Ax and Ay are address registers, Dm is a data register */
++      if (r[i]<0 || r[i]>15 || (REGisAn(r[i])!=0)!=(i<3))
++        return PO_NOMATCH;
++      p = skip(p);
++    }
++    if (*p != ')')
++      return PO_NOMATCH;
++    p++;
++    op->mode = MODE_Extended;
++    op->reg = REG_Immediate;
++    op->value[0] = number_expr(REGget(r[3])<<12 | REGget(r[2])<<8 |
++                               REGget(r[1])<<4 | REGget(r[0]));
++  }
++  else if (reqflags & OTF_DATA) {
+     /* a data definition */
+     op->mode = MODE_Extended;
+     op->reg = REG_Immediate;
+@@ -5340,19 +5363,6 @@
+             case SIZE_WORD:     *(dbstart+2) |= 0x10; break;
+             case SIZE_DOUBLE:   *(dbstart+2) |= 0x14; break;
+             case SIZE_BYTE:     *(dbstart+2) |= 0x18; break;
+-          }
+-          break;
+-        case S_TEX:
+-          *(dbstart+4) |= 0x08;  /* make Au.L in 3rd word of TEX instruction */
+-          switch (sz) {
+-            case SIZE_WORD:
+-              *(dbstart+4) |= 0x02;
+-              *(dbstart+5) |= 0x01;
+-              break;
+-            case SIZE_LONG:
+-              *(dbstart+4) |= 0x04;
+-              *(dbstart+5) |= 0x02;
+-              break;
+           }
+           break;
+         default:
+--- a/cpus/m68k/operands.h
++++ b/cpus/m68k/operands.h
+@@ -70,7 +70,7 @@
+   BD,BS,AK,MS,MR,CFMM,CFMN,ND,NI,NJ,BY,BI,BJ,OF_,
+   _CCR,_SR,_USP,_CACHES,_ACC,_MACSR,_MASK,_CTRL,_ACCX,_AEXT,
+   _VAL,_FC,_RP_030,_RP_851,_TC,_AC,_M1_B,_BAC,_BAD,_PSR,_PCSR,
+-  _TT,SH,VX,VXR2,VXR4,OVX,VXBF
++  _TT,SH,VX,VXR2,VXR4,OVX,VXBF,TX
+ };
+ 
+ struct optype optypes[] = {
+@@ -358,6 +358,8 @@
+   _(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1),OTF_OPT|OTF_SPECREG|OTF_SRRANGE|OTF_CHKREG,REG_VX00,REG_VX23,
+ /* VXBF (Apollo) En{b1:b2} */
+   _(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1),OTF_SPECREG|OTF_SRRANGE|OTF_CHKREG|FL_Bitfield,REG_VX00,REG_VX23,
++/* TX (Apollo) texture operand (An,Ax,Ay*Dm), kept as a value */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_TEXEA,0,0
+ };
+ 
+ #undef _
+@@ -461,14 +463,26 @@
+ 
+   insert_val(d,i->pos,i->size,v&15);
+   insert_val(d,15-(i->flags&15),1,(v&16)!=0);
++}
++
++/* Apollo TEX/REX texture operand (An,Ax,Ay*Dm): parse_operand() puts the
++   four register numbers in one value, Dm<<12 | Ay<<8 | Ax<<4 | An */
++static void insert_tex(unsigned char *d,struct oper_insert *i,operand *o)
++{
++  unsigned v = o->extval[0];
++
++  *(d+1) |= v & 7;           /* An: 1st word bits 2-0 */
++  *(d+2) |= (v >> 8) & 0x70; /* Dm: 2nd word bits 15-12 */
++  *(d+4) |= (v >> 4) & 0x70; /* Ay: 3rd word bits 14-12, bit 15 is 0 */
++  *(d+5) |= (v >> 4) & 7;    /* Ax: 3rd word bits 2-0, bit 3 is 0 */
+ }
+ 
+ /* place to put an operand */
+ enum {
+   NOP=0,NEA,SEA,MEA,BEA,KEA,REA,EAM,BRA,DBR,RHI,RLO,RL4,R2H,R2M,R2L,R2P,
+-  FPN,FPM,FMD,C2H,A2M,A2L,R3H,AXA,AXB,AXD,AX0,CS1,CS2,CS3,MDL,DVL,TBL,MV2,
++  FPN,FPM,FMD,C2H,A2M,A2L,AXA,AXB,AXD,AX0,CS1,CS2,CS3,MDL,DVL,TBL,MV2,
+   FPS,FPC,RMM,RMW,RMY,RMX,ACX,ACR,DL8,DL4,D3Q,DL3,CAC,D16,S16,D2R,ELC,
+-  EL8,E8R,EL3,EL4,EM3,EM4,EH3,BAX,FCR,F13,M3Q,MSF,ACW,AHI,ALO,LIN
++  EL8,E8R,EL3,EL4,EM3,EM4,EH3,BAX,FCR,F13,M3Q,MSF,ACW,AHI,ALO,LIN,TEA
+ };
+ 
+ struct oper_insert insert_info[] = {
+@@ -541,9 +555,6 @@
+ /* A2L register 4 bits in 2nd word bits 3-0 (Apollo AMMX) */
+   M_reg,4,28,0,0,
+ 
+-/* R3H register 4 bits in 3rd word bits 15-12 (Apollo TEX instruction) */
+-  M_reg,4,32,0,0,
+-
+ /* AXA vector register field A (Apollo AMMX) */
+   M_func,4,28,IIF_A|IIF_ABSVAL,insert_ammx,
+ 
+@@ -675,4 +686,7 @@
+ 
+ /* LIN 12-bit value in bits 0-11 (LINE-A, LINE-F) */
+   M_val0,12,4,0,0,
++
++/* TEA texture operand of TEX/REX (Apollo) */
++  M_func,0,0,IIF_ABSVAL,insert_tex
+ };
+--- a/cpus/m68k/opcodes.h
++++ b/cpus/m68k/opcodes.h
+@@ -2563,6 +2563,7 @@
+   "pvalid",   {A_,AC},      {{R2L,SEA},        {0xf000,0x2c00},2|L|S_NONE,m68851},
+   "rems",     {CFAD,DD},    {{SEA,DVL},        {0x4c40,0x0800},2|L|S_NONE,mcfhwdiv},
+   "remu",     {CFAD,DD},    {{SEA,DVL},        {0x4c40,0x0000},2|L|S_NONE,mcfhwdiv},
++  "rex",      {D_,TX},      {{A2M,TEA},        {0xfe30,0x003f},3|B|S_NONE,apollo},
+   "reset",    {0},          {{0},              {0x4e70,0},1|UNS|S_NONE,m68000up},
+   "rol",      {AM},         {{SEA},            {0xe7c0,0},1|W|S_NONE,m68000up},
+   "rol",      {MI},         {{SEA},            {0xe7c0,0},1|W|S_NONE,apollo},
+@@ -2775,7 +2776,7 @@
+   "tblu",     {DD,D_},      {{TBL,R2H},        {0xf800,0x0000},2|BWL|S_EXT,cpu32},
+   "tblun",    {CT,D_},      {{SEA,R2H},        {0xf800,0x0500},2|BWL|S_EXT,cpu32},
+   "tblun",    {DD,D_},      {{TBL,R2H},        {0xf800,0x0400},2|BWL|S_EXT,cpu32},
+-  "tex",      {A_,A_,A_,QI,D_},{{RLO,R3H,R2H,NOP,A2M},{0xfe30,0x003e},3|BWL|S_TEX,apollo},
++  "tex",      {TX,D_},      {{TEA,A2M},        {0xfe30,0x003e},3|B|S_NONE,apollo},
+   "tpf",      {IM},         {{NEA},            {0x51f8,0},1|WL|S_TRAP,mcf},
+   "tpf",      {0},          {{0},              {0x51fc,0},1|UNS|S_NONE,mcf},
+   "transhi",  {VDR4,VDR2},  {{RLO,A2M},        {0xfe00,0x0002},2|Q|S_NONE,apollo},
