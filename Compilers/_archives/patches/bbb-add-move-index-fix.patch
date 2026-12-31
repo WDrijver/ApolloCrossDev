@@ -1,0 +1,28 @@
+bbb-opts: a store with an index register lost the index.
+
+opt_commute_add_move changes
+
+    lea (2,a0),a4
+    move.w x,(a0)
+
+into move.l a0,a4 and move.w x,(a4)+. It looked only at the base register of the store,
+so it did the same with move.w x,(a0,d1.l*2), and x went to the wrong place. Now the
+address has to be the register and nothing else. The stored value must not use the new
+register, nor change the old one.
+
+--- a/gcc/bbb-opts.c
++++ b/gcc/bbb-opts.c
+@@ -3763,6 +3763,13 @@
+       if (!MEM_P(dst))
+ 	continue;
+ 
++      /* The address must be reg2 and nothing else: not (a0,d1.l*2).  And the
++	 value must not need reg1, or a reg2 which it changes.  */
++      if (!rtx_equal_p (XEXP(dst, 0), ii.get_src_reg ())
++	  || reg_mentioned_p (ii.get_dst_reg (), SET_SRC(set2))
++	  || find_regno_note (next, REG_INC, ii.get_src_regno ()))
++	continue;
++
+       rtx pinc = gen_rtx_POST_INC(GET_MODE(dst), ii.get_dst_reg ());
+       rtx newmem = replace_equiv_address_nv (dst, pinc);
+ 

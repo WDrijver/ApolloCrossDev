@@ -309,6 +309,8 @@ apply_patch reload-postinc-inherit-fix.patch
 apply_patch bbb-elim-and-upper-bits-fix.patch
 # Bebbo's passes: wrong idea of the bits in a sum, a clear was deleted
 apply_patch bbb-sum-bits-fix.patch
+# Bebbo's passes: a store with an index register lost the index
+apply_patch bbb-add-move-index-fix.patch
 
 # Apply Patches for ISL
 echo -e "\e[0m\e[36mApplying Patches for ISL"
