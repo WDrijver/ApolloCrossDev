@@ -99,15 +99,19 @@ echo -e -n "\e[0m\e[36mClone Repos (>1 min)\e[0m\e[36m\n"
 # -k: a repository gone upstream (vbcc's master branch, 2026-10) no longer stops the others
 make update -k $CPU NDK=3.2 PREFIX=$PREFIX >>$LOGFILES/part4.log 2>>$LOGFILES/part4_err.log
 
-# Aminet can be down (502 on 2026-12-31): then the NDK is an empty file. Two mirrors have the same one.
-NDK_LHA=$SOURCES/amiga-gcc/download/NDK3.2.lha
-for m in https://ftp.fau.de/aminet http://mirrors.xmission.com/aminet; do
-  [ -s "$NDK_LHA" ] && break
-  wget -O "$NDK_LHA" $m/dev/misc/NDK3.2.lha 2>>$LOGFILES/part4_err.log
-  sha256sum "$NDK_LHA" | grep -q ^96cabd4ad683dced632e147bf86dee0f50dcb1254386216c25c362916a6409bb || rm -f "$NDK_LHA"
-done
-[ -s "$NDK_LHA" ] || rm -f "$NDK_LHA"
-need "4. Download the NDK" $LOGFILES/part4_err.log "$NDK_LHA"
+# Aminet can be down (502 on 2026-12-31): then the NDK is an empty file, and SDL stops without the AHI
+# developer kit. Two mirrors have the same files. make skips a download when the file is there.
+AMINET_FILES="96cabd4ad683dced632e147bf86dee0f50dcb1254386216c25c362916a6409bb dev/misc/NDK3.2.lha
+de3571879210ad9ca179fbbc7a8c0591dfd0b673d6785657d8796fc1d7a147ec driver/audio/m68k-amigaos-ahidev.lha"
+while read -r sum path; do
+  lha=$SOURCES/amiga-gcc/download/${path##*/}
+  for m in http://aminet.net https://ftp.fau.de/aminet http://mirrors.xmission.com/aminet; do
+    sha256sum "$lha" 2>/dev/null | grep -q "^$sum" && break
+    wget --tries=2 --timeout=30 -O "$lha" $m/$path 2>>$LOGFILES/part4_err.log
+  done
+  sha256sum "$lha" 2>/dev/null | grep -q "^$sum" || rm -f "$lha"
+  need "4. Download ${path##*/} from Aminet" $LOGFILES/part4_err.log "$lha"
+done <<< "$AMINET_FILES"
 
 for r in gcc binutils newlib-cygwin libnix clib2 ira; do
   need "4. Clone Repos" $LOGFILES/part4_err.log $SOURCES/amiga-gcc/projects/$r/.git
