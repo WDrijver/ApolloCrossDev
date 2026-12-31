@@ -276,6 +276,7 @@ uint8_t ApolloAllocSound( struct ApolloSound *sound);
 void ApolloFreeSound( struct ApolloSound *sound);
 uint8_t ApolloLoadSound(struct ApolloSound *sound);
 uint8_t ApolloPlaySound(struct ApolloSound *sound);
+uint8_t ApolloFreeChannel(uint8_t first);
 void ApolloStopSound(struct ApolloSound *sound);
 void ApolloStartSound(struct ApolloSound *sound);
 void ApolloVolumeSound(struct ApolloSound *sound);
@@ -291,6 +292,12 @@ void ApolloShowPiP1( struct ApolloPicture *picture);
 void ApolloShowPiP2( struct ApolloPicture *picture);
 void ApolloHidePiP1();
 void ApolloHidePiP2();
+void ApolloSetPiP1( struct ApolloPicture *picture, int16_t x, int16_t y, uint16_t format, uint16_t clrkey);	// place, format, modulo, colour key: then ApolloShowPiP1
+void ApolloMovePiP1( struct ApolloPicture *picture, int16_t x, int16_t y);
+void ApolloFlipPiP1( struct ApolloPicture *picture);		// another picture of the same size
+void ApolloSetPiP2( struct ApolloPicture *picture, int16_t x, int16_t y, uint16_t format, uint16_t clrkey);	// place, format, modulo, colour key: then ApolloShowPiP2
+void ApolloMovePiP2( struct ApolloPicture *picture, int16_t x, int16_t y);
+void ApolloFlipPiP2( struct ApolloPicture *picture);		// another picture of the same size
 void ApolloShowPattern(uint8_t *buffer, uint16_t width, uint16_t height, uint8_t depth);
 //void ApolloBackupWBScreen(struct ApolloPicture *picture);
 
