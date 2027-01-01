@@ -1,0 +1,688 @@
+Apollo 68080: the instructions of the decoder sheet (core 13083) that vasm
+didn't have, and an error for the ones that the sheet doesn't have (any more).
+
+See "the instructions of the decoder sheet" in README-vasm-2.0g-apollo.md.
+Apply after vasm2_0g-apollo-bank-address-register.patch.
+
+--- vasm/cpus/m68k/cpu.c
++++ vasm/cpus/m68k/cpu.c
+@@ -1158,6 +1158,144 @@
+ }
+ 
+ 
++static char *getspecreg(char *,operand *,int,int,int);
++
++static int apollo_reg(char **start,int type)
++/* read one Apollo register: 'v' = V0-V31, 'd' = D0-D31 (also E0-E23),
++   'a' = A0-A15 (also B0-B7). Return its number or -1. */
++{
++  char *s = *start;
++  int reg = -1;
++
++  if (type == 'd') {
++    signed char r = getreg(&s,0);
++    operand dummy;
++    char *e;
++
++    if (r>=0 && r<=7)
++      reg = r;
++    else if (r < 0 && (e = getspecreg(s,&dummy,REG_VX00,REG_VX23,1)) != NULL) {
++      reg = (unsigned char)dummy.reg - REG_VX00 + 8;
++      s = e;
++    }
++  }
++  else if (type == 'a') {
++    signed char r = getreg(&s,0);
++
++    if (r>=0 && r<=15 && REGisAn(r))
++      reg = REGget(r);
++    else if (r<0 && (r = getbreg(&s)) >= 0)
++      reg = r + 8;
++  }
++  if (reg<0 && tolower((unsigned char)*s)==type && isdigit((unsigned char)s[1])) {
++    /* the number of the decoder sheet: V0-V31, D8-D31, A8-A15 */
++    reg = s[1] - '0';
++    s += 2;
++    if (reg && isdigit((unsigned char)*s))
++      reg = reg*10 + *s++ - '0';
++    if (ISIDCHAR(*s) || reg>(type=='a'?15:31))
++      reg = -1;
++  }
++  if (reg >= 0)
++    *start = s;
++  return reg;
++}
++
++
++static char *apollo_operand(char *p,int kind,int *val)
++/* read an OTF_APREG operand, return NULL when it doesn't match */
++{
++  int type = kind<=AR_VMEM ? 'v' : (kind==AR_ALIST ? 'a' : 'd');
++  int reg,reg2;
++
++  if (kind == AR_ACC) {
++    if (tolower((unsigned char)*p)!='a' || tolower((unsigned char)p[1])!='c' ||
++        tolower((unsigned char)p[2])!='c' || (p[3]!='0' && p[3]!='1') ||
++        ISIDCHAR(p[4]))
++      return NULL;
++    *val = p[3] - '0';
++    return p + 4;
++  }
++
++  if (kind==AR_VMEM && (*p=='(' || *p=='-')) {
++    int dec = *p == '-';
++
++    if (dec)
++      p = skip(p+1);
++    if (*p != '(')
++      return NULL;
++    p = skip(p+1);
++    reg = getreg(&p,0);
++    if (reg<0 || reg>15 || !REGisAn(reg))
++      return NULL;
++    p = skip(p);
++    if (*p++ != ')')
++      return NULL;
++    *val = (dec ? 0x20 : (*p=='+' ? 0x18 : 0x10)) | REGget(reg);
++    return (!dec && *p=='+') ? p+1 : p;
++  }
++
++  reg = apollo_reg(&p,type);
++  if (kind == AR_RPAIR) {
++    /* MOVE2: a data register has its bits 4-3 in the value's bits 5-4 */
++    int i;
++
++    for (i=0; i<2; i++) {
++      if (i) {
++        p = skip(p);
++        if (*p != ':')
++          return NULL;
++        p = skip(p+1);
++        reg = apollo_reg(&p,'d');
++      }
++      if (reg >= 0)
++        reg = (reg & 7) | (reg >> 3) << 4;
++      else if ((reg = apollo_reg(&p,'a'))>=0 && reg<8)
++        reg |= 8;
++      else
++        return NULL;
++      *val = i ? *val | reg << 8 : reg;
++    }
++    return p;
++  }
++
++  if (reg < 0)
++    return NULL;
++  *val = reg;
++  if (kind == AR_VMEM)
++    *val = (reg & 7) | (reg >> 3) << 6;
++  else if (kind==AR_DSHIFT && ((*p=='<' && p[1]=='<') || (*p=='>' && p[1]=='>'))) {
++    *val |= (*p=='<' ? 1 : 3) << 8;
++    p += 2;
++  }
++  else if (kind==AR_VPAIR && *skip(p)==':') {
++    p = skip(skip(p)+1);
++    if (apollo_reg(&p,type) != reg+1)
++      return NULL;
++  }
++  else if ((kind==AR_VLIST || kind==AR_DLIST || kind==AR_ALIST) && *skip(p)=='-') {
++    p = skip(skip(p)+1);
++    if ((reg2 = apollo_reg(&p,type)) < reg)
++      return NULL;
++    *val |= (reg2 - reg) << 8;
++  }
++  return (kind==AR_VPAIR && reg==31) ? NULL : p;
++}
++
++
++static int apollo_outdated(mnemonic *mnemo)
++/* 68080 instructions of older cores, which the decoder sheet doesn't have */
++{
++  uint16_t w1 = mnemo->ext.opcode[0];
++
++  if (!(mnemo->ext.available & apollo) || (mnemo->ext.available & msheet))
++    return 0;
++  return ((w1 & 0xfe00)==0xfe00 && w1!=0xfe30) ||  /* 64-bit AMMX */
++         (w1==0x0e00 && (mnemo->ext.opcode[1] & ~0x0800)!=0) ||
++         (w1 & 0xf000)==0xa000 || (w1 & 0xff00)==0x7100;
++}
++
++
+ static char *getspecreg(char *s,operand *op,int first,int last,int cpuchk)
+ {
+   char *p = NULL;
+@@ -1680,6 +1818,15 @@
+     op->value[0] = number_expr(REGget(r[3])<<12 | REGget(r[2])<<8 |
+                                REGget(r[1])<<4 | REGget(r[0]));
+   }
++  else if (reqflags & OTF_APREG) {
++    int v;
++
++    if ((p = apollo_operand(p,optypes[required].first,&v)) == NULL)
++      return PO_NOMATCH;
++    op->mode = MODE_Extended;
++    op->reg = REG_Immediate;
++    op->value[0] = number_expr(v);
++  }
+   else if (reqflags & OTF_DATA) {
+     /* a data definition */
+     op->mode = MODE_Extended;
+@@ -2764,6 +2911,9 @@
+     if ((!ot_old && ot_new) || (!ot_new && ot_old))
+       return 0;  /* different number of operands */
+ 
++    if (ot_old!=ot_new && ((fl_old|fl_new) & OTF_APREG))
++      return 0;  /* Apollo registers are only kept as a value */
++
+     if ((optypes[ot_new].modes & m) != m ||
+         (fl_old&FL_CheckMask) != (fl_new&FL_CheckMask))
+       return 0;  /* addressing modes are not a subset of current mnemo */
+@@ -5243,6 +5393,9 @@
+       if (mnemo->ext.available & malias)
+         cpu_error(33);  /* deprecated instruction alias */
+ 
++      if (apollo_outdated(mnemo))
++        cpu_error(77);  /* not in the decoder sheet */
++
+       if (mnemo->ext.available & mbanked) {
+         /* write Apollo bank prefix */
+         uint16_t bank = apollo_bank_prefix(ip);
+@@ -5794,6 +5947,16 @@
+     s++;
+   while (*s && *s!='.' && !isspace((unsigned char)*s))
+     s++;
++  if (*s=='.' && (cpu_type & apollo)) {
++    /* a name with a dot from the decoder sheet: vadd.b, vmove16.bm */
++    hashdata data;
++    char *e = s;
++
++    while (*e && !isspace((unsigned char)*e))
++      e++;
++    if (find_namelen(mnemohash,inst,e-inst,&data))
++      s = e;
++  }
+   *inst_len = s - inst;
+ 
+   while (*s=='.' && cnt<MAX_QUALIFIERS) {
+--- vasm/cpus/m68k/cpu.h
++++ vasm/cpus/m68k/cpu.h
+@@ -293,6 +293,7 @@
+ #define OTF_OPT    0x1000 /* optional operand */
+ #define OTF_DBRA   0x2000 /* DBcc branch is always 16 bits, ignores size */
+ #define OTF_TEXEA 0x100000 /* Apollo TEX/REX texture operand (An,Ax,Ay*Dm) */
++#define OTF_APREG 0x200000 /* Apollo register operand, kept as a value: AR_ */
+ 
+ 
+ /* additional mnemonic data */
+@@ -418,6 +419,7 @@
+ #define mcffpu   0x00020000
+ #define mcfmmu   0x00040000
+ #define ac68080  0x00100000
++#define msheet   0x08000000 /* Apollo 68080, from the current decoder sheet */
+ #define mbanked  0x10000000 /* Apollo 68080 Bank Prefix */
+ #define mgas     0x20000000 /* a GNU-as specific mnemonic */
+ #define malias   0x40000000 /* a bad alias which we should warn about */
+--- vasm/cpus/m68k/cpu_errors.h
++++ vasm/cpus/m68k/cpu_errors.h
+@@ -77,3 +77,4 @@
+   "accessing odd address",WARNING,
+   "deprecated B<cc>.L on 68000 transformed into B<cc>.W",WARNING,    /* 75 */
+   "e0-e23 can't be the source of MOVEA, ADDA or SUBA: copy to d0-d7 first",ERROR,
++  "outdated 68080 instruction, not in the decoder sheet: the core doesn't have it",ERROR,
+--- vasm/cpus/m68k/opcodes.h
++++ vasm/cpus/m68k/opcodes.h
+@@ -62,6 +62,8 @@
+   "addq",     {QI,DN},      {{D3Q,SEA},        {0x5000,0},1|BWL|S_STD,apollo},
+   "addq",     {QI,B_},      {{D3Q,RLO},        {0x5008,0},1|L|S_NONE,apollo},
+   "addq",     {QI,VX},      {{D3Q,SEA},        {0x5000,0},2|CFBWL|S_STD,apollo|mbanked},
++  "addrldm",  {VM,XA},     {{SEA,PVL},        {0xfe00,0x0082},2|Q|S_NONE,apollo|msheet},
++  "addrstm",  {XA,VM},     {{PVL,SEA},        {0xfe00,0x0080},2|Q|S_NONE,apollo|msheet},
+   "addx",     {D_,D_},      {{RLO,RHI},        {0xd100,0},1|CFBWL|S_STD,m68000up|mcf},
+   "addx",     {PA,PA},      {{RLO,RHI},        {0xd108,0},1|BWL|S_STD,m68000up},
+   "and",      {DA,D_},      {{SEA,RHI},        {0xc000,0},1|CFBWL|S_STD,m68000up|mcf},
+@@ -237,6 +239,9 @@
+   "bgnd",     {0},          {{0},              {0x4afa,0},1|UNS|S_NONE,cpu32},
+   "bitrev",   {D_},         {{RLO},            {0x00c0,0},1|L|S_NONE,mcfaplus|mcfc},
+   "bkpt",     {QI},         {{DL3},            {0x4848,0},1|UNS|S_NONE,m68010up},
++  "bsel",     {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x004d},2|Q|S_NONE,apollo|msheet},
++  "bsel",     {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x004d},2|Q|S_NONE,apollo|msheet},
++  "bsel",     {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x004d},2|Q|S_NONE,apollo|msheet},
+   "bsel",     {VX,D_,D_},   {{AX0,C2H,A2M},    {0xfe00,0x0029},2|Q|S_NONE,apollo},
+   "bsel",     {VX,VX,D_},   {{AX0,AXB,A2M},    {0xfe00,0x0029},2|Q|S_NONE,apollo},
+   "bsel",     {VX,D_,VX},   {{AX0,C2H,AXD},    {0xfe00,0x0029},2|Q|S_NONE,apollo},
+@@ -254,6 +259,9 @@
+   "bsel",     {IQ,D_,VX},   {{SEA,C2H,AXD},    {0xfe00,0x0029},2|QW|S_AMMX,apollo},
+   "bsel",     {IQ,VX,VX},   {{SEA,AXB,AXD},    {0xfe00,0x0029},2|QW|S_AMMX,apollo},
+   "byterev",  {D_},         {{RLO},            {0x02c0,0},1|L|S_NONE,mcfaplus|mcfc},
++  "c2p",      {V1,V1},     {{PVA,PVD},        {0xfe00,0x004e},2|Q|S_NONE,apollo|msheet},
++  "c2p",      {VM,V1},     {{SEA,PVD},        {0xfe00,0x004e},2|Q|S_NONE,apollo|msheet},
++  "c2p",      {IQ,V1},     {{SEA,PVD},        {0xfe00,0x004e},2|Q|S_NONE,apollo|msheet},
+   "c2p",      {VX,D_},      {{AX0,A2M},        {0xfe00,0x0028},2|Q|S_NONE,apollo},
+   "c2p",      {VX,VX},      {{AX0,AXD},        {0xfe00,0x0028},2|Q|S_NONE,apollo},
+   "c2p",      {DN,D_},      {{SEA,A2M},        {0xfe00,0x0028},2|Q|S_NONE,apollo},
+@@ -274,6 +282,8 @@
+   "clr",      {NI},         {{SEA},            {0xae00,0},1|Q|S_STD,apollo},
+   "clr",      {VX},         {{SEA},            {0x4200,0},2|BWL|S_STD,apollo|mbanked},
+   "clr",      {VX},         {{SEA},            {0xae00,0},2|Q|S_STD,apollo|mbanked},
++  "clr16",    {AM},        {{SEA},            {0x0e40,0x081e},2|UNS|S_NONE,apollo|msheet},
++  "clr8",     {AM},        {{SEA},            {0x0e00,0x081e},2|UNS|S_NONE,apollo|msheet},
+   "cmp",      {A_,D_},      {{SEA,RHI},        {0xb000,0},1|WL|S_STD,mcfb|mcfc},
+   "cmp",      {A_,D_},      {{SEA,RHI},        {0xb000,0},1|CFWL|S_STD,m68000up|mcf},
+   "cmp",      {DA,D_},      {{SEA,RHI},        {0xb000,0},1|BWL|S_STD,mcfb|mcfc},
+@@ -321,6 +331,8 @@
+   "cpushl",   {_CACHES,AI}, {{CAC,RLO},        {0xf428,0},1|UNS|S_NONE,m68040up},
+   "cpushp",   {_CACHES,AI}, {{CAC,RLO},        {0xf430,0},1|UNS|S_NONE,m68040up},
+   "cpusha",   {_CACHES},    {{CAC},            {0xf438,0},1|UNS|S_NONE,m68040up},
++  "dataldm",  {VM,XL},     {{SEA,PVL},        {0xfe00,0x0042},2|Q|S_NONE,apollo|msheet},
++  "datastm",  {XL,VM},     {{PVL,SEA},        {0xfe00,0x0040},2|Q|S_NONE,apollo|msheet},
+   "dbt",      {D_,DB},      {{RLO,DBR},        {0x50c8,0},1|W|S_NONE,m68000up},
+   "dbt",      {D_,DB},      {{RLO,DBR},        {0x50c8,0},1|L|S_NONE,apollo},
+   "dbt",      {VX,DB},      {{RLO,DBR},        {0x50c8,0},2|W|S_NONE,apollo|mbanked},
+@@ -1581,8 +1593,12 @@
+   "lsrq",     {IM,VX,D_},   {{SEA,AXB,A2M},    {0xfe00,0x0039},2|WQ|S_AMMX,apollo},
+   "lsrq",     {IM,D_,VX},   {{SEA,C2H,AXD},    {0xfe00,0x0039},2|WQ|S_AMMX,apollo},
+   "lsrq",     {IM,VX,VX},   {{SEA,AXB,AXD},    {0xfe00,0x0039},2|WQ|S_AMMX,apollo},
++  "maaac",    {XD,XS,XC,XC},{{PNA,PNB,PAA,PAC},{0x4c00,0x0020},2|L|S_NONE,apollo|msheet},
++  "maaac",    {MA,XS,XC,XC},{{SEA,PNB,PAA,PAC},{0x4c00,0x0020},2|L|S_NONE,apollo|msheet},
+   "maaac",    {RM,RM,SH,_ACCX,_ACCX},{{RMM,RMW,MSF,ACX,ACW},{0xa000,1},2|WL|S_MAC,mcfemac},
+   "maaac",    {RM,RM,_ACCX,_ACCX},{{RMM,RMW,ACX,ACW},{0xa000,1},2|WL|S_MAC,mcfemac},
++  "maac",     {XD,XS,XC},  {{PNA,PNB,PAB},    {0x4c00,0x0020},2|L|S_NONE,apollo|msheet},
++  "maac",     {MA,XS,XC},  {{SEA,PNB,PAB},    {0x4c00,0x0020},2|L|S_NONE,apollo|msheet},
+   "mac",      {RM,RM,SH},   {{RMM,RMW,MSF},    {0xa000,0},2|WL|S_MAC,mcfmac|mcfemac},
+   "mac",      {RM,RM,SH,CM,R_},{{RMY,RMX,MSF,EAM,RMW},{0xa080,0},2|WL|S_MAC,mcfmac|mcfemac},
+   "mac",      {RM,RM,SH,_ACCX},{{RMM,RMW,MSF,ACX},{0xa000,0},2|WL|S_MAC,mcfemac},
+@@ -1591,6 +1607,8 @@
+   "mac",      {RM,RM,CM,R_},{{RMY,RMX,EAM,RMW},{0xa080,0},2|WL|S_MAC,mcfmac|mcfemac},
+   "mac",      {RM,RM,_ACCX},{{RMM,RMW,ACX},    {0xa000,0},2|WL|S_MAC,mcfemac},
+   "mac",      {RM,RM,CM,R_,_ACCX},{{RMY,RMX,EAM,RMW,ACR},{0xa000,0},2|WL|S_MAC,mcfemac},
++  "masac",    {XD,XS,XC,XC},{{PNA,PNB,PAA,PAC},{0x4c00,0x0420},2|L|S_NONE,apollo|msheet},
++  "masac",    {MA,XS,XC,XC},{{SEA,PNB,PAA,PAC},{0x4c00,0x0420},2|L|S_NONE,apollo|msheet},
+   "masac",    {RM,RM,SH,_ACCX,_ACCX},{{RMM,RMW,MSF,ACX,ACW},{0xa000,3},2|WL|S_MAC,mcfemac},
+   "masac",    {RM,RM,_ACCX,_ACCX},{{RMM,RMW,ACX,ACW},{0xa000,3},2|WL|S_MAC,mcfemac},
+   "max",      {AY,R_},      {{SEA,C2H},        {0x0e00,0x0003},2|BWL|S_STD,apollo},
+@@ -1601,6 +1619,15 @@
+   "max",      {B_,NI},      {{C2H,SEA},        {0x0e00,0x0883},2|BWL|S_STD,apollo},
+   "max",      {R_,BI},      {{C2H,SEA},        {0x0e00,0x0903},2|BWL|S_STD,apollo},
+   "max",      {B_,BI},      {{C2H,SEA},        {0x0e00,0x0983},2|BWL|S_STD,apollo},
++  "mergeb",   {V1,V1,VP},  {{PVA,PVB,PVD},    {0xfe00,0x0062},2|Q|S_NONE,apollo|msheet},
++  "mergeb",   {VM,V1,VP},  {{SEA,PVB,PVD},    {0xfe00,0x0062},2|Q|S_NONE,apollo|msheet},
++  "mergeb",   {IQ,V1,VP},  {{SEA,PVB,PVD},    {0xfe00,0x0062},2|Q|S_NONE,apollo|msheet},
++  "mergel",   {V1,V1,VP},  {{PVA,PVB,PVD},    {0xfe00,0x0064},2|Q|S_NONE,apollo|msheet},
++  "mergel",   {VM,V1,VP},  {{SEA,PVB,PVD},    {0xfe00,0x0064},2|Q|S_NONE,apollo|msheet},
++  "mergel",   {IQ,V1,VP},  {{SEA,PVB,PVD},    {0xfe00,0x0064},2|Q|S_NONE,apollo|msheet},
++  "mergew",   {V1,V1,VP},  {{PVA,PVB,PVD},    {0xfe00,0x0063},2|Q|S_NONE,apollo|msheet},
++  "mergew",   {VM,V1,VP},  {{SEA,PVB,PVD},    {0xfe00,0x0063},2|Q|S_NONE,apollo|msheet},
++  "mergew",   {IQ,V1,VP},  {{SEA,PVB,PVD},    {0xfe00,0x0063},2|Q|S_NONE,apollo|msheet},
+   "min",      {AY,R_},      {{SEA,C2H},        {0x0e00,0x0002},2|BWL|S_STD,apollo},
+   "min",      {AY,B_},      {{SEA,C2H},        {0x0e00,0x0082},2|BWL|S_STD,apollo},
+   "min",      {BY,R_},      {{SEA,C2H},        {0x0e00,0x0102},2|BWL|S_STD,apollo},
+@@ -1688,6 +1715,8 @@
+   "move",     {VX,A_},      {{SEA,RHI},        {0x0040,0},2|WL|S_MOVE,apollo|mbanked},
+   "move",     {A_,VX},      {{RLO,MEA},        {0x0008,0},2|WL|S_MOVE,apollo|mbanked},
+   "move3q",   {QI,AM},      {{M3Q,SEA},        {0x1040,0},1|L|S_NONE,apollo},
++  "move2",    {XR,AM},     {{PN2,SEA},        {0x0e00,0x0c00},2|BWL|S_STD,apollo|msheet},
++  "move2",    {MA,XR},     {{SEA,PN2},        {0x0e00,0x0400},2|BWL|S_STD,apollo|msheet},
+   "move2",    {AY,RR},      {{SEA,MV2},        {0x0e00,0x0011},2|BWL|S_STD,apollo},
+   "move2",    {RR,NI},      {{MV2,SEA},        {0x0e00,0x0811},2|BWL|S_STD,apollo},
+   "movea",    {AY,A_},      {{SEA,RHI},        {0x0040,0},1|WL|S_MOVE,m68000up|mcf},
+@@ -1698,6 +1727,9 @@
+   "movea",    {A_,VX},      {{RLO,MEA},        {0x0008,0},2|WL|S_MOVE,malias|apollo|mbanked}, 
+   "movec",    {_CTRL,R_},   {{ELC,C2H},        {0x4e7a,0},2|L|S_NONE,m68010up},
+   "movec",    {R_,_CTRL},   {{C2H,ELC},        {0x4e7b,0},2|L|S_NONE,m68010up|mcf},
++  "moveh",    {XD,XD},     {{PNA,PNB},        {0x0e00,0x0013},2|W|S_STD,apollo|msheet},
++  "moveh",    {AY,XD},     {{SEA,PNB},        {0x0e00,0x0013},2|W|S_STD,apollo|msheet},
++  "moveh",    {XD,AM},     {{PNB,SEA},        {0x0e00,0x0813},2|W|S_STD,apollo|msheet},
+   "moviw",    {QI,NI},      {{S16,MEA},        {0x303d,0},2|L|S_NONE,apollo},
+   "moviw",    {QI,VX},      {{S16,RHI},        {0x303d,0},3|L|S_NONE,apollo|mbanked},
+   "movem",    {RL,PA},      {{D2R,SEA},        {0x4880,0},2|WL|S_WL6,m68000up},
+@@ -1729,6 +1761,9 @@
+   "moves",    {B_,NI},      {{C2H,SEA},        {0x0e00,0x0880},2|BWL|S_STD,apollo},
+   "moves",    {R_,BI},      {{C2H,SEA},        {0x0e00,0x0900},2|BWL|S_STD,apollo},
+   "moves",    {B_,BI},      {{C2H,SEA},        {0x0e00,0x0980},2|BWL|S_STD,apollo},
++  "movex",    {XD,XD},     {{PNA,PNB},        {0x0e00,0x0010},2|WL|S_STD,apollo|msheet},
++  "movex",    {AY,XD},     {{SEA,PNB},        {0x0e00,0x0010},2|WL|S_STD,apollo|msheet},
++  "movex",    {XD,AM},     {{PNB,SEA},        {0x0e00,0x0810},2|WL|S_STD,apollo|msheet},
+   "movex",    {AY,R_},      {{SEA,C2H},        {0x0e00,0x0010},2|WL|S_STD,apollo},
+   "movex",    {AY,VX},      {{SEA,C2H},        {0x0e00,0x0010},3|WL|S_STD,apollo|mbanked},
+   "movex",    {AY,B_},      {{SEA,C2H},        {0x0e00,0x0090},2|WL|S_STD,apollo},
+@@ -1760,16 +1795,22 @@
+   "movm",     {CFMM,IR},    {{SEA,D16},        {0x4c80,0},2|CFWL|S_WL6,mgas|m68000up|mcf},
+   "movm",     {MR,IR},      {{SEA,D16},        {0x4c80,0},2|WL|S_WL6,mgas|m68000up},
+   "movm",     {MR,IR},      {{SEA,D16},        {0x4c80,0},2|WL|S_WL6,mgas|apollo},
++  "movs",     {XD,XD},     {{PNA,PNB},        {0x0e00,0x0014},2|BW|S_STD,apollo|msheet},
++  "movs",     {AY,XD},     {{SEA,PNB},        {0x0e00,0x0014},2|BW|S_STD,apollo|msheet},
+   "movs",     {AY,D_},      {{SEA,RHI},        {0xa100,0},1|BW|S_STD,apollo},
+   "movs",     {AY,VX},      {{SEA,RHI},        {0xa100,0},2|BW|S_STD,apollo|mbanked},
+   "movs",     {VX,VX},      {{SEA,RHI},        {0xa100,0},2|BW|S_STD,apollo|mbanked},
+   "movs",     {VX,D_},      {{SEA,RHI},        {0xa100,0},2|BW|S_STD,apollo|mbanked},
++  "movz",     {XD,XD},     {{PNA,PNB},        {0x0e00,0x0016},2|BW|S_STD,apollo|msheet},
++  "movz",     {AY,XD},     {{SEA,PNB},        {0x0e00,0x0016},2|BW|S_STD,apollo|msheet},
+   "movz",     {AY,D_},      {{SEA,RHI},        {0xa180,0},1|BW|S_STD,apollo},
+   "movz",     {AY,VX},      {{SEA,RHI},        {0xa180,0},2|BW|S_STD,apollo|mbanked},
+   "movz",     {VX,VX},      {{SEA,RHI},        {0xa180,0},2|BW|S_STD,apollo|mbanked},
+   "movz",     {VX,D_},      {{SEA,RHI},        {0xa180,0},2|BW|S_STD,apollo|mbanked},
+   "msaac",    {RM,RM,SH,_ACCX,_ACCX},{{RMM,RMW,MSF,ACX,ACW},{0xa000,0x0101},2|WL|S_MAC,mcfemac},
+   "msaac",    {RM,RM,_ACCX,_ACCX},{{RMM,RMW,ACX,ACW},{0xa000,0x0101},2|WL|S_MAC,mcfemac},
++  "msac",     {XD,XS,XC},  {{PNA,PNB,PAB},    {0x4c00,0x0c20},2|L|S_NONE,apollo|msheet},
++  "msac",     {MA,XS,XC},  {{SEA,PNB,PAB},    {0x4c00,0x0c20},2|L|S_NONE,apollo|msheet},
+   "msac",     {RM,RM,SH},   {{RMM,RMW,MSF},    {0xa000,0x0100},2|WL|S_MAC,mcfmac|mcfemac},
+   "msac",     {RM,RM,SH,CM,R_},{{RMY,RMX,MSF,EAM,RMW},{0xa080,0x0100},2|WL|S_MAC,mcfmac|mcfemac},
+   "msac",     {RM,RM,SH,_ACCX},{{RMM,RMW,MSF,ACX},{0xa000,0x0100},2|WL|S_MAC,mcfemac},
+@@ -1778,6 +1819,8 @@
+   "msac",     {RM,RM,CM,R_},{{RMY,RMX,EAM,RMW},{0xa080,0x0100},2|WL|S_MAC,mcfmac|mcfemac},
+   "msac",     {RM,RM,_ACCX},{{RMM,RMW,ACX},    {0xa000,0x0100},2|WL|S_MAC,mcfemac},
+   "msac",     {RM,RM,CM,R_,_ACCX},{{RMY,RMX,EAM,RMW,ACR},{0xa000,0x0100},2|WL|S_MAC,mcfemac},
++  "mssac",    {XD,XS,XC,XC},{{PNA,PNB,PAA,PAC},{0x4c00,0x0c20},2|L|S_NONE,apollo|msheet},
++  "mssac",    {MA,XS,XC,XC},{{SEA,PNB,PAA,PAC},{0x4c00,0x0c20},2|L|S_NONE,apollo|msheet},
+   "mssac",    {RM,RM,SH,_ACCX,_ACCX},{{RMM,RMW,MSF,ACX,ACW},{0xa000,0x0103},2|WL|S_MAC,mcfemac},
+   "mssac",    {RM,RM,_ACCX,_ACCX},{{RMM,RMW,ACX,ACW},{0xa000,0x0103},2|WL|S_MAC,mcfemac},
+   "muls",     {CFAD,D_},    {{SEA,RHI},        {0xc1c0,0},1|W|S_NONE,m68000up|mcf},
+@@ -1840,6 +1883,9 @@
+   "ori",      {IM,_CCR},    {{NEA,NOP},        {0x003c,0},1|B|S_NONE,m68000up},
+   "ori",      {IM,_SR},     {{NEA,NOP},        {0x007c,0},1|W|S_NONE,m68000up},
+   "ori",      {IM,VX},      {{NEA,RLO},        {0x0000,0},2|CFBWL|S_STD,apollo|mbanked},
++  "p2c",      {V1,V1},     {{PVA,PVD},        {0xfe00,0x004f},2|Q|S_NONE,apollo|msheet},
++  "p2c",      {VM,V1},     {{SEA,PVD},        {0xfe00,0x004f},2|Q|S_NONE,apollo|msheet},
++  "p2c",      {IQ,V1},     {{SEA,PVD},        {0xfe00,0x004f},2|Q|S_NONE,apollo|msheet},
+   "pack",     {D_,D_,QI},   {{RLO,RHI,D16},    {0x8140,0},2|UNS|S_NONE,m68020up},
+   "pack",     {PA,PA,QI},   {{RLO,RHI,D16},    {0x8148,0},2|UNS|S_NONE,m68020up},
+   "pack3216", {D_,D_,VX},   {{C2H,A2M,AX0},    {0xfe00,0x0007},2|Q|S_NONE,apollo},
+@@ -1854,6 +1900,10 @@
+   "pack3216", {D_,VX,BJ},   {{C2H,AXD,SEA},    {0xff00,0x0007},2|Q|S_NONE,apollo},
+   "pack3216", {VX,D_,BJ},   {{AXB,A2M,SEA},    {0xff00,0x0007},2|Q|S_NONE,apollo},
+   "pack3216", {VX,VX,BJ},   {{AXB,AXD,SEA},    {0xff00,0x0007},2|Q|S_NONE,apollo},
++  "packpix",  {V1,V1,V1},  {{PVB,PVD,PVA},    {0xfe00,0x0047},2|Q|S_NONE,apollo|msheet},
++  "packpix",  {V1,V1,VM},  {{PVB,PVD,SEA},    {0xfe00,0x0047},2|Q|S_NONE,apollo|msheet},
++  "packuswb", {V1,V1,V1},  {{PVB,PVD,PVA},    {0xfe00,0x0046},2|Q|S_NONE,apollo|msheet},
++  "packuswb", {V1,V1,VM},  {{PVB,PVD,SEA},    {0xfe00,0x0046},2|Q|S_NONE,apollo|msheet},
+   "packuswb", {D_,D_,VX},   {{C2H,A2M,AX0},    {0xfe00,0x0006},2|Q|S_NONE,apollo},
+   "packuswb", {D_,VX,VX},   {{C2H,AXD,AX0},    {0xfe00,0x0006},2|Q|S_NONE,apollo},
+   "packuswb", {VX,D_,VX},   {{AXB,A2M,AX0},    {0xfe00,0x0006},2|Q|S_NONE,apollo},
+@@ -2609,6 +2659,15 @@
+   "sats",     {D_},         {{RLO},            {0x4c80,0},1|L|S_NONE,mcfb|mcfc},
+   "sbcd",     {D_,D_},      {{RLO,RHI},        {0x8100,0},1|B|S_NONE,m68000up},
+   "sbcd",     {PA,PA},      {{RLO,RHI},        {0x8108,0},1|B|S_NONE,m68000up},
++  "splatb",   {XD,V1},     {{PVA,PVD},        {0xfe00,0x4041},2|B|S_NONE,apollo|msheet},
++  "splatb",   {VM,V1},     {{SEA,PVD},        {0xfe00,0x4041},2|B|S_NONE,apollo|msheet},
++  "splatb",   {IM,V1},     {{SEA,PVD},        {0xfe00,0x4041},2|B|S_NONE,apollo|msheet},
++  "splatl",   {XD,V1},     {{PVA,PVD},        {0xfe00,0x8041},2|L|S_NONE,apollo|msheet},
++  "splatl",   {VM,V1},     {{SEA,PVD},        {0xfe00,0x8041},2|L|S_NONE,apollo|msheet},
++  "splatl",   {IM,V1},     {{SEA,PVD},        {0xfe00,0x8041},2|L|S_NONE,apollo|msheet},
++  "splatw",   {XD,V1},     {{PVA,PVD},        {0xfe00,0xc041},2|W|S_NONE,apollo|msheet},
++  "splatw",   {VM,V1},     {{SEA,PVD},        {0xfe00,0xc041},2|W|S_NONE,apollo|msheet},
++  "splatw",   {IM,V1},     {{SEA,PVD},        {0xfe00,0xc041},2|W|S_NONE,apollo|msheet},
+   "st",       {D_},         {{RLO},            {0x50c0,0},1|B|S_NONE,m68000up|mcf},
+   "st",       {AD},         {{SEA},            {0x50c0,0},1|B|S_NONE,m68000up},
+   "st",       {VX},         {{RLO},            {0x50c0,0},2|B|S_NONE,apollo|mbanked},
+@@ -2639,6 +2698,8 @@
+   "seq",      {D_},         {{RLO},            {0x57c0,0},1|B|S_NONE,m68000up|mcf},
+   "seq",      {AD},         {{SEA},            {0x57c0,0},1|B|S_NONE,m68000up},
+   "seq",      {VX},         {{RLO},            {0x57c0,0},2|B|S_NONE,apollo|mbanked},
++  "storemask",{V1,XD,V1},  {{PVB,PVD,PVA},    {0xfe00,0x0044},2|Q|S_NONE,apollo|msheet},
++  "storemask",{V1,XD,VM},  {{PVB,PVD,SEA},    {0xfe00,0x0044},2|Q|S_NONE,apollo|msheet},
+   "svc",      {D_},         {{RLO},            {0x58c0,0},1|B|S_NONE,m68000up|mcf},
+   "svc",      {AD},         {{SEA},            {0x58c0,0},1|B|S_NONE,m68000up},
+   "svc",      {VX},         {{RLO},            {0x58c0,0},2|B|S_NONE,apollo|mbanked},
+@@ -2844,8 +2905,77 @@
+   "unpack1632", {BJ,VXR2},  {{SEA,AXD},        {0xff00,0x001e},2|Q|S_NONE,apollo},
+   "unpack1632", {IQ,VDR2},  {{SEA,A2M},        {0xfe00,0x001e},2|QW|S_AMMX,apollo},
+   "unpack1632", {IQ,VXR2},  {{SEA,A2M},        {0xfe00,0x001e},2|QW|S_AMMX,apollo},
++  "unpackbusw",{V1,VP},     {{PVA,PVD},        {0xfe00,0x0061},2|Q|S_NONE,apollo|msheet},
++  "unpackbusw",{VM,VP},     {{SEA,PVD},        {0xfe00,0x0061},2|Q|S_NONE,apollo|msheet},
++  "unpackbusw",{IQ,VP},     {{SEA,PVD},        {0xfe00,0x0061},2|Q|S_NONE,apollo|msheet},
++  "unpackpix",{V1,VP},     {{PVA,PVD},        {0xfe00,0x0060},2|Q|S_NONE,apollo|msheet},
++  "unpackpix",{VM,VP},     {{SEA,PVD},        {0xfe00,0x0060},2|Q|S_NONE,apollo|msheet},
++  "unpackpix",{IQ,VP},     {{SEA,PVD},        {0xfe00,0x0060},2|Q|S_NONE,apollo|msheet},
+   "unpk",     {D_,D_,QI},   {{RLO,RHI,D16},    {0x8180,0},2|UNS|S_NONE,m68020up},
+   "unpk",     {PA,PA,QI},   {{RLO,RHI,D16},    {0x8188,0},2|UNS|S_NONE,m68020up},
++  "vadd.b",   {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0050},2|Q|S_NONE,apollo|msheet},
++  "vadd.b",   {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0050},2|Q|S_NONE,apollo|msheet},
++  "vadd.b",   {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0050},2|Q|S_NONE,apollo|msheet},
++  "vadd.w",   {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0051},2|Q|S_NONE,apollo|msheet},
++  "vadd.w",   {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0051},2|Q|S_NONE,apollo|msheet},
++  "vadd.w",   {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0051},2|Q|S_NONE,apollo|msheet},
++  "vaddus.b", {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0054},2|Q|S_NONE,apollo|msheet},
++  "vaddus.b", {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0054},2|Q|S_NONE,apollo|msheet},
++  "vaddus.b", {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0054},2|Q|S_NONE,apollo|msheet},
++  "vaddus.w", {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0055},2|Q|S_NONE,apollo|msheet},
++  "vaddus.w", {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0055},2|Q|S_NONE,apollo|msheet},
++  "vaddus.w", {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0055},2|Q|S_NONE,apollo|msheet},
++  "vand",     {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0048},2|Q|S_NONE,apollo|msheet},
++  "vand",     {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0048},2|Q|S_NONE,apollo|msheet},
++  "vand",     {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0048},2|Q|S_NONE,apollo|msheet},
++  "vandn",    {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x004b},2|Q|S_NONE,apollo|msheet},
++  "vandn",    {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x004b},2|Q|S_NONE,apollo|msheet},
++  "vandn",    {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x004b},2|Q|S_NONE,apollo|msheet},
++  "vavg.b",   {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0068},2|Q|S_NONE,apollo|msheet},
++  "vavg.b",   {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0068},2|Q|S_NONE,apollo|msheet},
++  "vavg.b",   {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0068},2|Q|S_NONE,apollo|msheet},
++  "veor",     {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x004a},2|Q|S_NONE,apollo|msheet},
++  "veor",     {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x004a},2|Q|S_NONE,apollo|msheet},
++  "veor",     {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x004a},2|Q|S_NONE,apollo|msheet},
++  "vloadm",   {VM,VL},     {{SEA,PVL},        {0xfe00,0x0043},2|Q|S_NONE,apollo|msheet},
++  "vlsl1",    {V1,V1},     {{PVA,PVD},        {0xfe00,0x1071},2|Q|S_NONE,apollo|msheet},
++  "vlsl1",    {VM,V1},     {{SEA,PVD},        {0xfe00,0x1071},2|Q|S_NONE,apollo|msheet},
++  "vlsl1",    {IQ,V1},     {{SEA,PVD},        {0xfe00,0x1071},2|Q|S_NONE,apollo|msheet},
++  "vlsr1",    {V1,V1},     {{PVA,PVD},        {0xfe00,0x1070},2|Q|S_NONE,apollo|msheet},
++  "vlsr1",    {VM,V1},     {{SEA,PVD},        {0xfe00,0x1070},2|Q|S_NONE,apollo|msheet},
++  "vlsr1",    {IQ,V1},     {{SEA,PVD},        {0xfe00,0x1070},2|Q|S_NONE,apollo|msheet},
++  "vmove16",  {V1,VE},     {{PNA,PNE},        {0x0ec0,0x5400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16",  {VS,VE},     {{SEA,PNE},        {0x0ec0,0x5400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16.bm",{V1,VE},     {{PNA,PNE},        {0x0ec0,0xc400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16.bm",{VS,VE},     {{SEA,PNE},        {0x0ec0,0xc400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16.wm",{V1,VE},     {{PNA,PNE},        {0x0ec0,0xd400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16.wm",{VS,VE},     {{SEA,PNE},        {0x0ec0,0xd400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16c", {XD,V1,VE},  {{PNC,PNA,PNE},    {0x04c0,0x0400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16c", {XD,VS,VE},  {{PNC,SEA,PNE},    {0x04c0,0x0400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16c.bm",{XD,V1,VE},  {{PNC,PNA,PNE},    {0x0ac0,0x0400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16c.bm",{XD,VS,VE},  {{PNC,SEA,PNE},    {0x0ac0,0x0400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16c.wm",{XD,V1,VE},  {{PNC,PNA,PNE},    {0x0cc0,0x0400},2|UNS|S_NONE,apollo|msheet},
++  "vmove16c.wm",{XD,VS,VE},  {{PNC,SEA,PNE},    {0x0cc0,0x0400},2|UNS|S_NONE,apollo|msheet},
++  "vmove8",   {V1,VE},     {{PNA,PNE},        {0x0ec0,0x4400},2|UNS|S_NONE,apollo|msheet},
++  "vmove8",   {VS,VE},     {{SEA,PNE},        {0x0ec0,0x4400},2|UNS|S_NONE,apollo|msheet},
++  "vmul88",   {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0058},2|Q|S_NONE,apollo|msheet},
++  "vmul88",   {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0058},2|Q|S_NONE,apollo|msheet},
++  "vmul88",   {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0058},2|Q|S_NONE,apollo|msheet},
++  "vmula",    {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0059},2|Q|S_NONE,apollo|msheet},
++  "vmula",    {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0059},2|Q|S_NONE,apollo|msheet},
++  "vmula",    {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0059},2|Q|S_NONE,apollo|msheet},
++  "vmulhw",   {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x005a},2|Q|S_NONE,apollo|msheet},
++  "vmulhw",   {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x005a},2|Q|S_NONE,apollo|msheet},
++  "vmulhw",   {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x005a},2|Q|S_NONE,apollo|msheet},
++  "vmullw",   {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x005b},2|Q|S_NONE,apollo|msheet},
++  "vmullw",   {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x005b},2|Q|S_NONE,apollo|msheet},
++  "vmullw",   {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x005b},2|Q|S_NONE,apollo|msheet},
++  "vnor",     {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x004c},2|Q|S_NONE,apollo|msheet},
++  "vnor",     {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x004c},2|Q|S_NONE,apollo|msheet},
++  "vnor",     {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x004c},2|Q|S_NONE,apollo|msheet},
++  "vor",      {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0049},2|Q|S_NONE,apollo|msheet},
++  "vor",      {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0049},2|Q|S_NONE,apollo|msheet},
++  "vor",      {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0049},2|Q|S_NONE,apollo|msheet},
+   "vperm",    {IM,D_,D_,D_},{{NEA,A2L,C2H,A2M},{0xfe3f,0x0000},2|L|S_NONE,apollo},
+   "vperm",    {IM,D_,D_,VX},{{NEA,A2L,C2H,AXD},{0xfe3f,0x0000},2|L|S_NONE,apollo},
+   "vperm",    {IM,D_,VX,D_},{{NEA,A2L,AXB,A2M},{0xfe3f,0x0000},2|L|S_NONE,apollo},
+@@ -2854,6 +2984,19 @@
+   "vperm",    {IM,VX,D_,VX},{{NEA,AXA,C2H,AXD},{0xfe3f,0x0000},2|L|S_NONE,apollo},
+   "vperm",    {IM,VX,VX,D_},{{NEA,AXA,AXB,A2M},{0xfe3f,0x0000},2|L|S_NONE,apollo},
+   "vperm",    {IM,VX,VX,VX},{{NEA,AXA,AXB,AXD},{0xfe3f,0x0000},2|L|S_NONE,apollo},
++  "vstorem",  {VL,VM},     {{PVL,SEA},        {0xfe00,0x0045},2|Q|S_NONE,apollo|msheet},
++  "vsub.b",   {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0052},2|Q|S_NONE,apollo|msheet},
++  "vsub.b",   {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0052},2|Q|S_NONE,apollo|msheet},
++  "vsub.b",   {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0052},2|Q|S_NONE,apollo|msheet},
++  "vsub.w",   {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0053},2|Q|S_NONE,apollo|msheet},
++  "vsub.w",   {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0053},2|Q|S_NONE,apollo|msheet},
++  "vsub.w",   {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0053},2|Q|S_NONE,apollo|msheet},
++  "vsubus.b", {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0056},2|Q|S_NONE,apollo|msheet},
++  "vsubus.b", {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0056},2|Q|S_NONE,apollo|msheet},
++  "vsubus.b", {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0056},2|Q|S_NONE,apollo|msheet},
++  "vsubus.w", {V1,V1,V1},  {{PVA,PVB,PVD},    {0xfe00,0x0057},2|Q|S_NONE,apollo|msheet},
++  "vsubus.w", {VM,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0057},2|Q|S_NONE,apollo|msheet},
++  "vsubus.w", {IQ,V1,V1},  {{SEA,PVB,PVD},    {0xfe00,0x0057},2|Q|S_NONE,apollo|msheet},
+   "wddata",   {AM},         {{SEA},            {0xfb00,0},1|BWL|S_STD,mcf},
+   "wdebug",   {CFMM},       {{SEA},            {0xfbc0,0x0003},2|L|S_NONE,mcf},
+   " no-op",   {0},          {{0},              {0x4dd6,0},1|UNS|S_NONE,m68000up|mcf},
+--- vasm/cpus/m68k/operands.h
++++ vasm/cpus/m68k/operands.h
+@@ -70,9 +70,15 @@
+   BD,BS,AK,MS,MR,CFMM,CFMN,ND,NI,NJ,BY,BI,BJ,OF_,
+   _CCR,_SR,_USP,_CACHES,_ACC,_MACSR,_MASK,_CTRL,_ACCX,_AEXT,
+   _VAL,_FC,_RP_030,_RP_851,_TC,_AC,_M1_B,_BAC,_BAD,_PSR,_PCSR,
+-  _TT,SH,VX,VXR2,VXR4,OVX,VXBF,TX
++  _TT,SH,VX,VXR2,VXR4,OVX,VXBF,TX,
++  V1,VP,VL,VE,XD,XL,XA,XR,XS,XC,VM,VS
+ };
+ 
++/* kinds of OTF_APREG operands, in optype.first */
++enum {
++  AR_V,AR_VPAIR,AR_VLIST,AR_VMEM,AR_D,AR_DLIST,AR_ALIST,AR_RPAIR,AR_DSHIFT,AR_ACC
++};
++
+ struct optype optypes[] = {
+   0,0,0,0,
+ 
+@@ -359,7 +365,31 @@
+ /* VXBF (Apollo) En{b1:b2} */
+   _(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1),OTF_SPECREG|OTF_SRRANGE|OTF_CHKREG|FL_Bitfield,REG_VX00,REG_VX23,
+ /* TX (Apollo) texture operand (An,Ax,Ay*Dm), kept as a value */
+-  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_TEXEA,0,0
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_TEXEA,0,0,
++/* V1 (Apollo) vector register V0-V31 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_V,0,
++/* VP (Apollo) pair Vn:Vn+1, or its first register */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_VPAIR,0,
++/* VL (Apollo) Vn or Vn-Vm */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_VLIST,0,
++/* VE (Apollo) Vn, (An), (An)+ or -(An) */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_VMEM,0,
++/* XD (Apollo) data register D0-D31 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_D,0,
++/* XL (Apollo) Dn or Dn-Dm, D0-D31 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_DLIST,0,
++/* XA (Apollo) An or An-Am, A0-A15 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_ALIST,0,
++/* XR (Apollo) Rb:Rc, D0-D31 and A0-A7 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_RPAIR,0,
++/* XS (Apollo) D0-D31, with << or >> */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_DSHIFT,0,
++/* XC (Apollo) ACC0 or ACC1 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_ACC,0,
++/* VM (Apollo) memory operand of a vector instruction: modes 2-6 */
++  _(0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0),0,0,0,
++/* VS (Apollo) memory source of VMOVE8 and VMOVE16: (An) to d16(An) and abs.L */
++  _(0,0,1,1,1,1,0,0,1,0,0,0,0,0,0,0),0,0,0
+ };
+ 
+ #undef _
+@@ -477,12 +507,63 @@
+   *(d+5) |= (v >> 4) & 7;    /* Ax: 3rd word bits 2-0, bit 3 is 0 */
+ }
+ 
++/* Apollo registers and register lists, see apollo_operand() in cpu.c */
++static void insert_apollo(unsigned char *d,struct oper_insert *i,operand *o)
++{
++  unsigned v = o->extval[0];
++  unsigned n = v & 31;
++
++  switch (i->pos) {
++    case 0:  /* vector instruction, EA field: V0-V31, D0-D31 in SPLAT */
++      *(d+1) |= n & 15;
++      *d |= n >> 4;
++      break;
++    case 1:  /* 2nd word bits 15-12, 5th bit in 1st word bit 7 */
++      *(d+2) |= (n & 15) << 4;
++      *(d+1) |= (n & 16) << 3;
++      break;
++    case 2:  /* 2nd word bits 11-8, 5th bit in 1st word bit 6 */
++      *(d+2) |= n & 15;
++      *(d+1) |= (n & 16) << 2;
++      break;
++    case 3:  /* first register as 1, number of registers - 1 as 2 */
++      *(d+2) |= (n & 15) << 4 | ((v >> 8) & 15);
++      *(d+1) |= (n & 16) << 3 | ((v >> 8) & 16) << 2;
++      break;
++    case 4:  /* integer instruction, EA field, AA in 2nd word bits 9-8 */
++      *(d+1) |= n & 7;
++      *(d+2) |= n >> 3;
++      break;
++    case 5:  /* second EA: BB, mode and register in 2nd word bits 7-0 */
++      *(d+3) |= v;
++      break;
++    case 6:  /* count: 2nd word bits 15-12, 5th bit in bit 11 */
++      *(d+2) |= (n & 15) << 4 | (n & 16) >> 1;
++      break;
++    case 7:  /* 2nd word bits 14-12, BB in bits 7-6, MAC shift in bits 3-2 */
++      *(d+2) |= (n & 7) << 4;
++      *(d+3) |= (n >> 3) << 6 | (v >> 8) << 2;
++      break;
++    case 8:  /* MOVE2: Rb in bits 15-12, Rc in bits 3-0, BB and CC in 7-4 */
++      *(d+2) |= (v & 15) << 4;
++      *(d+3) |= (v & 0x30) << 2 | ((v >> 8) & 0x3f);
++      break;
++    case 9:  /* ACC: 1 = bit 0, 2 = bit 4, 3 = both */
++      if (i->size & 1)
++        *(d+3) |= n;
++      if (i->size & 2)
++        *(d+3) |= n << 4;
++      break;
++  }
++}
++
+ /* place to put an operand */
+ enum {
+   NOP=0,NEA,SEA,MEA,BEA,KEA,REA,EAM,BRA,DBR,RHI,RLO,RL4,R2H,R2M,R2L,R2P,
+   FPN,FPM,FMD,C2H,A2M,A2L,AXA,AXB,AXD,AX0,CS1,CS2,CS3,MDL,DVL,TBL,MV2,
+   FPS,FPC,RMM,RMW,RMY,RMX,ACX,ACR,DL8,DL4,D3Q,DL3,CAC,D16,S16,D2R,ELC,
+-  EL8,E8R,EL3,EL4,EM3,EM4,EH3,BAX,FCR,F13,M3Q,MSF,ACW,AHI,ALO,LIN,TEA
++  EL8,E8R,EL3,EL4,EM3,EM4,EH3,BAX,FCR,F13,M3Q,MSF,ACW,AHI,ALO,LIN,TEA,
++  PVA,PVB,PVD,PVL,PNA,PNE,PNC,PNB,PN2,PAA,PAC,PAB
+ };
+ 
+ struct oper_insert insert_info[] = {
+@@ -688,5 +769,19 @@
+   M_val0,12,4,0,0,
+ 
+ /* TEA texture operand of TEX/REX (Apollo) */
+-  M_func,0,0,IIF_ABSVAL,insert_tex
++  M_func,0,0,IIF_ABSVAL,insert_tex,
++
++/* Apollo registers, the cases of insert_apollo() */
++  M_func,0,0,IIF_ABSVAL,insert_apollo,  /* PVA */
++  M_func,0,1,IIF_ABSVAL,insert_apollo,  /* PVB */
++  M_func,0,2,IIF_ABSVAL,insert_apollo,  /* PVD */
++  M_func,0,3,IIF_ABSVAL,insert_apollo,  /* PVL */
++  M_func,0,4,IIF_ABSVAL,insert_apollo,  /* PNA */
++  M_func,0,5,IIF_ABSVAL,insert_apollo,  /* PNE */
++  M_func,0,6,IIF_ABSVAL,insert_apollo,  /* PNC */
++  M_func,0,7,IIF_ABSVAL,insert_apollo,  /* PNB */
++  M_func,0,8,IIF_ABSVAL,insert_apollo,  /* PN2 */
++  M_func,1,9,IIF_ABSVAL,insert_apollo,  /* PAA */
++  M_func,2,9,IIF_ABSVAL,insert_apollo,  /* PAC */
++  M_func,3,9,IIF_ABSVAL,insert_apollo,  /* PAB */
+ };
+--- vasm/syntax/mot/syntax.c
++++ vasm/syntax/mot/syntax.c
+@@ -1743,6 +1743,15 @@
+   syntax_error(11);  /* directive has no effect */
+ }
+ 
++static void handle_load(char *s)
++{
++  parse_expr(&s);
++  if (*skip(s) == ',')
++    syntax_error(7);  /* not the directive, but an old Apollo LOAD ea,Dn */
++  else
++    syntax_error(11);  /* directive has no effect */
++}
++
+ static void handle_dummy_cexpr(char *s)
+ {
+   parse_constexpr(&s);
+@@ -1850,7 +1859,7 @@
+   "weak",0,handle_weak,
+   "comm",0,handle_comm,
+ #ifndef VASM_CPU_JAGRISC    /* conflicts with Jaguar load instruction */
+-  "load",P,handle_dummy_expr,
++  "load",P,handle_load,
+ #endif
+   "jumperr",0,handle_dummy_expr,
+   "jumpptr",0,handle_dummy_expr,

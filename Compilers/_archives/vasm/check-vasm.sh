@@ -63,6 +63,37 @@ r "suba.w e2,a1"                                     -m68080 "	suba.w	e2,a1"
 c ctrl "cmpa.l e2,a1 works"                          -m68080 7104b3c2 "	cmpa.l	e2,a1"
 c ctrl "move.l a0,e3: AA is 0"                       -m68080 71012608 "	move.l	a0,e3"
 c ctrl "add.l a0,e3: AA is 0"                        -m68080 7101d688 "	add.l	a0,e3"
+#  the decoder sheet's instructions (core 13083): every line of decoder-sheet-forms.txt
+L="$(dirname "$0")/decoder-sheet-forms.txt"
+sed -E 's/ {2,}[0-9a-f]{4}( [0-9a-f]{4})* +;.*$//; s/^/	/' "$L" > "$T/t.s"
+want=$(sed -E 's/^.* {2,}([0-9a-f]{4}( [0-9a-f]{4})*) +;.*$/\1/' "$L" | tr -d ' \n')
+for o in -no-opt -opt-speed; do
+  if "$V" -quiet -m68080 $o -Fbin -o "$T/t.bin" "$T/t.s" >"$T/log" 2>&1 && [ "$(od -An -v -tx1 "$T/t.bin" | tr -d ' \n')" = "$want" ]
+  then echo "PASS fix  all $(wc -l < "$L" | tr -d ' ') forms of the decoder sheet, $o"
+  else echo "FAIL fix  the forms of the decoder sheet, $o"; head -3 "$T/log"; fail=$((fail+1)); fi
+done
+r "vmove16 to d16(An): (An), (An)+, -(An) only"        -m68080 "	vmove16	(a0),(4,a1)"
+r "vmove16 from d8(An,Xn)"                             -m68080 "	vmove16	(2,a0,d0),(a1)"
+r "mergeb to a pair that is not one"                   -m68080 "	mergeb	v1,v2,v3:v5"
+r "veor with data registers"                           -m68080 "	veor	d1,d2,d3"
+#  not in the sheet: the 64-bit AMMX and other instructions of older cores
+r "load (a0),d1"                                       -m68080 "	load	(a0),d1"
+r "load.w #5,d1"                                       -m68080 "	load.w	#5,d1"
+r "store d1,(a0)+"                                     -m68080 "	store	d1,(a0)+"
+r "storem3 d1,d2,(a0)"                                 -m68080 "	storem3	d1,d2,(a0)"
+r "vperm #\$01234567,d0,d1,d2"                          -m68080 "	vperm	#\$01234567,d0,d1,d2"
+r "pand d0,d1,d2"                                      -m68080 "	pand	d0,d1,d2"
+r "clr.q (a0)"                                         -m68080 "	clr.q	(a0)"
+r "min.w d1,d0"                                        -m68080 "	min.w	d1,d0"
+r "max.w d1,d0"                                        -m68080 "	max.w	d1,d0"
+r "andn.l d1,d0"                                       -m68080 "	andn.l	d1,d0"
+r "movex.l d0,a0"                                      -m68080 "	movex.l	d0,a0"
+r "add.l d0,b1"                                        -m68080 "	add.l	d0,b1"
+r "cmpa.l d1,b0"                                       -m68080 "	cmpa.l	d1,b0"
+c fix  "movs.b (a0)+,d0: the opcode of the sheet"     -m68080 0e180014 "	movs.b	(a0)+,d0"
+c fix  "move2.w (a0),d2:d3: the opcode of the sheet"  -m68080 0e502403 "	move2.w	(a0),d2:d3"
+c ctrl "lea (a0),b1"                                 -m68080 4350 "	lea	(a0),b1"
+c ctrl "moves.l d0,(a1)"                             -m68080 0e910800 "	moves.l	d0,(a1)"
 #  other CPUs are unchanged
 c ctrl "-m68020 add.l stays add.l"                   -m68020 d2bc000003e8 "	add.l	#1000,d1"
 c ctrl "-m68020 label destination stays abs.l"       -m68020 13f001b0 "	move.b	(table.l,d0.w),dest"
