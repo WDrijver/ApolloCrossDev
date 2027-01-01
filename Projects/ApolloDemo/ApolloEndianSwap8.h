@@ -1,5 +1,5 @@
 //*********************************************************
-//* Apollo Endian Swap (8-Byte chunks)				   	  *
+//* Apollo Endian Swap (16-Byte chunks)				   	  *
 //*********************************************************
 //* a0 = s = buffer source pointer 						  *
 //* d0 = l = buffer length	 							  *

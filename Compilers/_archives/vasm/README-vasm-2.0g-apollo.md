@@ -126,3 +126,40 @@ Not reported to Frank Wille yet.
   Copy the value to D0-D7 first.
 - `cmpa` from `e0`-`e23` works, and so does an address register as the source with `e0`-`e23` as the
   destination.
+
+## Added in ApolloCrossDev: the instructions of the decoder sheet (2027-01-01)
+
+`vasm2_0g-apollo-decoder-sheet.patch`, applied after the five above. The names, operands and words come
+from the 68080 decoder sheet of core 13083 (ApolloKnowledgeBase, `core/cpu-68080/decoder/`):
+
+- **New, 128-bit vector unit** (V0-V31): `vand` `vor` `veor` `vandn` `vnor` `bsel` `vadd.b/.w` `vsub.b/.w`
+  `vaddus.b/.w` `vsubus.b/.w` `vavg.b` `vmul88` `vmula` `vmulhw` `vmullw` `vlsl1` `vlsr1` `mergeb/w/l`
+  `splatb/w/l` `packuswb` `unpackbusw` `packpix` `unpackpix` `c2p` `p2c` `storemask` `vloadm` `vstorem`
+  `dataldm` `datastm` `addrldm` `addrstm`.
+- **New, integer unit**: `vmove8` `vmove16` `vmove16.bm` `vmove16.wm` `vmove16c` `vmove16c.bm` `vmove16c.wm`
+  `clr8` `clr16` `maac` `msac` `maaac` `masac` `mssac`.
+- **New words**: `movs`, `movz` and `move2` had the opcodes of older cores. `movex` and `moveh` reach D0-D31
+  without BANK.
+- **Error 2078** for what the sheet doesn't have: all 64-bit AMMX instructions (`load`, `store`, `storem3`,
+  `vperm`, `pand` and the others), `clr.q`, `abs`, `min`, `max`, `andn`, `movex` with an address register,
+  and the B-register forms other than LEA, ADDQ, SUBQ and CMP. `load (a0),d1` gave only a warning and no
+  code before, because LOAD is also a Devpac directive: that is an error too now.
+
+How to write the operands:
+
+| Operand | Written as |
+|---|---|
+| V registers | `v0`-`v31`; a list `v2-v5`; a pair `v4:v5` or only `v4` |
+| D8-D31 in the new instructions | `d8`-`d31` or vasm's `e0`-`e23` |
+| A8-A15 in `addrldm` and `addrstm` | `a8`-`a15` or vasm's `b0`-`b7` |
+| Shift in the MAC group | `masac d1,d2<<,acc0,acc1`, or `>>` |
+| Memory, vector unit | `(An)`, `(An)+`, `-(An)`, `d16(An)`, `d8(An,Xn)` |
+| Memory, source of `vmove8/16` | `(An)`, `(An)+`, `-(An)`, `d16(An)`, absolute long |
+| Memory, destination of `vmove8/16` | `(An)`, `(An)+`, `-(An)` |
+| Immediate | 64 bits for both halves of a V register; `splatb/w/l` take one byte, word or long |
+
+`decoder-sheet-forms.txt` is a plain list of 1218 lines with the words of each. `decoder-sheet-forms.py`
+makes it from the sheet's bit patterns, not from vasm, so it can test any assembler. `check-vasm.sh`
+assembles all of it.
+
+The sheet's new FPU form with three operands (`$FCxx`) is not in vasm yet.

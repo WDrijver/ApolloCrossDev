@@ -1,0 +1,1218 @@
+vand v0,v1,v8                                fe00 1848                          ; VAND (ea),B,D
+vand v1,v8,v24                               fe41 8848                          ; VAND (ea),B,D
+vand v7,v16,v7                               fe87 0748                          ; VAND (ea),B,D
+vand v8,v24,v23                              fec8 8748                          ; VAND (ea),B,D
+vand v15,v0,v1                               fe0f 0148                          ; VAND (ea),B,D
+vand v16,v7,v16                              ff40 7048                          ; VAND (ea),B,D
+vand v23,v15,v0                              ff07 f048                          ; VAND (ea),B,D
+vand v24,v23,v15                             ff88 7f48                          ; VAND (ea),B,D
+vand v31,v31,v31                             ffcf ff48                          ; VAND (ea),B,D
+vand (a2),v1,v8                              fe12 1848                          ; VAND (ea),B,D
+vand (a3)+,v8,v24                            fe5b 8848                          ; VAND (ea),B,D
+vand -(a7),v16,v7                            fea7 0748                          ; VAND (ea),B,D
+vand (-8,a5),v24,v23                         feed 8748 fff8                     ; VAND (ea),B,D
+vand (4,a1,d2.l*2),v0,v1                     fe31 0148 2a04                     ; VAND (ea),B,D
+vand #$1122334455667788,v7,v16               fe7c 7048 1122 3344 5566 7788      ; VAND (ea),B,D
+vor v0,v1,v8                                 fe00 1849                          ; VOR (ea),B,D
+vor v1,v8,v24                                fe41 8849                          ; VOR (ea),B,D
+vor v7,v16,v7                                fe87 0749                          ; VOR (ea),B,D
+vor v8,v24,v23                               fec8 8749                          ; VOR (ea),B,D
+vor v15,v0,v1                                fe0f 0149                          ; VOR (ea),B,D
+vor v16,v7,v16                               ff40 7049                          ; VOR (ea),B,D
+vor v23,v15,v0                               ff07 f049                          ; VOR (ea),B,D
+vor v24,v23,v15                              ff88 7f49                          ; VOR (ea),B,D
+vor v31,v31,v31                              ffcf ff49                          ; VOR (ea),B,D
+vor (a2),v1,v8                               fe12 1849                          ; VOR (ea),B,D
+vor (a3)+,v8,v24                             fe5b 8849                          ; VOR (ea),B,D
+vor -(a7),v16,v7                             fea7 0749                          ; VOR (ea),B,D
+vor (-8,a5),v24,v23                          feed 8749 fff8                     ; VOR (ea),B,D
+vor (4,a1,d2.l*2),v0,v1                      fe31 0149 2a04                     ; VOR (ea),B,D
+vor #$1122334455667788,v7,v16                fe7c 7049 1122 3344 5566 7788      ; VOR (ea),B,D
+veor v0,v1,v8                                fe00 184a                          ; VEOR (ea),B,D
+veor v1,v8,v24                               fe41 884a                          ; VEOR (ea),B,D
+veor v7,v16,v7                               fe87 074a                          ; VEOR (ea),B,D
+veor v8,v24,v23                              fec8 874a                          ; VEOR (ea),B,D
+veor v15,v0,v1                               fe0f 014a                          ; VEOR (ea),B,D
+veor v16,v7,v16                              ff40 704a                          ; VEOR (ea),B,D
+veor v23,v15,v0                              ff07 f04a                          ; VEOR (ea),B,D
+veor v24,v23,v15                             ff88 7f4a                          ; VEOR (ea),B,D
+veor v31,v31,v31                             ffcf ff4a                          ; VEOR (ea),B,D
+veor (a2),v1,v8                              fe12 184a                          ; VEOR (ea),B,D
+veor (a3)+,v8,v24                            fe5b 884a                          ; VEOR (ea),B,D
+veor -(a7),v16,v7                            fea7 074a                          ; VEOR (ea),B,D
+veor (-8,a5),v24,v23                         feed 874a fff8                     ; VEOR (ea),B,D
+veor (4,a1,d2.l*2),v0,v1                     fe31 014a 2a04                     ; VEOR (ea),B,D
+veor #$1122334455667788,v7,v16               fe7c 704a 1122 3344 5566 7788      ; VEOR (ea),B,D
+vandn v0,v1,v8                               fe00 184b                          ; VANDN (ea),B,D
+vandn v1,v8,v24                              fe41 884b                          ; VANDN (ea),B,D
+vandn v7,v16,v7                              fe87 074b                          ; VANDN (ea),B,D
+vandn v8,v24,v23                             fec8 874b                          ; VANDN (ea),B,D
+vandn v15,v0,v1                              fe0f 014b                          ; VANDN (ea),B,D
+vandn v16,v7,v16                             ff40 704b                          ; VANDN (ea),B,D
+vandn v23,v15,v0                             ff07 f04b                          ; VANDN (ea),B,D
+vandn v24,v23,v15                            ff88 7f4b                          ; VANDN (ea),B,D
+vandn v31,v31,v31                            ffcf ff4b                          ; VANDN (ea),B,D
+vandn (a2),v1,v8                             fe12 184b                          ; VANDN (ea),B,D
+vandn (a3)+,v8,v24                           fe5b 884b                          ; VANDN (ea),B,D
+vandn -(a7),v16,v7                           fea7 074b                          ; VANDN (ea),B,D
+vandn (-8,a5),v24,v23                        feed 874b fff8                     ; VANDN (ea),B,D
+vandn (4,a1,d2.l*2),v0,v1                    fe31 014b 2a04                     ; VANDN (ea),B,D
+vandn #$1122334455667788,v7,v16              fe7c 704b 1122 3344 5566 7788      ; VANDN (ea),B,D
+vnor v0,v1,v8                                fe00 184c                          ; VNOR (ea),B,D
+vnor v1,v8,v24                               fe41 884c                          ; VNOR (ea),B,D
+vnor v7,v16,v7                               fe87 074c                          ; VNOR (ea),B,D
+vnor v8,v24,v23                              fec8 874c                          ; VNOR (ea),B,D
+vnor v15,v0,v1                               fe0f 014c                          ; VNOR (ea),B,D
+vnor v16,v7,v16                              ff40 704c                          ; VNOR (ea),B,D
+vnor v23,v15,v0                              ff07 f04c                          ; VNOR (ea),B,D
+vnor v24,v23,v15                             ff88 7f4c                          ; VNOR (ea),B,D
+vnor v31,v31,v31                             ffcf ff4c                          ; VNOR (ea),B,D
+vnor (a2),v1,v8                              fe12 184c                          ; VNOR (ea),B,D
+vnor (a3)+,v8,v24                            fe5b 884c                          ; VNOR (ea),B,D
+vnor -(a7),v16,v7                            fea7 074c                          ; VNOR (ea),B,D
+vnor (-8,a5),v24,v23                         feed 874c fff8                     ; VNOR (ea),B,D
+vnor (4,a1,d2.l*2),v0,v1                     fe31 014c 2a04                     ; VNOR (ea),B,D
+vnor #$1122334455667788,v7,v16               fe7c 704c 1122 3344 5566 7788      ; VNOR (ea),B,D
+bsel v0,v1,v8                                fe00 184d                          ; BSEL
+bsel v1,v8,v24                               fe41 884d                          ; BSEL
+bsel v7,v16,v7                               fe87 074d                          ; BSEL
+bsel v8,v24,v23                              fec8 874d                          ; BSEL
+bsel v15,v0,v1                               fe0f 014d                          ; BSEL
+bsel v16,v7,v16                              ff40 704d                          ; BSEL
+bsel v23,v15,v0                              ff07 f04d                          ; BSEL
+bsel v24,v23,v15                             ff88 7f4d                          ; BSEL
+bsel v31,v31,v31                             ffcf ff4d                          ; BSEL
+bsel (a2),v1,v8                              fe12 184d                          ; BSEL
+bsel (a3)+,v8,v24                            fe5b 884d                          ; BSEL
+bsel -(a7),v16,v7                            fea7 074d                          ; BSEL
+bsel (-8,a5),v24,v23                         feed 874d fff8                     ; BSEL
+bsel (4,a1,d2.l*2),v0,v1                     fe31 014d 2a04                     ; BSEL
+bsel #$1122334455667788,v7,v16               fe7c 704d 1122 3344 5566 7788      ; BSEL
+vadd.b v0,v1,v8                              fe00 1850                          ; VADD.B (ea),B,D
+vadd.b v1,v8,v24                             fe41 8850                          ; VADD.B (ea),B,D
+vadd.b v7,v16,v7                             fe87 0750                          ; VADD.B (ea),B,D
+vadd.b v8,v24,v23                            fec8 8750                          ; VADD.B (ea),B,D
+vadd.b v15,v0,v1                             fe0f 0150                          ; VADD.B (ea),B,D
+vadd.b v16,v7,v16                            ff40 7050                          ; VADD.B (ea),B,D
+vadd.b v23,v15,v0                            ff07 f050                          ; VADD.B (ea),B,D
+vadd.b v24,v23,v15                           ff88 7f50                          ; VADD.B (ea),B,D
+vadd.b v31,v31,v31                           ffcf ff50                          ; VADD.B (ea),B,D
+vadd.b (a2),v1,v8                            fe12 1850                          ; VADD.B (ea),B,D
+vadd.b (a3)+,v8,v24                          fe5b 8850                          ; VADD.B (ea),B,D
+vadd.b -(a7),v16,v7                          fea7 0750                          ; VADD.B (ea),B,D
+vadd.b (-8,a5),v24,v23                       feed 8750 fff8                     ; VADD.B (ea),B,D
+vadd.b (4,a1,d2.l*2),v0,v1                   fe31 0150 2a04                     ; VADD.B (ea),B,D
+vadd.b #$1122334455667788,v7,v16             fe7c 7050 1122 3344 5566 7788      ; VADD.B (ea),B,D
+vadd.w v0,v1,v8                              fe00 1851                          ; VADD.W (ea),B,D
+vadd.w v1,v8,v24                             fe41 8851                          ; VADD.W (ea),B,D
+vadd.w v7,v16,v7                             fe87 0751                          ; VADD.W (ea),B,D
+vadd.w v8,v24,v23                            fec8 8751                          ; VADD.W (ea),B,D
+vadd.w v15,v0,v1                             fe0f 0151                          ; VADD.W (ea),B,D
+vadd.w v16,v7,v16                            ff40 7051                          ; VADD.W (ea),B,D
+vadd.w v23,v15,v0                            ff07 f051                          ; VADD.W (ea),B,D
+vadd.w v24,v23,v15                           ff88 7f51                          ; VADD.W (ea),B,D
+vadd.w v31,v31,v31                           ffcf ff51                          ; VADD.W (ea),B,D
+vadd.w (a2),v1,v8                            fe12 1851                          ; VADD.W (ea),B,D
+vadd.w (a3)+,v8,v24                          fe5b 8851                          ; VADD.W (ea),B,D
+vadd.w -(a7),v16,v7                          fea7 0751                          ; VADD.W (ea),B,D
+vadd.w (-8,a5),v24,v23                       feed 8751 fff8                     ; VADD.W (ea),B,D
+vadd.w (4,a1,d2.l*2),v0,v1                   fe31 0151 2a04                     ; VADD.W (ea),B,D
+vadd.w #$1122334455667788,v7,v16             fe7c 7051 1122 3344 5566 7788      ; VADD.W (ea),B,D
+vsub.b v0,v1,v8                              fe00 1852                          ; VSUB.B (ea),B,D
+vsub.b v1,v8,v24                             fe41 8852                          ; VSUB.B (ea),B,D
+vsub.b v7,v16,v7                             fe87 0752                          ; VSUB.B (ea),B,D
+vsub.b v8,v24,v23                            fec8 8752                          ; VSUB.B (ea),B,D
+vsub.b v15,v0,v1                             fe0f 0152                          ; VSUB.B (ea),B,D
+vsub.b v16,v7,v16                            ff40 7052                          ; VSUB.B (ea),B,D
+vsub.b v23,v15,v0                            ff07 f052                          ; VSUB.B (ea),B,D
+vsub.b v24,v23,v15                           ff88 7f52                          ; VSUB.B (ea),B,D
+vsub.b v31,v31,v31                           ffcf ff52                          ; VSUB.B (ea),B,D
+vsub.b (a2),v1,v8                            fe12 1852                          ; VSUB.B (ea),B,D
+vsub.b (a3)+,v8,v24                          fe5b 8852                          ; VSUB.B (ea),B,D
+vsub.b -(a7),v16,v7                          fea7 0752                          ; VSUB.B (ea),B,D
+vsub.b (-8,a5),v24,v23                       feed 8752 fff8                     ; VSUB.B (ea),B,D
+vsub.b (4,a1,d2.l*2),v0,v1                   fe31 0152 2a04                     ; VSUB.B (ea),B,D
+vsub.b #$1122334455667788,v7,v16             fe7c 7052 1122 3344 5566 7788      ; VSUB.B (ea),B,D
+vsub.w v0,v1,v8                              fe00 1853                          ; VSUB.w (ea),B,D
+vsub.w v1,v8,v24                             fe41 8853                          ; VSUB.w (ea),B,D
+vsub.w v7,v16,v7                             fe87 0753                          ; VSUB.w (ea),B,D
+vsub.w v8,v24,v23                            fec8 8753                          ; VSUB.w (ea),B,D
+vsub.w v15,v0,v1                             fe0f 0153                          ; VSUB.w (ea),B,D
+vsub.w v16,v7,v16                            ff40 7053                          ; VSUB.w (ea),B,D
+vsub.w v23,v15,v0                            ff07 f053                          ; VSUB.w (ea),B,D
+vsub.w v24,v23,v15                           ff88 7f53                          ; VSUB.w (ea),B,D
+vsub.w v31,v31,v31                           ffcf ff53                          ; VSUB.w (ea),B,D
+vsub.w (a2),v1,v8                            fe12 1853                          ; VSUB.w (ea),B,D
+vsub.w (a3)+,v8,v24                          fe5b 8853                          ; VSUB.w (ea),B,D
+vsub.w -(a7),v16,v7                          fea7 0753                          ; VSUB.w (ea),B,D
+vsub.w (-8,a5),v24,v23                       feed 8753 fff8                     ; VSUB.w (ea),B,D
+vsub.w (4,a1,d2.l*2),v0,v1                   fe31 0153 2a04                     ; VSUB.w (ea),B,D
+vsub.w #$1122334455667788,v7,v16             fe7c 7053 1122 3344 5566 7788      ; VSUB.w (ea),B,D
+vaddus.b v0,v1,v8                            fe00 1854                          ; VADDus.B (ea),B,D
+vaddus.b v1,v8,v24                           fe41 8854                          ; VADDus.B (ea),B,D
+vaddus.b v7,v16,v7                           fe87 0754                          ; VADDus.B (ea),B,D
+vaddus.b v8,v24,v23                          fec8 8754                          ; VADDus.B (ea),B,D
+vaddus.b v15,v0,v1                           fe0f 0154                          ; VADDus.B (ea),B,D
+vaddus.b v16,v7,v16                          ff40 7054                          ; VADDus.B (ea),B,D
+vaddus.b v23,v15,v0                          ff07 f054                          ; VADDus.B (ea),B,D
+vaddus.b v24,v23,v15                         ff88 7f54                          ; VADDus.B (ea),B,D
+vaddus.b v31,v31,v31                         ffcf ff54                          ; VADDus.B (ea),B,D
+vaddus.b (a2),v1,v8                          fe12 1854                          ; VADDus.B (ea),B,D
+vaddus.b (a3)+,v8,v24                        fe5b 8854                          ; VADDus.B (ea),B,D
+vaddus.b -(a7),v16,v7                        fea7 0754                          ; VADDus.B (ea),B,D
+vaddus.b (-8,a5),v24,v23                     feed 8754 fff8                     ; VADDus.B (ea),B,D
+vaddus.b (4,a1,d2.l*2),v0,v1                 fe31 0154 2a04                     ; VADDus.B (ea),B,D
+vaddus.b #$1122334455667788,v7,v16           fe7c 7054 1122 3344 5566 7788      ; VADDus.B (ea),B,D
+vaddus.w v0,v1,v8                            fe00 1855                          ; VADDus.w (ea),B,D
+vaddus.w v1,v8,v24                           fe41 8855                          ; VADDus.w (ea),B,D
+vaddus.w v7,v16,v7                           fe87 0755                          ; VADDus.w (ea),B,D
+vaddus.w v8,v24,v23                          fec8 8755                          ; VADDus.w (ea),B,D
+vaddus.w v15,v0,v1                           fe0f 0155                          ; VADDus.w (ea),B,D
+vaddus.w v16,v7,v16                          ff40 7055                          ; VADDus.w (ea),B,D
+vaddus.w v23,v15,v0                          ff07 f055                          ; VADDus.w (ea),B,D
+vaddus.w v24,v23,v15                         ff88 7f55                          ; VADDus.w (ea),B,D
+vaddus.w v31,v31,v31                         ffcf ff55                          ; VADDus.w (ea),B,D
+vaddus.w (a2),v1,v8                          fe12 1855                          ; VADDus.w (ea),B,D
+vaddus.w (a3)+,v8,v24                        fe5b 8855                          ; VADDus.w (ea),B,D
+vaddus.w -(a7),v16,v7                        fea7 0755                          ; VADDus.w (ea),B,D
+vaddus.w (-8,a5),v24,v23                     feed 8755 fff8                     ; VADDus.w (ea),B,D
+vaddus.w (4,a1,d2.l*2),v0,v1                 fe31 0155 2a04                     ; VADDus.w (ea),B,D
+vaddus.w #$1122334455667788,v7,v16           fe7c 7055 1122 3344 5566 7788      ; VADDus.w (ea),B,D
+vsubus.b v0,v1,v8                            fe00 1856                          ; VSUBus.B (ea),B,D
+vsubus.b v1,v8,v24                           fe41 8856                          ; VSUBus.B (ea),B,D
+vsubus.b v7,v16,v7                           fe87 0756                          ; VSUBus.B (ea),B,D
+vsubus.b v8,v24,v23                          fec8 8756                          ; VSUBus.B (ea),B,D
+vsubus.b v15,v0,v1                           fe0f 0156                          ; VSUBus.B (ea),B,D
+vsubus.b v16,v7,v16                          ff40 7056                          ; VSUBus.B (ea),B,D
+vsubus.b v23,v15,v0                          ff07 f056                          ; VSUBus.B (ea),B,D
+vsubus.b v24,v23,v15                         ff88 7f56                          ; VSUBus.B (ea),B,D
+vsubus.b v31,v31,v31                         ffcf ff56                          ; VSUBus.B (ea),B,D
+vsubus.b (a2),v1,v8                          fe12 1856                          ; VSUBus.B (ea),B,D
+vsubus.b (a3)+,v8,v24                        fe5b 8856                          ; VSUBus.B (ea),B,D
+vsubus.b -(a7),v16,v7                        fea7 0756                          ; VSUBus.B (ea),B,D
+vsubus.b (-8,a5),v24,v23                     feed 8756 fff8                     ; VSUBus.B (ea),B,D
+vsubus.b (4,a1,d2.l*2),v0,v1                 fe31 0156 2a04                     ; VSUBus.B (ea),B,D
+vsubus.b #$1122334455667788,v7,v16           fe7c 7056 1122 3344 5566 7788      ; VSUBus.B (ea),B,D
+vsubus.w v0,v1,v8                            fe00 1857                          ; VSUBus.w (ea),B,D
+vsubus.w v1,v8,v24                           fe41 8857                          ; VSUBus.w (ea),B,D
+vsubus.w v7,v16,v7                           fe87 0757                          ; VSUBus.w (ea),B,D
+vsubus.w v8,v24,v23                          fec8 8757                          ; VSUBus.w (ea),B,D
+vsubus.w v15,v0,v1                           fe0f 0157                          ; VSUBus.w (ea),B,D
+vsubus.w v16,v7,v16                          ff40 7057                          ; VSUBus.w (ea),B,D
+vsubus.w v23,v15,v0                          ff07 f057                          ; VSUBus.w (ea),B,D
+vsubus.w v24,v23,v15                         ff88 7f57                          ; VSUBus.w (ea),B,D
+vsubus.w v31,v31,v31                         ffcf ff57                          ; VSUBus.w (ea),B,D
+vsubus.w (a2),v1,v8                          fe12 1857                          ; VSUBus.w (ea),B,D
+vsubus.w (a3)+,v8,v24                        fe5b 8857                          ; VSUBus.w (ea),B,D
+vsubus.w -(a7),v16,v7                        fea7 0757                          ; VSUBus.w (ea),B,D
+vsubus.w (-8,a5),v24,v23                     feed 8757 fff8                     ; VSUBus.w (ea),B,D
+vsubus.w (4,a1,d2.l*2),v0,v1                 fe31 0157 2a04                     ; VSUBus.w (ea),B,D
+vsubus.w #$1122334455667788,v7,v16           fe7c 7057 1122 3344 5566 7788      ; VSUBus.w (ea),B,D
+vmul88 v0,v1,v8                              fe00 1858                          ; VMUL88 (ea),B,D
+vmul88 v1,v8,v24                             fe41 8858                          ; VMUL88 (ea),B,D
+vmul88 v7,v16,v7                             fe87 0758                          ; VMUL88 (ea),B,D
+vmul88 v8,v24,v23                            fec8 8758                          ; VMUL88 (ea),B,D
+vmul88 v15,v0,v1                             fe0f 0158                          ; VMUL88 (ea),B,D
+vmul88 v16,v7,v16                            ff40 7058                          ; VMUL88 (ea),B,D
+vmul88 v23,v15,v0                            ff07 f058                          ; VMUL88 (ea),B,D
+vmul88 v24,v23,v15                           ff88 7f58                          ; VMUL88 (ea),B,D
+vmul88 v31,v31,v31                           ffcf ff58                          ; VMUL88 (ea),B,D
+vmul88 (a2),v1,v8                            fe12 1858                          ; VMUL88 (ea),B,D
+vmul88 (a3)+,v8,v24                          fe5b 8858                          ; VMUL88 (ea),B,D
+vmul88 -(a7),v16,v7                          fea7 0758                          ; VMUL88 (ea),B,D
+vmul88 (-8,a5),v24,v23                       feed 8758 fff8                     ; VMUL88 (ea),B,D
+vmul88 (4,a1,d2.l*2),v0,v1                   fe31 0158 2a04                     ; VMUL88 (ea),B,D
+vmul88 #$1122334455667788,v7,v16             fe7c 7058 1122 3344 5566 7788      ; VMUL88 (ea),B,D
+vmula v0,v1,v8                               fe00 1859                          ; VMULA (ea),B,D
+vmula v1,v8,v24                              fe41 8859                          ; VMULA (ea),B,D
+vmula v7,v16,v7                              fe87 0759                          ; VMULA (ea),B,D
+vmula v8,v24,v23                             fec8 8759                          ; VMULA (ea),B,D
+vmula v15,v0,v1                              fe0f 0159                          ; VMULA (ea),B,D
+vmula v16,v7,v16                             ff40 7059                          ; VMULA (ea),B,D
+vmula v23,v15,v0                             ff07 f059                          ; VMULA (ea),B,D
+vmula v24,v23,v15                            ff88 7f59                          ; VMULA (ea),B,D
+vmula v31,v31,v31                            ffcf ff59                          ; VMULA (ea),B,D
+vmula (a2),v1,v8                             fe12 1859                          ; VMULA (ea),B,D
+vmula (a3)+,v8,v24                           fe5b 8859                          ; VMULA (ea),B,D
+vmula -(a7),v16,v7                           fea7 0759                          ; VMULA (ea),B,D
+vmula (-8,a5),v24,v23                        feed 8759 fff8                     ; VMULA (ea),B,D
+vmula (4,a1,d2.l*2),v0,v1                    fe31 0159 2a04                     ; VMULA (ea),B,D
+vmula #$1122334455667788,v7,v16              fe7c 7059 1122 3344 5566 7788      ; VMULA (ea),B,D
+vmulhw v0,v1,v8                              fe00 185a                          ; VMULHW (ea),B,D
+vmulhw v1,v8,v24                             fe41 885a                          ; VMULHW (ea),B,D
+vmulhw v7,v16,v7                             fe87 075a                          ; VMULHW (ea),B,D
+vmulhw v8,v24,v23                            fec8 875a                          ; VMULHW (ea),B,D
+vmulhw v15,v0,v1                             fe0f 015a                          ; VMULHW (ea),B,D
+vmulhw v16,v7,v16                            ff40 705a                          ; VMULHW (ea),B,D
+vmulhw v23,v15,v0                            ff07 f05a                          ; VMULHW (ea),B,D
+vmulhw v24,v23,v15                           ff88 7f5a                          ; VMULHW (ea),B,D
+vmulhw v31,v31,v31                           ffcf ff5a                          ; VMULHW (ea),B,D
+vmulhw (a2),v1,v8                            fe12 185a                          ; VMULHW (ea),B,D
+vmulhw (a3)+,v8,v24                          fe5b 885a                          ; VMULHW (ea),B,D
+vmulhw -(a7),v16,v7                          fea7 075a                          ; VMULHW (ea),B,D
+vmulhw (-8,a5),v24,v23                       feed 875a fff8                     ; VMULHW (ea),B,D
+vmulhw (4,a1,d2.l*2),v0,v1                   fe31 015a 2a04                     ; VMULHW (ea),B,D
+vmulhw #$1122334455667788,v7,v16             fe7c 705a 1122 3344 5566 7788      ; VMULHW (ea),B,D
+vmullw v0,v1,v8                              fe00 185b                          ; VMULLW (ea),B,D
+vmullw v1,v8,v24                             fe41 885b                          ; VMULLW (ea),B,D
+vmullw v7,v16,v7                             fe87 075b                          ; VMULLW (ea),B,D
+vmullw v8,v24,v23                            fec8 875b                          ; VMULLW (ea),B,D
+vmullw v15,v0,v1                             fe0f 015b                          ; VMULLW (ea),B,D
+vmullw v16,v7,v16                            ff40 705b                          ; VMULLW (ea),B,D
+vmullw v23,v15,v0                            ff07 f05b                          ; VMULLW (ea),B,D
+vmullw v24,v23,v15                           ff88 7f5b                          ; VMULLW (ea),B,D
+vmullw v31,v31,v31                           ffcf ff5b                          ; VMULLW (ea),B,D
+vmullw (a2),v1,v8                            fe12 185b                          ; VMULLW (ea),B,D
+vmullw (a3)+,v8,v24                          fe5b 885b                          ; VMULLW (ea),B,D
+vmullw -(a7),v16,v7                          fea7 075b                          ; VMULLW (ea),B,D
+vmullw (-8,a5),v24,v23                       feed 875b fff8                     ; VMULLW (ea),B,D
+vmullw (4,a1,d2.l*2),v0,v1                   fe31 015b 2a04                     ; VMULLW (ea),B,D
+vmullw #$1122334455667788,v7,v16             fe7c 705b 1122 3344 5566 7788      ; VMULLW (ea),B,D
+vavg.b v0,v1,v8                              fe00 1868                          ; VAVG.B (ea),B,D
+vavg.b v1,v8,v24                             fe41 8868                          ; VAVG.B (ea),B,D
+vavg.b v7,v16,v7                             fe87 0768                          ; VAVG.B (ea),B,D
+vavg.b v8,v24,v23                            fec8 8768                          ; VAVG.B (ea),B,D
+vavg.b v15,v0,v1                             fe0f 0168                          ; VAVG.B (ea),B,D
+vavg.b v16,v7,v16                            ff40 7068                          ; VAVG.B (ea),B,D
+vavg.b v23,v15,v0                            ff07 f068                          ; VAVG.B (ea),B,D
+vavg.b v24,v23,v15                           ff88 7f68                          ; VAVG.B (ea),B,D
+vavg.b v31,v31,v31                           ffcf ff68                          ; VAVG.B (ea),B,D
+vavg.b (a2),v1,v8                            fe12 1868                          ; VAVG.B (ea),B,D
+vavg.b (a3)+,v8,v24                          fe5b 8868                          ; VAVG.B (ea),B,D
+vavg.b -(a7),v16,v7                          fea7 0768                          ; VAVG.B (ea),B,D
+vavg.b (-8,a5),v24,v23                       feed 8768 fff8                     ; VAVG.B (ea),B,D
+vavg.b (4,a1,d2.l*2),v0,v1                   fe31 0168 2a04                     ; VAVG.B (ea),B,D
+vavg.b #$1122334455667788,v7,v16             fe7c 7068 1122 3344 5566 7788      ; VAVG.B (ea),B,D
+mergeb v0,v1,v8                              fe00 1862                          ; MERGEB
+mergeb v1,v8,v24:v25                         fe41 8862                          ; MERGEB
+mergeb v7,v16,v8                             fe87 0862                          ; MERGEB
+mergeb v8,v24,v24:v25                        fec8 8862                          ; MERGEB
+mergeb v15,v0,v8                             fe0f 0862                          ; MERGEB
+mergeb v16,v7,v24:v25                        ff40 7862                          ; MERGEB
+mergeb v23,v15,v8                            ff07 f862                          ; MERGEB
+mergeb v24,v23,v24:v25                       ffc8 7862                          ; MERGEB
+mergeb v31,v31,v8                            ff8f f862                          ; MERGEB
+mergeb (a2),v1,v24:v25                       fe52 1862                          ; MERGEB
+mergeb (a3)+,v8,v8                           fe1b 8862                          ; MERGEB
+mergeb -(a7),v16,v24:v25                     fee7 0862                          ; MERGEB
+mergeb (-8,a5),v24,v8                        fead 8862 fff8                     ; MERGEB
+mergeb (4,a1,d2.l*2),v0,v24:v25              fe71 0862 2a04                     ; MERGEB
+mergeb #$1122334455667788,v7,v8              fe3c 7862 1122 3344 5566 7788      ; MERGEB
+mergew v0,v1,v8                              fe00 1863                          ; MERGEW
+mergew v1,v8,v24:v25                         fe41 8863                          ; MERGEW
+mergew v7,v16,v8                             fe87 0863                          ; MERGEW
+mergew v8,v24,v24:v25                        fec8 8863                          ; MERGEW
+mergew v15,v0,v8                             fe0f 0863                          ; MERGEW
+mergew v16,v7,v24:v25                        ff40 7863                          ; MERGEW
+mergew v23,v15,v8                            ff07 f863                          ; MERGEW
+mergew v24,v23,v24:v25                       ffc8 7863                          ; MERGEW
+mergew v31,v31,v8                            ff8f f863                          ; MERGEW
+mergew (a2),v1,v24:v25                       fe52 1863                          ; MERGEW
+mergew (a3)+,v8,v8                           fe1b 8863                          ; MERGEW
+mergew -(a7),v16,v24:v25                     fee7 0863                          ; MERGEW
+mergew (-8,a5),v24,v8                        fead 8863 fff8                     ; MERGEW
+mergew (4,a1,d2.l*2),v0,v24:v25              fe71 0863 2a04                     ; MERGEW
+mergew #$1122334455667788,v7,v8              fe3c 7863 1122 3344 5566 7788      ; MERGEW
+mergel v0,v1,v8                              fe00 1864                          ; MERGEL
+mergel v1,v8,v24:v25                         fe41 8864                          ; MERGEL
+mergel v7,v16,v8                             fe87 0864                          ; MERGEL
+mergel v8,v24,v24:v25                        fec8 8864                          ; MERGEL
+mergel v15,v0,v8                             fe0f 0864                          ; MERGEL
+mergel v16,v7,v24:v25                        ff40 7864                          ; MERGEL
+mergel v23,v15,v8                            ff07 f864                          ; MERGEL
+mergel v24,v23,v24:v25                       ffc8 7864                          ; MERGEL
+mergel v31,v31,v8                            ff8f f864                          ; MERGEL
+mergel (a2),v1,v24:v25                       fe52 1864                          ; MERGEL
+mergel (a3)+,v8,v8                           fe1b 8864                          ; MERGEL
+mergel -(a7),v16,v24:v25                     fee7 0864                          ; MERGEL
+mergel (-8,a5),v24,v8                        fead 8864 fff8                     ; MERGEL
+mergel (4,a1,d2.l*2),v0,v24:v25              fe71 0864 2a04                     ; MERGEL
+mergel #$1122334455667788,v7,v8              fe3c 7864 1122 3344 5566 7788      ; MERGEL
+c2p v0,v8                                    fe00 084e                          ; C2P
+c2p v1,v24                                   fe41 084e                          ; C2P
+c2p v7,v8                                    fe07 084e                          ; C2P
+c2p v8,v24                                   fe48 084e                          ; C2P
+c2p v15,v8                                   fe0f 084e                          ; C2P
+c2p v16,v24                                  ff40 084e                          ; C2P
+c2p v23,v8                                   ff07 084e                          ; C2P
+c2p v24,v24                                  ff48 084e                          ; C2P
+c2p v31,v8                                   ff0f 084e                          ; C2P
+c2p (a2),v24                                 fe52 084e                          ; C2P
+c2p (a3)+,v8                                 fe1b 084e                          ; C2P
+c2p -(a7),v24                                fe67 084e                          ; C2P
+c2p (-8,a5),v8                               fe2d 084e fff8                     ; C2P
+c2p (4,a1,d2.l*2),v24                        fe71 084e 2a04                     ; C2P
+c2p #$1122334455667788,v8                    fe3c 084e 1122 3344 5566 7788      ; C2P
+p2c v0,v8                                    fe00 084f                          ; P2C
+p2c v1,v24                                   fe41 084f                          ; P2C
+p2c v7,v8                                    fe07 084f                          ; P2C
+p2c v8,v24                                   fe48 084f                          ; P2C
+p2c v15,v8                                   fe0f 084f                          ; P2C
+p2c v16,v24                                  ff40 084f                          ; P2C
+p2c v23,v8                                   ff07 084f                          ; P2C
+p2c v24,v24                                  ff48 084f                          ; P2C
+p2c v31,v8                                   ff0f 084f                          ; P2C
+p2c (a2),v24                                 fe52 084f                          ; P2C
+p2c (a3)+,v8                                 fe1b 084f                          ; P2C
+p2c -(a7),v24                                fe67 084f                          ; P2C
+p2c (-8,a5),v8                               fe2d 084f fff8                     ; P2C
+p2c (4,a1,d2.l*2),v24                        fe71 084f 2a04                     ; P2C
+p2c #$1122334455667788,v8                    fe3c 084f 1122 3344 5566 7788      ; P2C
+unpackpix v0,v8                              fe00 0860                          ; UNPACKPIX
+unpackpix v1,v24:v25                         fe41 0860                          ; UNPACKPIX
+unpackpix v7,v8                              fe07 0860                          ; UNPACKPIX
+unpackpix v8,v24:v25                         fe48 0860                          ; UNPACKPIX
+unpackpix v15,v8                             fe0f 0860                          ; UNPACKPIX
+unpackpix v16,v24:v25                        ff40 0860                          ; UNPACKPIX
+unpackpix v23,v8                             ff07 0860                          ; UNPACKPIX
+unpackpix v24,v24:v25                        ff48 0860                          ; UNPACKPIX
+unpackpix v31,v8                             ff0f 0860                          ; UNPACKPIX
+unpackpix (a2),v24:v25                       fe52 0860                          ; UNPACKPIX
+unpackpix (a3)+,v8                           fe1b 0860                          ; UNPACKPIX
+unpackpix -(a7),v24:v25                      fe67 0860                          ; UNPACKPIX
+unpackpix (-8,a5),v8                         fe2d 0860 fff8                     ; UNPACKPIX
+unpackpix (4,a1,d2.l*2),v24:v25              fe71 0860 2a04                     ; UNPACKPIX
+unpackpix #$1122334455667788,v8              fe3c 0860 1122 3344 5566 7788      ; UNPACKPIX
+unpackbusw v0,v8                             fe00 0861                          ; UNPACKBUSW
+unpackbusw v1,v24:v25                        fe41 0861                          ; UNPACKBUSW
+unpackbusw v7,v8                             fe07 0861                          ; UNPACKBUSW
+unpackbusw v8,v24:v25                        fe48 0861                          ; UNPACKBUSW
+unpackbusw v15,v8                            fe0f 0861                          ; UNPACKBUSW
+unpackbusw v16,v24:v25                       ff40 0861                          ; UNPACKBUSW
+unpackbusw v23,v8                            ff07 0861                          ; UNPACKBUSW
+unpackbusw v24,v24:v25                       ff48 0861                          ; UNPACKBUSW
+unpackbusw v31,v8                            ff0f 0861                          ; UNPACKBUSW
+unpackbusw (a2),v24:v25                      fe52 0861                          ; UNPACKBUSW
+unpackbusw (a3)+,v8                          fe1b 0861                          ; UNPACKBUSW
+unpackbusw -(a7),v24:v25                     fe67 0861                          ; UNPACKBUSW
+unpackbusw (-8,a5),v8                        fe2d 0861 fff8                     ; UNPACKBUSW
+unpackbusw (4,a1,d2.l*2),v24:v25             fe71 0861 2a04                     ; UNPACKBUSW
+unpackbusw #$1122334455667788,v8             fe3c 0861 1122 3344 5566 7788      ; UNPACKBUSW
+vlsr1 v0,v8                                  fe00 1870                          ; VLSR1
+vlsr1 v1,v24                                 fe41 1870                          ; VLSR1
+vlsr1 v7,v8                                  fe07 1870                          ; VLSR1
+vlsr1 v8,v24                                 fe48 1870                          ; VLSR1
+vlsr1 v15,v8                                 fe0f 1870                          ; VLSR1
+vlsr1 v16,v24                                ff40 1870                          ; VLSR1
+vlsr1 v23,v8                                 ff07 1870                          ; VLSR1
+vlsr1 v24,v24                                ff48 1870                          ; VLSR1
+vlsr1 v31,v8                                 ff0f 1870                          ; VLSR1
+vlsr1 (a2),v24                               fe52 1870                          ; VLSR1
+vlsr1 (a3)+,v8                               fe1b 1870                          ; VLSR1
+vlsr1 -(a7),v24                              fe67 1870                          ; VLSR1
+vlsr1 (-8,a5),v8                             fe2d 1870 fff8                     ; VLSR1
+vlsr1 (4,a1,d2.l*2),v24                      fe71 1870 2a04                     ; VLSR1
+vlsr1 #$1122334455667788,v8                  fe3c 1870 1122 3344 5566 7788      ; VLSR1
+vlsl1 v0,v8                                  fe00 1871                          ; VLSL1
+vlsl1 v1,v24                                 fe41 1871                          ; VLSL1
+vlsl1 v7,v8                                  fe07 1871                          ; VLSL1
+vlsl1 v8,v24                                 fe48 1871                          ; VLSL1
+vlsl1 v15,v8                                 fe0f 1871                          ; VLSL1
+vlsl1 v16,v24                                ff40 1871                          ; VLSL1
+vlsl1 v23,v8                                 ff07 1871                          ; VLSL1
+vlsl1 v24,v24                                ff48 1871                          ; VLSL1
+vlsl1 v31,v8                                 ff0f 1871                          ; VLSL1
+vlsl1 (a2),v24                               fe52 1871                          ; VLSL1
+vlsl1 (a3)+,v8                               fe1b 1871                          ; VLSL1
+vlsl1 -(a7),v24                              fe67 1871                          ; VLSL1
+vlsl1 (-8,a5),v8                             fe2d 1871 fff8                     ; VLSL1
+vlsl1 (4,a1,d2.l*2),v24                      fe71 1871 2a04                     ; VLSL1
+vlsl1 #$1122334455667788,v8                  fe3c 1871 1122 3344 5566 7788      ; VLSL1
+packuswb v1,v8,v0                            fe00 1846                          ; PACKUSWB B,D,(ea)
+packuswb v8,v24,v1                           fe41 8846                          ; PACKUSWB B,D,(ea)
+packuswb v16,v7,v7                           fe87 0746                          ; PACKUSWB B,D,(ea)
+packuswb v24,v23,v8                          fec8 8746                          ; PACKUSWB B,D,(ea)
+packuswb v0,v1,v15                           fe0f 0146                          ; PACKUSWB B,D,(ea)
+packuswb v7,v16,v16                          ff40 7046                          ; PACKUSWB B,D,(ea)
+packuswb v15,v0,v23                          ff07 f046                          ; PACKUSWB B,D,(ea)
+packuswb v23,v15,v24                         ff88 7f46                          ; PACKUSWB B,D,(ea)
+packuswb v31,v31,v31                         ffcf ff46                          ; PACKUSWB B,D,(ea)
+packuswb v1,v8,(a2)                          fe12 1846                          ; PACKUSWB B,D,(ea)
+packuswb v8,v24,(a3)+                        fe5b 8846                          ; PACKUSWB B,D,(ea)
+packuswb v16,v7,-(a7)                        fea7 0746                          ; PACKUSWB B,D,(ea)
+packuswb v24,v23,(-8,a5)                     feed 8746 fff8                     ; PACKUSWB B,D,(ea)
+packuswb v0,v1,(4,a1,d2.l*2)                 fe31 0146 2a04                     ; PACKUSWB B,D,(ea)
+packpix v1,v8,v0                             fe00 1847                          ; PACKPIX B.D(EA)
+packpix v8,v24,v1                            fe41 8847                          ; PACKPIX B.D(EA)
+packpix v16,v7,v7                            fe87 0747                          ; PACKPIX B.D(EA)
+packpix v24,v23,v8                           fec8 8747                          ; PACKPIX B.D(EA)
+packpix v0,v1,v15                            fe0f 0147                          ; PACKPIX B.D(EA)
+packpix v7,v16,v16                           ff40 7047                          ; PACKPIX B.D(EA)
+packpix v15,v0,v23                           ff07 f047                          ; PACKPIX B.D(EA)
+packpix v23,v15,v24                          ff88 7f47                          ; PACKPIX B.D(EA)
+packpix v31,v31,v31                          ffcf ff47                          ; PACKPIX B.D(EA)
+packpix v1,v8,(a2)                           fe12 1847                          ; PACKPIX B.D(EA)
+packpix v8,v24,(a3)+                         fe5b 8847                          ; PACKPIX B.D(EA)
+packpix v16,v7,-(a7)                         fea7 0747                          ; PACKPIX B.D(EA)
+packpix v24,v23,(-8,a5)                      feed 8747 fff8                     ; PACKPIX B.D(EA)
+packpix v0,v1,(4,a1,d2.l*2)                  fe31 0147 2a04                     ; PACKPIX B.D(EA)
+storemask v1,e0,v0                           fe00 1844                          ; STOREMask
+storemask v8,e16,v1                          fe41 8844                          ; STOREMask
+storemask v16,d7,v7                          fe87 0744                          ; STOREMask
+storemask v24,e15,v8                         fec8 8744                          ; STOREMask
+storemask v0,d1,v15                          fe0f 0144                          ; STOREMask
+storemask v7,e8,v16                          ff40 7044                          ; STOREMask
+storemask v15,d0,v23                         ff07 f044                          ; STOREMask
+storemask v23,e7,v24                         ff88 7f44                          ; STOREMask
+storemask v31,e23,v31                        ffcf ff44                          ; STOREMask
+storemask v1,e0,(a2)                         fe12 1844                          ; STOREMask
+storemask v8,e16,(a3)+                       fe5b 8844                          ; STOREMask
+storemask v16,d7,-(a7)                       fea7 0744                          ; STOREMask
+storemask v24,e15,(-8,a5)                    feed 8744 fff8                     ; STOREMask
+storemask v0,d1,(4,a1,d2.l*2)                fe31 0144 2a04                     ; STOREMask
+vloadm (a2),v0                               fe12 0043                          ; VLOADM
+vloadm (a2),v2-v5                            fe12 2343                          ; VLOADM
+vloadm (a2),v7-v8                            fe12 7143                          ; VLOADM
+vloadm (a2),v8-v15                           fe12 8743                          ; VLOADM
+vloadm (a2),v0-v31                           fe52 0f43                          ; VLOADM
+vloadm (a2),v16-v31                          fe92 0f43                          ; VLOADM
+vloadm (a2),v31                              fe92 f043                          ; VLOADM
+vloadm (a2),v18-v21                          fe92 2343                          ; VLOADM
+vloadm (a3)+,v0                              fe1b 0043                          ; VLOADM
+vloadm (a3)+,v2-v5                           fe1b 2343                          ; VLOADM
+vloadm (a3)+,v7-v8                           fe1b 7143                          ; VLOADM
+vloadm (a3)+,v8-v15                          fe1b 8743                          ; VLOADM
+vloadm (a3)+,v0-v31                          fe5b 0f43                          ; VLOADM
+vloadm (a3)+,v16-v31                         fe9b 0f43                          ; VLOADM
+vloadm (a3)+,v31                             fe9b f043                          ; VLOADM
+vloadm (a3)+,v18-v21                         fe9b 2343                          ; VLOADM
+vloadm -(a7),v0                              fe27 0043                          ; VLOADM
+vloadm -(a7),v2-v5                           fe27 2343                          ; VLOADM
+vloadm -(a7),v7-v8                           fe27 7143                          ; VLOADM
+vloadm -(a7),v8-v15                          fe27 8743                          ; VLOADM
+vloadm -(a7),v0-v31                          fe67 0f43                          ; VLOADM
+vloadm -(a7),v16-v31                         fea7 0f43                          ; VLOADM
+vloadm -(a7),v31                             fea7 f043                          ; VLOADM
+vloadm -(a7),v18-v21                         fea7 2343                          ; VLOADM
+vloadm (-8,a5),v0                            fe2d 0043 fff8                     ; VLOADM
+vloadm (-8,a5),v2-v5                         fe2d 2343 fff8                     ; VLOADM
+vloadm (-8,a5),v7-v8                         fe2d 7143 fff8                     ; VLOADM
+vloadm (-8,a5),v8-v15                        fe2d 8743 fff8                     ; VLOADM
+vloadm (-8,a5),v0-v31                        fe6d 0f43 fff8                     ; VLOADM
+vloadm (-8,a5),v16-v31                       fead 0f43 fff8                     ; VLOADM
+vloadm (-8,a5),v31                           fead f043 fff8                     ; VLOADM
+vloadm (-8,a5),v18-v21                       fead 2343 fff8                     ; VLOADM
+vloadm (4,a1,d2.l*2),v0                      fe31 0043 2a04                     ; VLOADM
+vloadm (4,a1,d2.l*2),v2-v5                   fe31 2343 2a04                     ; VLOADM
+vloadm (4,a1,d2.l*2),v7-v8                   fe31 7143 2a04                     ; VLOADM
+vloadm (4,a1,d2.l*2),v8-v15                  fe31 8743 2a04                     ; VLOADM
+vloadm (4,a1,d2.l*2),v0-v31                  fe71 0f43 2a04                     ; VLOADM
+vloadm (4,a1,d2.l*2),v16-v31                 feb1 0f43 2a04                     ; VLOADM
+vloadm (4,a1,d2.l*2),v31                     feb1 f043 2a04                     ; VLOADM
+vloadm (4,a1,d2.l*2),v18-v21                 feb1 2343 2a04                     ; VLOADM
+vstorem v0,(a2)                              fe12 0045                          ; VSTOREM B-D,(Ea)
+vstorem v2-v5,(a2)                           fe12 2345                          ; VSTOREM B-D,(Ea)
+vstorem v7-v8,(a2)                           fe12 7145                          ; VSTOREM B-D,(Ea)
+vstorem v8-v15,(a2)                          fe12 8745                          ; VSTOREM B-D,(Ea)
+vstorem v0-v31,(a2)                          fe52 0f45                          ; VSTOREM B-D,(Ea)
+vstorem v16-v31,(a2)                         fe92 0f45                          ; VSTOREM B-D,(Ea)
+vstorem v31,(a2)                             fe92 f045                          ; VSTOREM B-D,(Ea)
+vstorem v18-v21,(a2)                         fe92 2345                          ; VSTOREM B-D,(Ea)
+vstorem v0,(a3)+                             fe1b 0045                          ; VSTOREM B-D,(Ea)
+vstorem v2-v5,(a3)+                          fe1b 2345                          ; VSTOREM B-D,(Ea)
+vstorem v7-v8,(a3)+                          fe1b 7145                          ; VSTOREM B-D,(Ea)
+vstorem v8-v15,(a3)+                         fe1b 8745                          ; VSTOREM B-D,(Ea)
+vstorem v0-v31,(a3)+                         fe5b 0f45                          ; VSTOREM B-D,(Ea)
+vstorem v16-v31,(a3)+                        fe9b 0f45                          ; VSTOREM B-D,(Ea)
+vstorem v31,(a3)+                            fe9b f045                          ; VSTOREM B-D,(Ea)
+vstorem v18-v21,(a3)+                        fe9b 2345                          ; VSTOREM B-D,(Ea)
+vstorem v0,-(a7)                             fe27 0045                          ; VSTOREM B-D,(Ea)
+vstorem v2-v5,-(a7)                          fe27 2345                          ; VSTOREM B-D,(Ea)
+vstorem v7-v8,-(a7)                          fe27 7145                          ; VSTOREM B-D,(Ea)
+vstorem v8-v15,-(a7)                         fe27 8745                          ; VSTOREM B-D,(Ea)
+vstorem v0-v31,-(a7)                         fe67 0f45                          ; VSTOREM B-D,(Ea)
+vstorem v16-v31,-(a7)                        fea7 0f45                          ; VSTOREM B-D,(Ea)
+vstorem v31,-(a7)                            fea7 f045                          ; VSTOREM B-D,(Ea)
+vstorem v18-v21,-(a7)                        fea7 2345                          ; VSTOREM B-D,(Ea)
+vstorem v0,(-8,a5)                           fe2d 0045 fff8                     ; VSTOREM B-D,(Ea)
+vstorem v2-v5,(-8,a5)                        fe2d 2345 fff8                     ; VSTOREM B-D,(Ea)
+vstorem v7-v8,(-8,a5)                        fe2d 7145 fff8                     ; VSTOREM B-D,(Ea)
+vstorem v8-v15,(-8,a5)                       fe2d 8745 fff8                     ; VSTOREM B-D,(Ea)
+vstorem v0-v31,(-8,a5)                       fe6d 0f45 fff8                     ; VSTOREM B-D,(Ea)
+vstorem v16-v31,(-8,a5)                      fead 0f45 fff8                     ; VSTOREM B-D,(Ea)
+vstorem v31,(-8,a5)                          fead f045 fff8                     ; VSTOREM B-D,(Ea)
+vstorem v18-v21,(-8,a5)                      fead 2345 fff8                     ; VSTOREM B-D,(Ea)
+vstorem v0,(4,a1,d2.l*2)                     fe31 0045 2a04                     ; VSTOREM B-D,(Ea)
+vstorem v2-v5,(4,a1,d2.l*2)                  fe31 2345 2a04                     ; VSTOREM B-D,(Ea)
+vstorem v7-v8,(4,a1,d2.l*2)                  fe31 7145 2a04                     ; VSTOREM B-D,(Ea)
+vstorem v8-v15,(4,a1,d2.l*2)                 fe31 8745 2a04                     ; VSTOREM B-D,(Ea)
+vstorem v0-v31,(4,a1,d2.l*2)                 fe71 0f45 2a04                     ; VSTOREM B-D,(Ea)
+vstorem v16-v31,(4,a1,d2.l*2)                feb1 0f45 2a04                     ; VSTOREM B-D,(Ea)
+vstorem v31,(4,a1,d2.l*2)                    feb1 f045 2a04                     ; VSTOREM B-D,(Ea)
+vstorem v18-v21,(4,a1,d2.l*2)                feb1 2345 2a04                     ; VSTOREM B-D,(Ea)
+dataldm (a2),d0                              fe12 0042                          ; DATALDM
+dataldm (a2),d2-d5                           fe12 2342                          ; DATALDM
+dataldm (a2),d7-d8                           fe12 7142                          ; DATALDM
+dataldm (a2),d8-d15                          fe12 8742                          ; DATALDM
+dataldm (a2),d0-d31                          fe52 0f42                          ; DATALDM
+dataldm (a2),d16-d31                         fe92 0f42                          ; DATALDM
+dataldm (a2),d31                             fe92 f042                          ; DATALDM
+dataldm (a2),d18-d21                         fe92 2342                          ; DATALDM
+dataldm (a3)+,d0                             fe1b 0042                          ; DATALDM
+dataldm (a3)+,d2-d5                          fe1b 2342                          ; DATALDM
+dataldm (a3)+,d7-d8                          fe1b 7142                          ; DATALDM
+dataldm (a3)+,d8-d15                         fe1b 8742                          ; DATALDM
+dataldm (a3)+,d0-d31                         fe5b 0f42                          ; DATALDM
+dataldm (a3)+,d16-d31                        fe9b 0f42                          ; DATALDM
+dataldm (a3)+,d31                            fe9b f042                          ; DATALDM
+dataldm (a3)+,d18-d21                        fe9b 2342                          ; DATALDM
+dataldm -(a7),d0                             fe27 0042                          ; DATALDM
+dataldm -(a7),d2-d5                          fe27 2342                          ; DATALDM
+dataldm -(a7),d7-d8                          fe27 7142                          ; DATALDM
+dataldm -(a7),d8-d15                         fe27 8742                          ; DATALDM
+dataldm -(a7),d0-d31                         fe67 0f42                          ; DATALDM
+dataldm -(a7),d16-d31                        fea7 0f42                          ; DATALDM
+dataldm -(a7),d31                            fea7 f042                          ; DATALDM
+dataldm -(a7),d18-d21                        fea7 2342                          ; DATALDM
+dataldm (-8,a5),d0                           fe2d 0042 fff8                     ; DATALDM
+dataldm (-8,a5),d2-d5                        fe2d 2342 fff8                     ; DATALDM
+dataldm (-8,a5),d7-d8                        fe2d 7142 fff8                     ; DATALDM
+dataldm (-8,a5),d8-d15                       fe2d 8742 fff8                     ; DATALDM
+dataldm (-8,a5),d0-d31                       fe6d 0f42 fff8                     ; DATALDM
+dataldm (-8,a5),d16-d31                      fead 0f42 fff8                     ; DATALDM
+dataldm (-8,a5),d31                          fead f042 fff8                     ; DATALDM
+dataldm (-8,a5),d18-d21                      fead 2342 fff8                     ; DATALDM
+dataldm (4,a1,d2.l*2),d0                     fe31 0042 2a04                     ; DATALDM
+dataldm (4,a1,d2.l*2),d2-d5                  fe31 2342 2a04                     ; DATALDM
+dataldm (4,a1,d2.l*2),d7-d8                  fe31 7142 2a04                     ; DATALDM
+dataldm (4,a1,d2.l*2),d8-d15                 fe31 8742 2a04                     ; DATALDM
+dataldm (4,a1,d2.l*2),d0-d31                 fe71 0f42 2a04                     ; DATALDM
+dataldm (4,a1,d2.l*2),d16-d31                feb1 0f42 2a04                     ; DATALDM
+dataldm (4,a1,d2.l*2),d31                    feb1 f042 2a04                     ; DATALDM
+dataldm (4,a1,d2.l*2),d18-d21                feb1 2342 2a04                     ; DATALDM
+datastm d0,(a2)                              fe12 0040                          ; DATASTM
+datastm d2-d5,(a2)                           fe12 2340                          ; DATASTM
+datastm d7-d8,(a2)                           fe12 7140                          ; DATASTM
+datastm d8-d15,(a2)                          fe12 8740                          ; DATASTM
+datastm d0-d31,(a2)                          fe52 0f40                          ; DATASTM
+datastm d16-d31,(a2)                         fe92 0f40                          ; DATASTM
+datastm d31,(a2)                             fe92 f040                          ; DATASTM
+datastm d18-d21,(a2)                         fe92 2340                          ; DATASTM
+datastm d0,(a3)+                             fe1b 0040                          ; DATASTM
+datastm d2-d5,(a3)+                          fe1b 2340                          ; DATASTM
+datastm d7-d8,(a3)+                          fe1b 7140                          ; DATASTM
+datastm d8-d15,(a3)+                         fe1b 8740                          ; DATASTM
+datastm d0-d31,(a3)+                         fe5b 0f40                          ; DATASTM
+datastm d16-d31,(a3)+                        fe9b 0f40                          ; DATASTM
+datastm d31,(a3)+                            fe9b f040                          ; DATASTM
+datastm d18-d21,(a3)+                        fe9b 2340                          ; DATASTM
+datastm d0,-(a7)                             fe27 0040                          ; DATASTM
+datastm d2-d5,-(a7)                          fe27 2340                          ; DATASTM
+datastm d7-d8,-(a7)                          fe27 7140                          ; DATASTM
+datastm d8-d15,-(a7)                         fe27 8740                          ; DATASTM
+datastm d0-d31,-(a7)                         fe67 0f40                          ; DATASTM
+datastm d16-d31,-(a7)                        fea7 0f40                          ; DATASTM
+datastm d31,-(a7)                            fea7 f040                          ; DATASTM
+datastm d18-d21,-(a7)                        fea7 2340                          ; DATASTM
+datastm d0,(-8,a5)                           fe2d 0040 fff8                     ; DATASTM
+datastm d2-d5,(-8,a5)                        fe2d 2340 fff8                     ; DATASTM
+datastm d7-d8,(-8,a5)                        fe2d 7140 fff8                     ; DATASTM
+datastm d8-d15,(-8,a5)                       fe2d 8740 fff8                     ; DATASTM
+datastm d0-d31,(-8,a5)                       fe6d 0f40 fff8                     ; DATASTM
+datastm d16-d31,(-8,a5)                      fead 0f40 fff8                     ; DATASTM
+datastm d31,(-8,a5)                          fead f040 fff8                     ; DATASTM
+datastm d18-d21,(-8,a5)                      fead 2340 fff8                     ; DATASTM
+datastm d0,(4,a1,d2.l*2)                     fe31 0040 2a04                     ; DATASTM
+datastm d2-d5,(4,a1,d2.l*2)                  fe31 2340 2a04                     ; DATASTM
+datastm d7-d8,(4,a1,d2.l*2)                  fe31 7140 2a04                     ; DATASTM
+datastm d8-d15,(4,a1,d2.l*2)                 fe31 8740 2a04                     ; DATASTM
+datastm d0-d31,(4,a1,d2.l*2)                 fe71 0f40 2a04                     ; DATASTM
+datastm d16-d31,(4,a1,d2.l*2)                feb1 0f40 2a04                     ; DATASTM
+datastm d31,(4,a1,d2.l*2)                    feb1 f040 2a04                     ; DATASTM
+datastm d18-d21,(4,a1,d2.l*2)                feb1 2340 2a04                     ; DATASTM
+addrldm (a2),a0                              fe12 0082                          ; ADDRLDM
+addrldm (a2),a2-a5                           fe12 2382                          ; ADDRLDM
+addrldm (a2),a7-a8                           fe12 7182                          ; ADDRLDM
+addrldm (a2),a8-a15                          fe12 8782                          ; ADDRLDM
+addrldm (a3)+,a0                             fe1b 0082                          ; ADDRLDM
+addrldm (a3)+,a2-a5                          fe1b 2382                          ; ADDRLDM
+addrldm (a3)+,a7-a8                          fe1b 7182                          ; ADDRLDM
+addrldm (a3)+,a8-a15                         fe1b 8782                          ; ADDRLDM
+addrldm -(a7),a0                             fe27 0082                          ; ADDRLDM
+addrldm -(a7),a2-a5                          fe27 2382                          ; ADDRLDM
+addrldm -(a7),a7-a8                          fe27 7182                          ; ADDRLDM
+addrldm -(a7),a8-a15                         fe27 8782                          ; ADDRLDM
+addrldm (-8,a5),a0                           fe2d 0082 fff8                     ; ADDRLDM
+addrldm (-8,a5),a2-a5                        fe2d 2382 fff8                     ; ADDRLDM
+addrldm (-8,a5),a7-a8                        fe2d 7182 fff8                     ; ADDRLDM
+addrldm (-8,a5),a8-a15                       fe2d 8782 fff8                     ; ADDRLDM
+addrldm (4,a1,d2.l*2),a0                     fe31 0082 2a04                     ; ADDRLDM
+addrldm (4,a1,d2.l*2),a2-a5                  fe31 2382 2a04                     ; ADDRLDM
+addrldm (4,a1,d2.l*2),a7-a8                  fe31 7182 2a04                     ; ADDRLDM
+addrldm (4,a1,d2.l*2),a8-a15                 fe31 8782 2a04                     ; ADDRLDM
+addrstm a0,(a2)                              fe12 0080                          ; ADDRSTM
+addrstm a2-a5,(a2)                           fe12 2380                          ; ADDRSTM
+addrstm a7-a8,(a2)                           fe12 7180                          ; ADDRSTM
+addrstm a8-a15,(a2)                          fe12 8780                          ; ADDRSTM
+addrstm a0,(a3)+                             fe1b 0080                          ; ADDRSTM
+addrstm a2-a5,(a3)+                          fe1b 2380                          ; ADDRSTM
+addrstm a7-a8,(a3)+                          fe1b 7180                          ; ADDRSTM
+addrstm a8-a15,(a3)+                         fe1b 8780                          ; ADDRSTM
+addrstm a0,-(a7)                             fe27 0080                          ; ADDRSTM
+addrstm a2-a5,-(a7)                          fe27 2380                          ; ADDRSTM
+addrstm a7-a8,-(a7)                          fe27 7180                          ; ADDRSTM
+addrstm a8-a15,-(a7)                         fe27 8780                          ; ADDRSTM
+addrstm a0,(-8,a5)                           fe2d 0080 fff8                     ; ADDRSTM
+addrstm a2-a5,(-8,a5)                        fe2d 2380 fff8                     ; ADDRSTM
+addrstm a7-a8,(-8,a5)                        fe2d 7180 fff8                     ; ADDRSTM
+addrstm a8-a15,(-8,a5)                       fe2d 8780 fff8                     ; ADDRSTM
+addrstm a0,(4,a1,d2.l*2)                     fe31 0080 2a04                     ; ADDRSTM
+addrstm a2-a5,(4,a1,d2.l*2)                  fe31 2380 2a04                     ; ADDRSTM
+addrstm a7-a8,(4,a1,d2.l*2)                  fe31 7180 2a04                     ; ADDRSTM
+addrstm a8-a15,(4,a1,d2.l*2)                 fe31 8780 2a04                     ; ADDRSTM
+splatb e23,v0                                ff0f 4041                          ; SPLATB
+splatb e16,v1                                ff08 4141                          ; SPLATB
+splatb e15,v7                                ff07 4741                          ; SPLATB
+splatb e8,v8                                 ff00 4841                          ; SPLATB
+splatb e7,v15                                fe0f 4f41                          ; SPLATB
+splatb e0,v16                                fe48 4041                          ; SPLATB
+splatb d7,v23                                fe47 4741                          ; SPLATB
+splatb d1,v24                                fe41 4841                          ; SPLATB
+splatb d0,v31                                fe40 4f41                          ; SPLATB
+splatb (a2),v20                              fe52 4441                          ; SPLATB
+splatb (a3)+,v20                             fe5b 4441                          ; SPLATB
+splatb -(a7),v20                             fe67 4441                          ; SPLATB
+splatb (-8,a5),v20                           fe6d 4441 fff8                     ; SPLATB
+splatb (4,a1,d2.l*2),v20                     fe71 4441 2a04                     ; SPLATB
+splatb #$80,v24                              fe7c 4841 0080                     ; SPLATB
+splatw e23,v0                                ff0f c041                          ; SPLATW
+splatw e16,v1                                ff08 c141                          ; SPLATW
+splatw e15,v7                                ff07 c741                          ; SPLATW
+splatw e8,v8                                 ff00 c841                          ; SPLATW
+splatw e7,v15                                fe0f cf41                          ; SPLATW
+splatw e0,v16                                fe48 c041                          ; SPLATW
+splatw d7,v23                                fe47 c741                          ; SPLATW
+splatw d1,v24                                fe41 c841                          ; SPLATW
+splatw d0,v31                                fe40 cf41                          ; SPLATW
+splatw (a2),v20                              fe52 c441                          ; SPLATW
+splatw (a3)+,v20                             fe5b c441                          ; SPLATW
+splatw -(a7),v20                             fe67 c441                          ; SPLATW
+splatw (-8,a5),v20                           fe6d c441 fff8                     ; SPLATW
+splatw (4,a1,d2.l*2),v20                     fe71 c441 2a04                     ; SPLATW
+splatw #$8001,v24                            fe7c c841 8001                     ; SPLATW
+splatl e23,v0                                ff0f 8041                          ; SPLATL
+splatl e16,v1                                ff08 8141                          ; SPLATL
+splatl e15,v7                                ff07 8741                          ; SPLATL
+splatl e8,v8                                 ff00 8841                          ; SPLATL
+splatl e7,v15                                fe0f 8f41                          ; SPLATL
+splatl e0,v16                                fe48 8041                          ; SPLATL
+splatl d7,v23                                fe47 8741                          ; SPLATL
+splatl d1,v24                                fe41 8841                          ; SPLATL
+splatl d0,v31                                fe40 8f41                          ; SPLATL
+splatl (a2),v20                              fe52 8441                          ; SPLATL
+splatl (a3)+,v20                             fe5b 8441                          ; SPLATL
+splatl -(a7),v20                             fe67 8441                          ; SPLATL
+splatl (-8,a5),v20                           fe6d 8441 fff8                     ; SPLATL
+splatl (4,a1,d2.l*2),v20                     fe71 8441 2a04                     ; SPLATL
+splatl #$12345678,v24                        fe7c 8841 1234 5678                ; SPLATL
+vmove8 v0,v7                                 0ec0 4407                          ; VMOVE8
+vmove8 v1,v24                                0ec1 44c0                          ; VMOVE8
+vmove8 v7,v0                                 0ec7 4400                          ; VMOVE8
+vmove8 v8,v16                                0ec0 4580                          ; VMOVE8
+vmove8 v15,(a7)+                             0ec7 451f                          ; VMOVE8
+vmove8 v16,v8                                0ec0 4640                          ; VMOVE8
+vmove8 v23,v31                               0ec7 46c7                          ; VMOVE8
+vmove8 v24,v1                                0ec0 4701                          ; VMOVE8
+vmove8 v31,v23                               0ec7 4787                          ; VMOVE8
+vmove8 (a2),-(a0)                            0ed2 4420                          ; VMOVE8
+vmove8 (a3)+,v15                             0edb 4447                          ; VMOVE8
+vmove8 -(a7),(a1)                            0ee7 4411                          ; VMOVE8
+vmove8 (-8,a5),v7                            0eed 4407 fff8                     ; VMOVE8
+vmove8 $12345678,v24                         0ef9 44c0 1234 5678                ; VMOVE8
+vmove16 v0,v7                                0ec0 5407                          ; VMOVE16
+vmove16 v1,v24                               0ec1 54c0                          ; VMOVE16
+vmove16 v7,v0                                0ec7 5400                          ; VMOVE16
+vmove16 v8,v16                               0ec0 5580                          ; VMOVE16
+vmove16 v15,(a7)+                            0ec7 551f                          ; VMOVE16
+vmove16 v16,v8                               0ec0 5640                          ; VMOVE16
+vmove16 v23,v31                              0ec7 56c7                          ; VMOVE16
+vmove16 v24,v1                               0ec0 5701                          ; VMOVE16
+vmove16 v31,v23                              0ec7 5787                          ; VMOVE16
+vmove16 (a2),-(a0)                           0ed2 5420                          ; VMOVE16
+vmove16 (a3)+,v15                            0edb 5447                          ; VMOVE16
+vmove16 -(a7),(a1)                           0ee7 5411                          ; VMOVE16
+vmove16 (-8,a5),v7                           0eed 5407 fff8                     ; VMOVE16
+vmove16 $12345678,v24                        0ef9 54c0 1234 5678                ; VMOVE16
+vmove16.bm v0,v7                             0ec0 c407                          ; VMOVE16.bm
+vmove16.bm v1,v24                            0ec1 c4c0                          ; VMOVE16.bm
+vmove16.bm v7,v0                             0ec7 c400                          ; VMOVE16.bm
+vmove16.bm v8,v16                            0ec0 c580                          ; VMOVE16.bm
+vmove16.bm v15,(a7)+                         0ec7 c51f                          ; VMOVE16.bm
+vmove16.bm v16,v8                            0ec0 c640                          ; VMOVE16.bm
+vmove16.bm v23,v31                           0ec7 c6c7                          ; VMOVE16.bm
+vmove16.bm v24,v1                            0ec0 c701                          ; VMOVE16.bm
+vmove16.bm v31,v23                           0ec7 c787                          ; VMOVE16.bm
+vmove16.bm (a2),-(a0)                        0ed2 c420                          ; VMOVE16.bm
+vmove16.bm (a3)+,v15                         0edb c447                          ; VMOVE16.bm
+vmove16.bm -(a7),(a1)                        0ee7 c411                          ; VMOVE16.bm
+vmove16.bm (-8,a5),v7                        0eed c407 fff8                     ; VMOVE16.bm
+vmove16.bm $12345678,v24                     0ef9 c4c0 1234 5678                ; VMOVE16.bm
+vmove16.wm v0,v7                             0ec0 d407                          ; VMOVE16.wm
+vmove16.wm v1,v24                            0ec1 d4c0                          ; VMOVE16.wm
+vmove16.wm v7,v0                             0ec7 d400                          ; VMOVE16.wm
+vmove16.wm v8,v16                            0ec0 d580                          ; VMOVE16.wm
+vmove16.wm v15,(a7)+                         0ec7 d51f                          ; VMOVE16.wm
+vmove16.wm v16,v8                            0ec0 d640                          ; VMOVE16.wm
+vmove16.wm v23,v31                           0ec7 d6c7                          ; VMOVE16.wm
+vmove16.wm v24,v1                            0ec0 d701                          ; VMOVE16.wm
+vmove16.wm v31,v23                           0ec7 d787                          ; VMOVE16.wm
+vmove16.wm (a2),-(a0)                        0ed2 d420                          ; VMOVE16.wm
+vmove16.wm (a3)+,v15                         0edb d447                          ; VMOVE16.wm
+vmove16.wm -(a7),(a1)                        0ee7 d411                          ; VMOVE16.wm
+vmove16.wm (-8,a5),v7                        0eed d407 fff8                     ; VMOVE16.wm
+vmove16.wm $12345678,v24                     0ef9 d4c0 1234 5678                ; VMOVE16.wm
+vmove16c d0,v0,v7                            04c0 0407                          ; VMOVE16C
+vmove16c d7,v1,v24                           04c1 74c0                          ; VMOVE16C
+vmove16c e7,v7,v0                            04c7 f400                          ; VMOVE16C
+vmove16c e15,v8,v16                          04c0 7d80                          ; VMOVE16C
+vmove16c e23,v15,(a7)+                       04c7 fd1f                          ; VMOVE16C
+vmove16c d1,v16,v8                           04c0 1640                          ; VMOVE16C
+vmove16c e0,v23,v31                          04c7 86c7                          ; VMOVE16C
+vmove16c e8,v24,v1                           04c0 0f01                          ; VMOVE16C
+vmove16c e16,v31,v23                         04c7 8f87                          ; VMOVE16C
+vmove16c d0,(a2),-(a0)                       04d2 0420                          ; VMOVE16C
+vmove16c d7,(a3)+,v15                        04db 7447                          ; VMOVE16C
+vmove16c e7,-(a7),(a1)                       04e7 f411                          ; VMOVE16C
+vmove16c e15,(-8,a5),v7                      04ed 7c07 fff8                     ; VMOVE16C
+vmove16c e23,$12345678,v24                   04f9 fcc0 1234 5678                ; VMOVE16C
+vmove16c.bm d0,v0,v7                         0ac0 0407                          ; VMOVE16C.BM
+vmove16c.bm d7,v1,v24                        0ac1 74c0                          ; VMOVE16C.BM
+vmove16c.bm e7,v7,v0                         0ac7 f400                          ; VMOVE16C.BM
+vmove16c.bm e15,v8,v16                       0ac0 7d80                          ; VMOVE16C.BM
+vmove16c.bm e23,v15,(a7)+                    0ac7 fd1f                          ; VMOVE16C.BM
+vmove16c.bm d1,v16,v8                        0ac0 1640                          ; VMOVE16C.BM
+vmove16c.bm e0,v23,v31                       0ac7 86c7                          ; VMOVE16C.BM
+vmove16c.bm e8,v24,v1                        0ac0 0f01                          ; VMOVE16C.BM
+vmove16c.bm e16,v31,v23                      0ac7 8f87                          ; VMOVE16C.BM
+vmove16c.bm d0,(a2),-(a0)                    0ad2 0420                          ; VMOVE16C.BM
+vmove16c.bm d7,(a3)+,v15                     0adb 7447                          ; VMOVE16C.BM
+vmove16c.bm e7,-(a7),(a1)                    0ae7 f411                          ; VMOVE16C.BM
+vmove16c.bm e15,(-8,a5),v7                   0aed 7c07 fff8                     ; VMOVE16C.BM
+vmove16c.bm e23,$12345678,v24                0af9 fcc0 1234 5678                ; VMOVE16C.BM
+vmove16c.wm d0,v0,v7                         0cc0 0407                          ; VMOVE16C.wm
+vmove16c.wm d7,v1,v24                        0cc1 74c0                          ; VMOVE16C.wm
+vmove16c.wm e7,v7,v0                         0cc7 f400                          ; VMOVE16C.wm
+vmove16c.wm e15,v8,v16                       0cc0 7d80                          ; VMOVE16C.wm
+vmove16c.wm e23,v15,(a7)+                    0cc7 fd1f                          ; VMOVE16C.wm
+vmove16c.wm d1,v16,v8                        0cc0 1640                          ; VMOVE16C.wm
+vmove16c.wm e0,v23,v31                       0cc7 86c7                          ; VMOVE16C.wm
+vmove16c.wm e8,v24,v1                        0cc0 0f01                          ; VMOVE16C.wm
+vmove16c.wm e16,v31,v23                      0cc7 8f87                          ; VMOVE16C.wm
+vmove16c.wm d0,(a2),-(a0)                    0cd2 0420                          ; VMOVE16C.wm
+vmove16c.wm d7,(a3)+,v15                     0cdb 7447                          ; VMOVE16C.wm
+vmove16c.wm e7,-(a7),(a1)                    0ce7 f411                          ; VMOVE16C.wm
+vmove16c.wm e15,(-8,a5),v7                   0ced 7c07 fff8                     ; VMOVE16C.wm
+vmove16c.wm e23,$12345678,v24                0cf9 fcc0 1234 5678                ; VMOVE16C.wm
+clr8 (a2)                                    0e12 081e                          ; CLR8
+clr16 (a2)                                   0e52 081e                          ; CLR16
+clr8 (a3)+                                   0e1b 081e                          ; CLR8
+clr16 (a3)+                                  0e5b 081e                          ; CLR16
+clr8 -(a7)                                   0e27 081e                          ; CLR8
+clr16 -(a7)                                  0e67 081e                          ; CLR16
+clr8 (-8,a5)                                 0e2d 081e fff8                     ; CLR8
+clr16 (-8,a5)                                0e6d 081e fff8                     ; CLR16
+clr8 (4,a1,d2.l*2)                           0e31 081e 2a04                     ; CLR8
+clr16 (4,a1,d2.l*2)                          0e71 081e 2a04                     ; CLR16
+movex.w d0,e0                                0e40 0050                          ; MOVEX.W
+movex.w d1,e16                               0e41 00d0                          ; MOVEX.W
+movex.w d7,d7                                0e47 7010                          ; MOVEX.W
+movex.w e0,e15                               0e40 7190                          ; MOVEX.W
+movex.w e7,d1                                0e47 1110                          ; MOVEX.W
+movex.w e8,e8                                0e40 0290                          ; MOVEX.W
+movex.w e15,d0                               0e47 0210                          ; MOVEX.W
+movex.w e16,e7                               0e40 7350                          ; MOVEX.W
+movex.w e23,e23                              0e47 73d0                          ; MOVEX.W
+movex.w (a2),e0                              0e52 0050                          ; MOVEX.W
+movex.w e0,(a2)                              0e52 0850                          ; MOVEX.W
+movex.w (a3)+,e16                            0e5b 00d0                          ; MOVEX.W
+movex.w e16,(a3)+                            0e5b 08d0                          ; MOVEX.W
+movex.w -(a7),d7                             0e67 7010                          ; MOVEX.W
+movex.w d7,-(a7)                             0e67 7810                          ; MOVEX.W
+movex.w (-8,a5),e15                          0e6d 7090 fff8                     ; MOVEX.W
+movex.w e15,(-8,a5)                          0e6d 7890 fff8                     ; MOVEX.W
+movex.w (4,a1,d2.l*2),d1                     0e71 1010 2a04                     ; MOVEX.W
+movex.w d1,(4,a1,d2.l*2)                     0e71 1810 2a04                     ; MOVEX.W
+movex.l d0,e0                                0e80 0050                          ; MOVEX.L
+movex.l d1,e16                               0e81 00d0                          ; MOVEX.L
+movex.l d7,d7                                0e87 7010                          ; MOVEX.L
+movex.l e0,e15                               0e80 7190                          ; MOVEX.L
+movex.l e7,d1                                0e87 1110                          ; MOVEX.L
+movex.l e8,e8                                0e80 0290                          ; MOVEX.L
+movex.l e15,d0                               0e87 0210                          ; MOVEX.L
+movex.l e16,e7                               0e80 7350                          ; MOVEX.L
+movex.l e23,e23                              0e87 73d0                          ; MOVEX.L
+movex.l (a2),e0                              0e92 0050                          ; MOVEX.L
+movex.l e0,(a2)                              0e92 0850                          ; MOVEX.L
+movex.l (a3)+,e16                            0e9b 00d0                          ; MOVEX.L
+movex.l e16,(a3)+                            0e9b 08d0                          ; MOVEX.L
+movex.l -(a7),d7                             0ea7 7010                          ; MOVEX.L
+movex.l d7,-(a7)                             0ea7 7810                          ; MOVEX.L
+movex.l (-8,a5),e15                          0ead 7090 fff8                     ; MOVEX.L
+movex.l e15,(-8,a5)                          0ead 7890 fff8                     ; MOVEX.L
+movex.l (4,a1,d2.l*2),d1                     0eb1 1010 2a04                     ; MOVEX.L
+movex.l d1,(4,a1,d2.l*2)                     0eb1 1810 2a04                     ; MOVEX.L
+moveh.w d0,e0                                0e40 0053                          ; MOVEH.W
+moveh.w d1,e16                               0e41 00d3                          ; MOVEH.W
+moveh.w d7,d7                                0e47 7013                          ; MOVEH.W
+moveh.w e0,e15                               0e40 7193                          ; MOVEH.W
+moveh.w e7,d1                                0e47 1113                          ; MOVEH.W
+moveh.w e8,e8                                0e40 0293                          ; MOVEH.W
+moveh.w e15,d0                               0e47 0213                          ; MOVEH.W
+moveh.w e16,e7                               0e40 7353                          ; MOVEH.W
+moveh.w e23,e23                              0e47 73d3                          ; MOVEH.W
+moveh.w (a2),e0                              0e52 0053                          ; MOVEH.W
+moveh.w e0,(a2)                              0e52 0853                          ; MOVEH.W
+moveh.w (a3)+,e16                            0e5b 00d3                          ; MOVEH.W
+moveh.w e16,(a3)+                            0e5b 08d3                          ; MOVEH.W
+moveh.w -(a7),d7                             0e67 7013                          ; MOVEH.W
+moveh.w d7,-(a7)                             0e67 7813                          ; MOVEH.W
+moveh.w (-8,a5),e15                          0e6d 7093 fff8                     ; MOVEH.W
+moveh.w e15,(-8,a5)                          0e6d 7893 fff8                     ; MOVEH.W
+moveh.w (4,a1,d2.l*2),d1                     0e71 1013 2a04                     ; MOVEH.W
+moveh.w d1,(4,a1,d2.l*2)                     0e71 1813 2a04                     ; MOVEH.W
+movs.b d0,e0                                 0e00 0054                          ; MOVS.B
+movs.b d1,e16                                0e01 00d4                          ; MOVS.B
+movs.b d7,d7                                 0e07 7014                          ; MOVS.B
+movs.b e0,e15                                0e00 7194                          ; MOVS.B
+movs.b e7,d1                                 0e07 1114                          ; MOVS.B
+movs.b e8,e8                                 0e00 0294                          ; MOVS.B
+movs.b e15,d0                                0e07 0214                          ; MOVS.B
+movs.b e16,e7                                0e00 7354                          ; MOVS.B
+movs.b e23,e23                               0e07 73d4                          ; MOVS.B
+movs.b (a2),e0                               0e12 0054                          ; MOVS.B
+movs.b (a3)+,e16                             0e1b 00d4                          ; MOVS.B
+movs.b -(a7),d7                              0e27 7014                          ; MOVS.B
+movs.b (-8,a5),e15                           0e2d 7094 fff8                     ; MOVS.B
+movs.b (4,a1,d2.l*2),d1                      0e31 1014 2a04                     ; MOVS.B
+movs.w d0,e0                                 0e40 0054                          ; MOVS.W
+movs.w d1,e16                                0e41 00d4                          ; MOVS.W
+movs.w d7,d7                                 0e47 7014                          ; MOVS.W
+movs.w e0,e15                                0e40 7194                          ; MOVS.W
+movs.w e7,d1                                 0e47 1114                          ; MOVS.W
+movs.w e8,e8                                 0e40 0294                          ; MOVS.W
+movs.w e15,d0                                0e47 0214                          ; MOVS.W
+movs.w e16,e7                                0e40 7354                          ; MOVS.W
+movs.w e23,e23                               0e47 73d4                          ; MOVS.W
+movs.w (a2),e0                               0e52 0054                          ; MOVS.W
+movs.w (a3)+,e16                             0e5b 00d4                          ; MOVS.W
+movs.w -(a7),d7                              0e67 7014                          ; MOVS.W
+movs.w (-8,a5),e15                           0e6d 7094 fff8                     ; MOVS.W
+movs.w (4,a1,d2.l*2),d1                      0e71 1014 2a04                     ; MOVS.W
+movz.b d0,e0                                 0e00 0056                          ; MOVZ.B
+movz.b d1,e16                                0e01 00d6                          ; MOVZ.B
+movz.b d7,d7                                 0e07 7016                          ; MOVZ.B
+movz.b e0,e15                                0e00 7196                          ; MOVZ.B
+movz.b e7,d1                                 0e07 1116                          ; MOVZ.B
+movz.b e8,e8                                 0e00 0296                          ; MOVZ.B
+movz.b e15,d0                                0e07 0216                          ; MOVZ.B
+movz.b e16,e7                                0e00 7356                          ; MOVZ.B
+movz.b e23,e23                               0e07 73d6                          ; MOVZ.B
+movz.b (a2),e0                               0e12 0056                          ; MOVZ.B
+movz.b (a3)+,e16                             0e1b 00d6                          ; MOVZ.B
+movz.b -(a7),d7                              0e27 7016                          ; MOVZ.B
+movz.b (-8,a5),e15                           0e2d 7096 fff8                     ; MOVZ.B
+movz.b (4,a1,d2.l*2),d1                      0e31 1016 2a04                     ; MOVZ.B
+movz.w d0,e0                                 0e40 0056                          ; MOVZ.W
+movz.w d1,e16                                0e41 00d6                          ; MOVZ.W
+movz.w d7,d7                                 0e47 7016                          ; MOVZ.W
+movz.w e0,e15                                0e40 7196                          ; MOVZ.W
+movz.w e7,d1                                 0e47 1116                          ; MOVZ.W
+movz.w e8,e8                                 0e40 0296                          ; MOVZ.W
+movz.w e15,d0                                0e47 0216                          ; MOVZ.W
+movz.w e16,e7                                0e40 7356                          ; MOVZ.W
+movz.w e23,e23                               0e47 73d6                          ; MOVZ.W
+movz.w (a2),e0                               0e52 0056                          ; MOVZ.W
+movz.w (a3)+,e16                             0e5b 00d6                          ; MOVZ.W
+movz.w -(a7),d7                              0e67 7016                          ; MOVZ.W
+movz.w (-8,a5),e15                           0e6d 7096 fff8                     ; MOVZ.W
+movz.w (4,a1,d2.l*2),d1                      0e71 1016 2a04                     ; MOVZ.W
+move2.b (a2),d2:d3                           0e12 2403                          ; MOVE2.B
+move2.b d2:d3,(a2)                           0e12 2c03                          ; MOVE2.B
+move2.b (a2),d0:a1                           0e12 0409                          ; MOVE2.B
+move2.b d0:a1,(a2)                           0e12 0c09                          ; MOVE2.B
+move2.b (a2),a3:a7                           0e12 b40f                          ; MOVE2.B
+move2.b a3:a7,(a2)                           0e12 bc0f                          ; MOVE2.B
+move2.b (a2),e0:e23                          0e12 0477                          ; MOVE2.B
+move2.b e0:e23,(a2)                          0e12 0c77                          ; MOVE2.B
+move2.b (a2),e9:a0                           0e12 1488                          ; MOVE2.B
+move2.b e9:a0,(a2)                           0e12 1c88                          ; MOVE2.B
+move2.b (a3)+,d2:d3                          0e1b 2403                          ; MOVE2.B
+move2.b d2:d3,(a3)+                          0e1b 2c03                          ; MOVE2.B
+move2.b (a3)+,d0:a1                          0e1b 0409                          ; MOVE2.B
+move2.b d0:a1,(a3)+                          0e1b 0c09                          ; MOVE2.B
+move2.b (a3)+,a3:a7                          0e1b b40f                          ; MOVE2.B
+move2.b a3:a7,(a3)+                          0e1b bc0f                          ; MOVE2.B
+move2.b (a3)+,e0:e23                         0e1b 0477                          ; MOVE2.B
+move2.b e0:e23,(a3)+                         0e1b 0c77                          ; MOVE2.B
+move2.b (a3)+,e9:a0                          0e1b 1488                          ; MOVE2.B
+move2.b e9:a0,(a3)+                          0e1b 1c88                          ; MOVE2.B
+move2.b -(a7),d2:d3                          0e27 2403                          ; MOVE2.B
+move2.b d2:d3,-(a7)                          0e27 2c03                          ; MOVE2.B
+move2.b -(a7),d0:a1                          0e27 0409                          ; MOVE2.B
+move2.b d0:a1,-(a7)                          0e27 0c09                          ; MOVE2.B
+move2.b -(a7),a3:a7                          0e27 b40f                          ; MOVE2.B
+move2.b a3:a7,-(a7)                          0e27 bc0f                          ; MOVE2.B
+move2.b -(a7),e0:e23                         0e27 0477                          ; MOVE2.B
+move2.b e0:e23,-(a7)                         0e27 0c77                          ; MOVE2.B
+move2.b -(a7),e9:a0                          0e27 1488                          ; MOVE2.B
+move2.b e9:a0,-(a7)                          0e27 1c88                          ; MOVE2.B
+move2.b (-8,a5),d2:d3                        0e2d 2403 fff8                     ; MOVE2.B
+move2.b d2:d3,(-8,a5)                        0e2d 2c03 fff8                     ; MOVE2.B
+move2.b (-8,a5),d0:a1                        0e2d 0409 fff8                     ; MOVE2.B
+move2.b d0:a1,(-8,a5)                        0e2d 0c09 fff8                     ; MOVE2.B
+move2.b (-8,a5),a3:a7                        0e2d b40f fff8                     ; MOVE2.B
+move2.b a3:a7,(-8,a5)                        0e2d bc0f fff8                     ; MOVE2.B
+move2.b (-8,a5),e0:e23                       0e2d 0477 fff8                     ; MOVE2.B
+move2.b e0:e23,(-8,a5)                       0e2d 0c77 fff8                     ; MOVE2.B
+move2.b (-8,a5),e9:a0                        0e2d 1488 fff8                     ; MOVE2.B
+move2.b e9:a0,(-8,a5)                        0e2d 1c88 fff8                     ; MOVE2.B
+move2.b (4,a1,d2.l*2),d2:d3                  0e31 2403 2a04                     ; MOVE2.B
+move2.b d2:d3,(4,a1,d2.l*2)                  0e31 2c03 2a04                     ; MOVE2.B
+move2.b (4,a1,d2.l*2),d0:a1                  0e31 0409 2a04                     ; MOVE2.B
+move2.b d0:a1,(4,a1,d2.l*2)                  0e31 0c09 2a04                     ; MOVE2.B
+move2.b (4,a1,d2.l*2),a3:a7                  0e31 b40f 2a04                     ; MOVE2.B
+move2.b a3:a7,(4,a1,d2.l*2)                  0e31 bc0f 2a04                     ; MOVE2.B
+move2.b (4,a1,d2.l*2),e0:e23                 0e31 0477 2a04                     ; MOVE2.B
+move2.b e0:e23,(4,a1,d2.l*2)                 0e31 0c77 2a04                     ; MOVE2.B
+move2.b (4,a1,d2.l*2),e9:a0                  0e31 1488 2a04                     ; MOVE2.B
+move2.b e9:a0,(4,a1,d2.l*2)                  0e31 1c88 2a04                     ; MOVE2.B
+move2.w (a2),d2:d3                           0e52 2403                          ; MOVE2.W
+move2.w d2:d3,(a2)                           0e52 2c03                          ; MOVE2.W
+move2.w (a2),d0:a1                           0e52 0409                          ; MOVE2.W
+move2.w d0:a1,(a2)                           0e52 0c09                          ; MOVE2.W
+move2.w (a2),a3:a7                           0e52 b40f                          ; MOVE2.W
+move2.w a3:a7,(a2)                           0e52 bc0f                          ; MOVE2.W
+move2.w (a2),e0:e23                          0e52 0477                          ; MOVE2.W
+move2.w e0:e23,(a2)                          0e52 0c77                          ; MOVE2.W
+move2.w (a2),e9:a0                           0e52 1488                          ; MOVE2.W
+move2.w e9:a0,(a2)                           0e52 1c88                          ; MOVE2.W
+move2.w (a3)+,d2:d3                          0e5b 2403                          ; MOVE2.W
+move2.w d2:d3,(a3)+                          0e5b 2c03                          ; MOVE2.W
+move2.w (a3)+,d0:a1                          0e5b 0409                          ; MOVE2.W
+move2.w d0:a1,(a3)+                          0e5b 0c09                          ; MOVE2.W
+move2.w (a3)+,a3:a7                          0e5b b40f                          ; MOVE2.W
+move2.w a3:a7,(a3)+                          0e5b bc0f                          ; MOVE2.W
+move2.w (a3)+,e0:e23                         0e5b 0477                          ; MOVE2.W
+move2.w e0:e23,(a3)+                         0e5b 0c77                          ; MOVE2.W
+move2.w (a3)+,e9:a0                          0e5b 1488                          ; MOVE2.W
+move2.w e9:a0,(a3)+                          0e5b 1c88                          ; MOVE2.W
+move2.w -(a7),d2:d3                          0e67 2403                          ; MOVE2.W
+move2.w d2:d3,-(a7)                          0e67 2c03                          ; MOVE2.W
+move2.w -(a7),d0:a1                          0e67 0409                          ; MOVE2.W
+move2.w d0:a1,-(a7)                          0e67 0c09                          ; MOVE2.W
+move2.w -(a7),a3:a7                          0e67 b40f                          ; MOVE2.W
+move2.w a3:a7,-(a7)                          0e67 bc0f                          ; MOVE2.W
+move2.w -(a7),e0:e23                         0e67 0477                          ; MOVE2.W
+move2.w e0:e23,-(a7)                         0e67 0c77                          ; MOVE2.W
+move2.w -(a7),e9:a0                          0e67 1488                          ; MOVE2.W
+move2.w e9:a0,-(a7)                          0e67 1c88                          ; MOVE2.W
+move2.w (-8,a5),d2:d3                        0e6d 2403 fff8                     ; MOVE2.W
+move2.w d2:d3,(-8,a5)                        0e6d 2c03 fff8                     ; MOVE2.W
+move2.w (-8,a5),d0:a1                        0e6d 0409 fff8                     ; MOVE2.W
+move2.w d0:a1,(-8,a5)                        0e6d 0c09 fff8                     ; MOVE2.W
+move2.w (-8,a5),a3:a7                        0e6d b40f fff8                     ; MOVE2.W
+move2.w a3:a7,(-8,a5)                        0e6d bc0f fff8                     ; MOVE2.W
+move2.w (-8,a5),e0:e23                       0e6d 0477 fff8                     ; MOVE2.W
+move2.w e0:e23,(-8,a5)                       0e6d 0c77 fff8                     ; MOVE2.W
+move2.w (-8,a5),e9:a0                        0e6d 1488 fff8                     ; MOVE2.W
+move2.w e9:a0,(-8,a5)                        0e6d 1c88 fff8                     ; MOVE2.W
+move2.w (4,a1,d2.l*2),d2:d3                  0e71 2403 2a04                     ; MOVE2.W
+move2.w d2:d3,(4,a1,d2.l*2)                  0e71 2c03 2a04                     ; MOVE2.W
+move2.w (4,a1,d2.l*2),d0:a1                  0e71 0409 2a04                     ; MOVE2.W
+move2.w d0:a1,(4,a1,d2.l*2)                  0e71 0c09 2a04                     ; MOVE2.W
+move2.w (4,a1,d2.l*2),a3:a7                  0e71 b40f 2a04                     ; MOVE2.W
+move2.w a3:a7,(4,a1,d2.l*2)                  0e71 bc0f 2a04                     ; MOVE2.W
+move2.w (4,a1,d2.l*2),e0:e23                 0e71 0477 2a04                     ; MOVE2.W
+move2.w e0:e23,(4,a1,d2.l*2)                 0e71 0c77 2a04                     ; MOVE2.W
+move2.w (4,a1,d2.l*2),e9:a0                  0e71 1488 2a04                     ; MOVE2.W
+move2.w e9:a0,(4,a1,d2.l*2)                  0e71 1c88 2a04                     ; MOVE2.W
+move2.l (a2),d2:d3                           0e92 2403                          ; MOVE2.L
+move2.l d2:d3,(a2)                           0e92 2c03                          ; MOVE2.L
+move2.l (a2),d0:a1                           0e92 0409                          ; MOVE2.L
+move2.l d0:a1,(a2)                           0e92 0c09                          ; MOVE2.L
+move2.l (a2),a3:a7                           0e92 b40f                          ; MOVE2.L
+move2.l a3:a7,(a2)                           0e92 bc0f                          ; MOVE2.L
+move2.l (a2),e0:e23                          0e92 0477                          ; MOVE2.L
+move2.l e0:e23,(a2)                          0e92 0c77                          ; MOVE2.L
+move2.l (a2),e9:a0                           0e92 1488                          ; MOVE2.L
+move2.l e9:a0,(a2)                           0e92 1c88                          ; MOVE2.L
+move2.l (a3)+,d2:d3                          0e9b 2403                          ; MOVE2.L
+move2.l d2:d3,(a3)+                          0e9b 2c03                          ; MOVE2.L
+move2.l (a3)+,d0:a1                          0e9b 0409                          ; MOVE2.L
+move2.l d0:a1,(a3)+                          0e9b 0c09                          ; MOVE2.L
+move2.l (a3)+,a3:a7                          0e9b b40f                          ; MOVE2.L
+move2.l a3:a7,(a3)+                          0e9b bc0f                          ; MOVE2.L
+move2.l (a3)+,e0:e23                         0e9b 0477                          ; MOVE2.L
+move2.l e0:e23,(a3)+                         0e9b 0c77                          ; MOVE2.L
+move2.l (a3)+,e9:a0                          0e9b 1488                          ; MOVE2.L
+move2.l e9:a0,(a3)+                          0e9b 1c88                          ; MOVE2.L
+move2.l -(a7),d2:d3                          0ea7 2403                          ; MOVE2.L
+move2.l d2:d3,-(a7)                          0ea7 2c03                          ; MOVE2.L
+move2.l -(a7),d0:a1                          0ea7 0409                          ; MOVE2.L
+move2.l d0:a1,-(a7)                          0ea7 0c09                          ; MOVE2.L
+move2.l -(a7),a3:a7                          0ea7 b40f                          ; MOVE2.L
+move2.l a3:a7,-(a7)                          0ea7 bc0f                          ; MOVE2.L
+move2.l -(a7),e0:e23                         0ea7 0477                          ; MOVE2.L
+move2.l e0:e23,-(a7)                         0ea7 0c77                          ; MOVE2.L
+move2.l -(a7),e9:a0                          0ea7 1488                          ; MOVE2.L
+move2.l e9:a0,-(a7)                          0ea7 1c88                          ; MOVE2.L
+move2.l (-8,a5),d2:d3                        0ead 2403 fff8                     ; MOVE2.L
+move2.l d2:d3,(-8,a5)                        0ead 2c03 fff8                     ; MOVE2.L
+move2.l (-8,a5),d0:a1                        0ead 0409 fff8                     ; MOVE2.L
+move2.l d0:a1,(-8,a5)                        0ead 0c09 fff8                     ; MOVE2.L
+move2.l (-8,a5),a3:a7                        0ead b40f fff8                     ; MOVE2.L
+move2.l a3:a7,(-8,a5)                        0ead bc0f fff8                     ; MOVE2.L
+move2.l (-8,a5),e0:e23                       0ead 0477 fff8                     ; MOVE2.L
+move2.l e0:e23,(-8,a5)                       0ead 0c77 fff8                     ; MOVE2.L
+move2.l (-8,a5),e9:a0                        0ead 1488 fff8                     ; MOVE2.L
+move2.l e9:a0,(-8,a5)                        0ead 1c88 fff8                     ; MOVE2.L
+move2.l (4,a1,d2.l*2),d2:d3                  0eb1 2403 2a04                     ; MOVE2.L
+move2.l d2:d3,(4,a1,d2.l*2)                  0eb1 2c03 2a04                     ; MOVE2.L
+move2.l (4,a1,d2.l*2),d0:a1                  0eb1 0409 2a04                     ; MOVE2.L
+move2.l d0:a1,(4,a1,d2.l*2)                  0eb1 0c09 2a04                     ; MOVE2.L
+move2.l (4,a1,d2.l*2),a3:a7                  0eb1 b40f 2a04                     ; MOVE2.L
+move2.l a3:a7,(4,a1,d2.l*2)                  0eb1 bc0f 2a04                     ; MOVE2.L
+move2.l (4,a1,d2.l*2),e0:e23                 0eb1 0477 2a04                     ; MOVE2.L
+move2.l e0:e23,(4,a1,d2.l*2)                 0eb1 0c77 2a04                     ; MOVE2.L
+move2.l (4,a1,d2.l*2),e9:a0                  0eb1 1488 2a04                     ; MOVE2.L
+move2.l e9:a0,(4,a1,d2.l*2)                  0eb1 1c88 2a04                     ; MOVE2.L
+maac.l d0,e0,acc0                            4c00 0060                          ; MAAC.L 32*32 => 64
+maac.l d0,e0,acc1                            4c00 0071                          ; MAAC.L 32*32 => 64
+maac.l d1,e16<<,acc0                         4c01 00e4                          ; MAAC.L 32*32 => 64
+maac.l d1,e16<<,acc1                         4c01 00f5                          ; MAAC.L 32*32 => 64
+maac.l d7,d7>>,acc0                          4c07 702c                          ; MAAC.L 32*32 => 64
+maac.l d7,d7>>,acc1                          4c07 703d                          ; MAAC.L 32*32 => 64
+maac.l e0,e15,acc0                           4c00 71a0                          ; MAAC.L 32*32 => 64
+maac.l e0,e15,acc1                           4c00 71b1                          ; MAAC.L 32*32 => 64
+maac.l e7,d1<<,acc0                          4c07 1124                          ; MAAC.L 32*32 => 64
+maac.l e7,d1<<,acc1                          4c07 1135                          ; MAAC.L 32*32 => 64
+maac.l e8,e8>>,acc0                          4c00 02ac                          ; MAAC.L 32*32 => 64
+maac.l e8,e8>>,acc1                          4c00 02bd                          ; MAAC.L 32*32 => 64
+maac.l e15,d0,acc0                           4c07 0220                          ; MAAC.L 32*32 => 64
+maac.l e15,d0,acc1                           4c07 0231                          ; MAAC.L 32*32 => 64
+maac.l e16,e7<<,acc0                         4c00 7364                          ; MAAC.L 32*32 => 64
+maac.l e16,e7<<,acc1                         4c00 7375                          ; MAAC.L 32*32 => 64
+maac.l e23,e23>>,acc0                        4c07 73ec                          ; MAAC.L 32*32 => 64
+maac.l e23,e23>>,acc1                        4c07 73fd                          ; MAAC.L 32*32 => 64
+maac.l (a2),e0,acc0                          4c12 0060                          ; MAAC.L 32*32 => 64
+maac.l (a2),e0,acc1                          4c12 0071                          ; MAAC.L 32*32 => 64
+maac.l (a3)+,e16<<,acc0                      4c1b 00e4                          ; MAAC.L 32*32 => 64
+maac.l (a3)+,e16<<,acc1                      4c1b 00f5                          ; MAAC.L 32*32 => 64
+maac.l -(a7),d7>>,acc0                       4c27 702c                          ; MAAC.L 32*32 => 64
+maac.l -(a7),d7>>,acc1                       4c27 703d                          ; MAAC.L 32*32 => 64
+maac.l (-8,a5),e15,acc0                      4c2d 70a0 fff8                     ; MAAC.L 32*32 => 64
+maac.l (-8,a5),e15,acc1                      4c2d 70b1 fff8                     ; MAAC.L 32*32 => 64
+maac.l (4,a1,d2.l*2),d1<<,acc0               4c31 1024 2a04                     ; MAAC.L 32*32 => 64
+maac.l (4,a1,d2.l*2),d1<<,acc1               4c31 1035 2a04                     ; MAAC.L 32*32 => 64
+msac.l d0,e0,acc0                            4c00 0c60                          ; MSAC.L 32*32 => 64
+msac.l d0,e0,acc1                            4c00 0c71                          ; MSAC.L 32*32 => 64
+msac.l d1,e16<<,acc0                         4c01 0ce4                          ; MSAC.L 32*32 => 64
+msac.l d1,e16<<,acc1                         4c01 0cf5                          ; MSAC.L 32*32 => 64
+msac.l d7,d7>>,acc0                          4c07 7c2c                          ; MSAC.L 32*32 => 64
+msac.l d7,d7>>,acc1                          4c07 7c3d                          ; MSAC.L 32*32 => 64
+msac.l e0,e15,acc0                           4c00 7da0                          ; MSAC.L 32*32 => 64
+msac.l e0,e15,acc1                           4c00 7db1                          ; MSAC.L 32*32 => 64
+msac.l e7,d1<<,acc0                          4c07 1d24                          ; MSAC.L 32*32 => 64
+msac.l e7,d1<<,acc1                          4c07 1d35                          ; MSAC.L 32*32 => 64
+msac.l e8,e8>>,acc0                          4c00 0eac                          ; MSAC.L 32*32 => 64
+msac.l e8,e8>>,acc1                          4c00 0ebd                          ; MSAC.L 32*32 => 64
+msac.l e15,d0,acc0                           4c07 0e20                          ; MSAC.L 32*32 => 64
+msac.l e15,d0,acc1                           4c07 0e31                          ; MSAC.L 32*32 => 64
+msac.l e16,e7<<,acc0                         4c00 7f64                          ; MSAC.L 32*32 => 64
+msac.l e16,e7<<,acc1                         4c00 7f75                          ; MSAC.L 32*32 => 64
+msac.l e23,e23>>,acc0                        4c07 7fec                          ; MSAC.L 32*32 => 64
+msac.l e23,e23>>,acc1                        4c07 7ffd                          ; MSAC.L 32*32 => 64
+msac.l (a2),e0,acc0                          4c12 0c60                          ; MSAC.L 32*32 => 64
+msac.l (a2),e0,acc1                          4c12 0c71                          ; MSAC.L 32*32 => 64
+msac.l (a3)+,e16<<,acc0                      4c1b 0ce4                          ; MSAC.L 32*32 => 64
+msac.l (a3)+,e16<<,acc1                      4c1b 0cf5                          ; MSAC.L 32*32 => 64
+msac.l -(a7),d7>>,acc0                       4c27 7c2c                          ; MSAC.L 32*32 => 64
+msac.l -(a7),d7>>,acc1                       4c27 7c3d                          ; MSAC.L 32*32 => 64
+msac.l (-8,a5),e15,acc0                      4c2d 7ca0 fff8                     ; MSAC.L 32*32 => 64
+msac.l (-8,a5),e15,acc1                      4c2d 7cb1 fff8                     ; MSAC.L 32*32 => 64
+msac.l (4,a1,d2.l*2),d1<<,acc0               4c31 1c24 2a04                     ; MSAC.L 32*32 => 64
+msac.l (4,a1,d2.l*2),d1<<,acc1               4c31 1c35 2a04                     ; MSAC.L 32*32 => 64
+masac.l d0,e0,acc0,acc1                      4c00 0470                          ; MASAC.L 32*32 => 64
+masac.l d0,e0,acc1,acc0                      4c00 0461                          ; MASAC.L 32*32 => 64
+masac.l d1,e16<<,acc0,acc1                   4c01 04f4                          ; MASAC.L 32*32 => 64
+masac.l d1,e16<<,acc1,acc0                   4c01 04e5                          ; MASAC.L 32*32 => 64
+masac.l d7,d7>>,acc0,acc1                    4c07 743c                          ; MASAC.L 32*32 => 64
+masac.l d7,d7>>,acc1,acc0                    4c07 742d                          ; MASAC.L 32*32 => 64
+masac.l e0,e15,acc0,acc1                     4c00 75b0                          ; MASAC.L 32*32 => 64
+masac.l e0,e15,acc1,acc0                     4c00 75a1                          ; MASAC.L 32*32 => 64
+masac.l e7,d1<<,acc0,acc1                    4c07 1534                          ; MASAC.L 32*32 => 64
+masac.l e7,d1<<,acc1,acc0                    4c07 1525                          ; MASAC.L 32*32 => 64
+masac.l e8,e8>>,acc0,acc1                    4c00 06bc                          ; MASAC.L 32*32 => 64
+masac.l e8,e8>>,acc1,acc0                    4c00 06ad                          ; MASAC.L 32*32 => 64
+masac.l e15,d0,acc0,acc1                     4c07 0630                          ; MASAC.L 32*32 => 64
+masac.l e15,d0,acc1,acc0                     4c07 0621                          ; MASAC.L 32*32 => 64
+masac.l e16,e7<<,acc0,acc1                   4c00 7774                          ; MASAC.L 32*32 => 64
+masac.l e16,e7<<,acc1,acc0                   4c00 7765                          ; MASAC.L 32*32 => 64
+masac.l e23,e23>>,acc0,acc1                  4c07 77fc                          ; MASAC.L 32*32 => 64
+masac.l e23,e23>>,acc1,acc0                  4c07 77ed                          ; MASAC.L 32*32 => 64
+masac.l (a2),e0,acc0,acc1                    4c12 0470                          ; MASAC.L 32*32 => 64
+masac.l (a2),e0,acc1,acc0                    4c12 0461                          ; MASAC.L 32*32 => 64
+masac.l (a3)+,e16<<,acc0,acc1                4c1b 04f4                          ; MASAC.L 32*32 => 64
+masac.l (a3)+,e16<<,acc1,acc0                4c1b 04e5                          ; MASAC.L 32*32 => 64
+masac.l -(a7),d7>>,acc0,acc1                 4c27 743c                          ; MASAC.L 32*32 => 64
+masac.l -(a7),d7>>,acc1,acc0                 4c27 742d                          ; MASAC.L 32*32 => 64
+masac.l (-8,a5),e15,acc0,acc1                4c2d 74b0 fff8                     ; MASAC.L 32*32 => 64
+masac.l (-8,a5),e15,acc1,acc0                4c2d 74a1 fff8                     ; MASAC.L 32*32 => 64
+masac.l (4,a1,d2.l*2),d1<<,acc0,acc1         4c31 1434 2a04                     ; MASAC.L 32*32 => 64
+masac.l (4,a1,d2.l*2),d1<<,acc1,acc0         4c31 1425 2a04                     ; MASAC.L 32*32 => 64
+mssac.l d0,e0,acc0,acc1                      4c00 0c70                          ; MSSAC.L 32*32 => 64
+mssac.l d0,e0,acc1,acc0                      4c00 0c61                          ; MSSAC.L 32*32 => 64
+mssac.l d1,e16<<,acc0,acc1                   4c01 0cf4                          ; MSSAC.L 32*32 => 64
+mssac.l d1,e16<<,acc1,acc0                   4c01 0ce5                          ; MSSAC.L 32*32 => 64
+mssac.l d7,d7>>,acc0,acc1                    4c07 7c3c                          ; MSSAC.L 32*32 => 64
+mssac.l d7,d7>>,acc1,acc0                    4c07 7c2d                          ; MSSAC.L 32*32 => 64
+mssac.l e0,e15,acc0,acc1                     4c00 7db0                          ; MSSAC.L 32*32 => 64
+mssac.l e0,e15,acc1,acc0                     4c00 7da1                          ; MSSAC.L 32*32 => 64
+mssac.l e7,d1<<,acc0,acc1                    4c07 1d34                          ; MSSAC.L 32*32 => 64
+mssac.l e7,d1<<,acc1,acc0                    4c07 1d25                          ; MSSAC.L 32*32 => 64
+mssac.l e8,e8>>,acc0,acc1                    4c00 0ebc                          ; MSSAC.L 32*32 => 64
+mssac.l e8,e8>>,acc1,acc0                    4c00 0ead                          ; MSSAC.L 32*32 => 64
+mssac.l e15,d0,acc0,acc1                     4c07 0e30                          ; MSSAC.L 32*32 => 64
+mssac.l e15,d0,acc1,acc0                     4c07 0e21                          ; MSSAC.L 32*32 => 64
+mssac.l e16,e7<<,acc0,acc1                   4c00 7f74                          ; MSSAC.L 32*32 => 64
+mssac.l e16,e7<<,acc1,acc0                   4c00 7f65                          ; MSSAC.L 32*32 => 64
+mssac.l e23,e23>>,acc0,acc1                  4c07 7ffc                          ; MSSAC.L 32*32 => 64
+mssac.l e23,e23>>,acc1,acc0                  4c07 7fed                          ; MSSAC.L 32*32 => 64
+mssac.l (a2),e0,acc0,acc1                    4c12 0c70                          ; MSSAC.L 32*32 => 64
+mssac.l (a2),e0,acc1,acc0                    4c12 0c61                          ; MSSAC.L 32*32 => 64
+mssac.l (a3)+,e16<<,acc0,acc1                4c1b 0cf4                          ; MSSAC.L 32*32 => 64
+mssac.l (a3)+,e16<<,acc1,acc0                4c1b 0ce5                          ; MSSAC.L 32*32 => 64
+mssac.l -(a7),d7>>,acc0,acc1                 4c27 7c3c                          ; MSSAC.L 32*32 => 64
+mssac.l -(a7),d7>>,acc1,acc0                 4c27 7c2d                          ; MSSAC.L 32*32 => 64
+mssac.l (-8,a5),e15,acc0,acc1                4c2d 7cb0 fff8                     ; MSSAC.L 32*32 => 64
+mssac.l (-8,a5),e15,acc1,acc0                4c2d 7ca1 fff8                     ; MSSAC.L 32*32 => 64
+mssac.l (4,a1,d2.l*2),d1<<,acc0,acc1         4c31 1c34 2a04                     ; MSSAC.L 32*32 => 64
+mssac.l (4,a1,d2.l*2),d1<<,acc1,acc0         4c31 1c25 2a04                     ; MSSAC.L 32*32 => 64
+maaac.l d0,e0,acc0,acc1                      4c00 0070                          ; MAAAC.L 32*32 => 64
+maaac.l d0,e0,acc1,acc0                      4c00 0061                          ; MAAAC.L 32*32 => 64
+maaac.l d1,e16<<,acc0,acc1                   4c01 00f4                          ; MAAAC.L 32*32 => 64
+maaac.l d1,e16<<,acc1,acc0                   4c01 00e5                          ; MAAAC.L 32*32 => 64
+maaac.l d7,d7>>,acc0,acc1                    4c07 703c                          ; MAAAC.L 32*32 => 64
+maaac.l d7,d7>>,acc1,acc0                    4c07 702d                          ; MAAAC.L 32*32 => 64
+maaac.l e0,e15,acc0,acc1                     4c00 71b0                          ; MAAAC.L 32*32 => 64
+maaac.l e0,e15,acc1,acc0                     4c00 71a1                          ; MAAAC.L 32*32 => 64
+maaac.l e7,d1<<,acc0,acc1                    4c07 1134                          ; MAAAC.L 32*32 => 64
+maaac.l e7,d1<<,acc1,acc0                    4c07 1125                          ; MAAAC.L 32*32 => 64
+maaac.l e8,e8>>,acc0,acc1                    4c00 02bc                          ; MAAAC.L 32*32 => 64
+maaac.l e8,e8>>,acc1,acc0                    4c00 02ad                          ; MAAAC.L 32*32 => 64
+maaac.l e15,d0,acc0,acc1                     4c07 0230                          ; MAAAC.L 32*32 => 64
+maaac.l e15,d0,acc1,acc0                     4c07 0221                          ; MAAAC.L 32*32 => 64
+maaac.l e16,e7<<,acc0,acc1                   4c00 7374                          ; MAAAC.L 32*32 => 64
+maaac.l e16,e7<<,acc1,acc0                   4c00 7365                          ; MAAAC.L 32*32 => 64
+maaac.l e23,e23>>,acc0,acc1                  4c07 73fc                          ; MAAAC.L 32*32 => 64
+maaac.l e23,e23>>,acc1,acc0                  4c07 73ed                          ; MAAAC.L 32*32 => 64
+maaac.l (a2),e0,acc0,acc1                    4c12 0070                          ; MAAAC.L 32*32 => 64
+maaac.l (a2),e0,acc1,acc0                    4c12 0061                          ; MAAAC.L 32*32 => 64
+maaac.l (a3)+,e16<<,acc0,acc1                4c1b 00f4                          ; MAAAC.L 32*32 => 64
+maaac.l (a3)+,e16<<,acc1,acc0                4c1b 00e5                          ; MAAAC.L 32*32 => 64
+maaac.l -(a7),d7>>,acc0,acc1                 4c27 703c                          ; MAAAC.L 32*32 => 64
+maaac.l -(a7),d7>>,acc1,acc0                 4c27 702d                          ; MAAAC.L 32*32 => 64
+maaac.l (-8,a5),e15,acc0,acc1                4c2d 70b0 fff8                     ; MAAAC.L 32*32 => 64
+maaac.l (-8,a5),e15,acc1,acc0                4c2d 70a1 fff8                     ; MAAAC.L 32*32 => 64
+maaac.l (4,a1,d2.l*2),d1<<,acc0,acc1         4c31 1034 2a04                     ; MAAAC.L 32*32 => 64
+maaac.l (4,a1,d2.l*2),d1<<,acc1,acc0         4c31 1025 2a04                     ; MAAAC.L 32*32 => 64
