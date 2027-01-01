@@ -133,6 +133,10 @@ forms('fload','Fload')
 for z in SZ:
     for i,(s,e,x) in enumerate([(s,e,x) for s,e,x in FM if 'pc' not in s]+([('d0',0,[]),('d7',7,[])] if z!='.d' else [])):
         b=VR[(i*4+3)%9]; t('fstore%s fp%d,%s'%(z,b,s),fpu('Fstore',e,b,ff=SZ[z])+x,'Fstore')
+# a long, rounded to zero: R = 1, FF = 00 signed, 11 unsigned
+for n,f in ('fstorerz.l',0),('fstoreurz.l',3):
+    for i,(s,e,x) in enumerate([(s,e,x) for s,e,x in FM if 'pc' not in s]+[('d0',0,[]),('d7',7,[])]):
+        for b in VR[(i*4+3)%9],VR[(i*2+1)%9]: t('%s fp%d,%s'%(n,b,s),fpu('Fstore',e,b,r=1,ff=f)+x,'Fstore')
 for s,e,x in FM:
     for f,l in ((0,0),(1,3),(7,8),(0,31),(18,20),(31,31)):
         r_='fp%d'%f+('-fp%d'%l if l>f else '')

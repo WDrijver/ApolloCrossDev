@@ -243,7 +243,7 @@ Apply after vasm2_0g-apollo-decoder-sheet.patch.
    "fneg",     {D_,F_},      {{SEA,FPN},        {0xf000,0x401a},2|SBWL|S_FP,mfloat|mcffpu},
    "fneg",     {D_,F_},      {{SEA,FPN},        {0xf200,0x401a},2|SBWL|FD|S_FP,apollo},
    "fneg",     {CF,F_},      {{SEA,FPN},        {0xf200,0x401a},2|CFANY|S_FP,mcffpu},
-@@ -1174,6 +1264,18 @@
+@@ -1174,6 +1264,22 @@
    "fsole",    {AD},         {{SEA},            {0xf040,0x0005},2|B|S_NONE,mfloat},
    "fsogl",    {AD},         {{SEA},            {0xf040,0x0006},2|B|S_NONE,mfloat},
    "fsor",     {AD},         {{SEA},            {0xf040,0x0007},2|B|S_NONE,mfloat},
@@ -258,11 +258,15 @@ Apply after vasm2_0g-apollo-decoder-sheet.patch.
 +  "fstore",   {XF,AM},     {{PVB,SEA},        {0xfc00,0x0002},2|L|S_NONE,apollo|msheet},
 +  "fstore",   {XF,AM},     {{PVB,SEA},        {0xfc00,0x0022},2|SIZE_SINGLE|S_NONE,apollo|msheet},
 +  "fstore",   {XF,AM},     {{PVB,SEA},        {0xfc00,0x0042},2|FD|S_NONE,apollo|msheet},
++  "fstorerz",  {XF,D_},     {{PVB,SEA},        {0xfc00,0x0082},2|L|S_NONE,apollo|msheet},
++  "fstorerz",  {XF,AM},     {{PVB,SEA},        {0xfc00,0x0082},2|L|S_NONE,apollo|msheet},
++  "fstoreurz", {XF,D_},     {{PVB,SEA},        {0xfc00,0x00e2},2|L|S_NONE,apollo|msheet},
++  "fstoreurz", {XF,AM},     {{PVB,SEA},        {0xfc00,0x00e2},2|L|S_NONE,apollo|msheet},
 +  "fstorem",  {XG,AM},     {{PVL,SEA},        {0xfc00,0x0046},2|FD|S_NONE,apollo|msheet},
    "fsun",     {AD},         {{SEA},            {0xf040,0x0008},2|B|S_NONE,mfloat},
    "fsueq",    {AD},         {{SEA},            {0xf040,0x0009},2|B|S_NONE,mfloat},
    "fsugt",    {AD},         {{SEA},            {0xf040,0x000a},2|B|S_NONE,mfloat},
-@@ -1260,6 +1362,13 @@
+@@ -1260,6 +1366,13 @@
    "fsinh",    {FA,F_},      {{SEA,FPN},        {0xf000,0x4002},2|ANY|S_FP,mfloat},
    "fsinh",    {F_,F_},      {{FPM,FPN},        {0xf000,0x0002},2|FX|S_NONE,mfloat},
    "fsinh",    {F_},         {{FPS},            {0xf000,0x0002},2|FX|S_NONE,mfloat},
@@ -276,7 +280,7 @@ Apply after vasm2_0g-apollo-decoder-sheet.patch.
    "fsqrt",    {D_,F_},      {{SEA,FPN},        {0xf000,0x4004},2|SBWL|S_FP,mfloat|mcffpu},
    "fsqrt",    {D_,F_},      {{SEA,FPN},        {0xf200,0x4004},2|SBWL|FD|S_FP,apollo},
    "fsqrt",    {CF,F_},      {{SEA,FPN},        {0xf200,0x4004},2|CFANY|S_FP,mcffpu},
-@@ -1309,6 +1418,12 @@
+@@ -1309,6 +1422,12 @@
    "fdsqrt",   {FA,VX},      {{SEA,FPN},        {0xf200,0x4045},3|ANY|S_FP,apollo|mbanked},
    "fdsqrt",   {VX},         {{FPS},            {0xf200,0x0045},3|FX|S_NONE,apollo|mbanked},
    "fstorei",  {VX,VX},      {{FPN,SEA},        {0xf200,0x6000},3|SBWL|FD|S_FP,apollo|mbanked},
@@ -289,7 +293,7 @@ Apply after vasm2_0g-apollo-decoder-sheet.patch.
    "fsub",     {D_,F_},      {{SEA,FPN},        {0xf000,0x4028},2|SBWL|S_FP,mfloat|mcffpu},
    "fsub",     {D_,F_},      {{SEA,FPN},        {0xf200,0x4028},2|SBWL|FD|S_FP,apollo},
    "fsub",     {CF,F_},      {{SEA,FPN},        {0xf200,0x4028},2|CFANY|S_FP,mcffpu},
-@@ -1464,6 +1579,7 @@
+@@ -1464,6 +1583,7 @@
    "ftrapsne", {0},          {{0},              {0xf07c,0x001e},2|UNS|S_NONE,mfloat},
    "ftrapst",  {IM},         {{NEA},            {0xf078,0x001f},2|WL|S_TRAP,mfloat},
    "ftrapst",  {0},          {{0},              {0xf07c,0x001f},2|UNS|S_NONE,mfloat},
@@ -297,7 +301,7 @@ Apply after vasm2_0g-apollo-decoder-sheet.patch.
    "ftst",     {D_},         {{SEA},            {0xf000,0x403a},2|SBWL|S_FP,mfloat|mcffpu},
    "ftst",     {CF},         {{SEA},            {0xf200,0x403a},2|CFANY|S_FP,mcffpu},
    "ftst",     {FA},         {{SEA},            {0xf000,0x403a},2|ANY|S_FP,mfloat},
-@@ -1471,6 +1587,12 @@
+@@ -1471,6 +1591,12 @@
    "ftst",     {F_},         {{FPM},            {0xf200,0x003a},2|FD|S_NONE,mcffpu},
    "ftst",     {VX},         {{FPM},            {0xf200,0x003a},3|FX|S_NONE,apollo|mbanked},
    "ftst",     {VX},         {{SEA},            {0xf200,0x403a},3|SBWL|FD|S_FP,apollo|mbanked},
