@@ -402,6 +402,7 @@ patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-move3q.patch >>$LOGFILES/vasm.log 2>>
 patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-tex-rex.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log || fail "4. Patch vasm2_0g-apollo-tex-rex.patch" $LOGFILES/vasm.log "The patch does not apply."
 patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-bank-address-register.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log || fail "4. Patch vasm2_0g-apollo-bank-address-register.patch" $LOGFILES/vasm.log "The patch does not apply."
 patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-decoder-sheet.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log || fail "4. Patch vasm2_0g-apollo-decoder-sheet.patch" $LOGFILES/vasm.log "The patch does not apply."
+patch -p1 < $ARCHIVES/vasm/vasm2_0g-apollo-new-fpu.patch >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log || fail "4. Patch vasm2_0g-apollo-new-fpu.patch" $LOGFILES/vasm.log "The patch does not apply."
 make CPU=m68k SYNTAX=mot >>$LOGFILES/vasm.log 2>>$LOGFILES/vasm_err.log
 # amiga-gcc installs its own: remove it, so that a failed build here is noticed
 rm -f $PREFIX/bin/{vasmm68k_mot,vobjdump}
