@@ -1,17 +1,19 @@
 gas, objdump: the three-operand FPU instructions of the 68080 ($FCxx/$FDxx).
 
-  fload[.l|.s|.d] <ea>|FPn,FPd      fstore[.l|.s|.d] FPb,<ea>
+  fload[.l|.s|.d] <ea>|FPn,FPd      fstore.l|.s|.d FPb,<ea>
   floadm.d <ea>,FPn,#count          fstorem.d FPn,#count,<ea>
   fadd|fsub|fmul|fdiv[.l|.s|.d] <ea>|FPn,FPb,FPd      (FPd = FPb op <ea>)
   fsqrtn fnegn fabsn fintn fintrzn [.l|.s|.d] <ea>|FPn,FPd
   fcmpn[.l|.s|.d] <ea>|FPn,FPb      ftstn[.l|.s|.d] <ea>|FPn
-  fstorerz.l, fstoreurz.l           as in the decoder sheet (see below)
+  fstorerz.l, fstoreurz.l FPb,<ea>  store a signed or unsigned long, round to zero
 
 with FP0-FP31. The "n" marks the new form where the operands look the same as
 in the 68881 instruction. 68881 instructions still accept only FP0-FP7.
 #count is the number of registers (1-32). Only with -m68080.
-Core 12953: fstorerz.l rounds to nearest as fstore.l does, fstoreurz.l stores
-only two bytes. Do not use them.
+fstorerz.l and fstoreurz.l need core 13083 (measured). Core 12953: fstorerz.l
+rounds to nearest as fstore.l does, fstoreurz.l stores only two bytes.
+fstore can not copy an FP register to another one: the same bits are
+fstoreurz.l to a data register. Use fload.
 
 objdump of an Amiga hunk file needs "-m m68k:68080" to show them.
 
@@ -296,7 +298,7 @@ diff --git a/opcodes/m68k-opc.c b/opcodes/m68k-opc.c
 index 7fe31646..de9d5ea7 100644
 --- a/opcodes/m68k-opc.c
 +++ b/opcodes/m68k-opc.c
-@@ -461,6 +461,86 @@ const struct m68k_opcode m68k_opcodes[] =
+@@ -461,6 +461,83 @@ const struct m68k_opcode m68k_opcodes[] =
  {"facosx", 4,	two(0xF000, 0x481C), two(0xF1C0, 0xFC7F), "Ii;xF7", mfloat },
  {"facosx", 4,	two(0xF000, 0x001C), two(0xF1C0, 0xE07F), "IiFt",   mfloat },
  
@@ -310,14 +312,11 @@ index 7fe31646..de9d5ea7 100644
 +{"floadl", 4,	two(0xFC00, 0x0001), two(0xFF40, 0x0FFF), ";lNP", m68080 },
 +{"floads", 4,	two(0xFC00, 0x0021), two(0xFF40, 0x0FFF), ";fNP", m68080 },
 +{"floadd", 4,	two(0xFC00, 0x0041), two(0xFF40, 0x0FFF), ";FNP", m68080 },
-+{"fstore", 4,	two(0xFC00, 0x00E2), two(0xFE70, 0x0FFF), "NPNS", m68080 },
-+{"fstorex", 4,	two(0xFC00, 0x00E2), two(0xFE70, 0x0FFF), "NPNS", m68080 },
 +{"fstorel", 4,	two(0xFC00, 0x0002), two(0xFF40, 0x0FFF), "NP$l", m68080 },
 +{"fstores", 4,	two(0xFC00, 0x0022), two(0xFF40, 0x0FFF), "NP$f", m68080 },
 +{"fstored", 4,	two(0xFC00, 0x0042), two(0xFF40, 0x0FFF), "NP~F", m68080 },
 +{"fstorerzl", 4,	two(0xFC00, 0x0082), two(0xFF40, 0x0FFF), "NP$l", m68080 },
-+/* fstoreurz.l to memory or Dn has R=1 FF=11, the same bits as fstore fpb,fpd:
-+   the disassembler shows Dn as fpN.  */
++/* No fstore fpb,fpd: R=1 FF=11 is the unsigned store, to Dn.  */
 +{"fstoreurzl", 4,	two(0xFC00, 0x00E2), two(0xFF40, 0x0FFF), "NP$l", m68080 },
 +{"floadmd", 4,	two(0xFC00, 0x0045), two(0xFF00, 0x00FF), "|sNPPQ", m68080 },
 +{"floadmd", 4,	two(0xFC18, 0x0045), two(0xFF38, 0x00FF), "+sNPPQ", m68080 },

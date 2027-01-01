@@ -50,7 +50,7 @@ Already converted, with nothing of the old form left in the count:
 |---|---|---|
 | Add, subtract, multiply, divide, square root, negate, absolute value | `fadd`, `fsub`, `fmul`, `fdiv`, `fsqrtn`, `fnegn`, `fabsn` with three operands | `newfpu.md` |
 | Compare and test | `fcmpn`, `ftstn` (only the branch behind them is old) | `newfpu.md`: `*newfpu_cmp`, `*newfpu_tst` |
-| C cast to integer (`fintrz`) | `fintrzn` + `fstore.l`. The "round to zero" store of the sheet rounds to nearest on this core, so the `fintrzn` has to stay | `*newfpu_fix<mode>si` |
+| C cast to integer (`fintrz`) | `fintrzn` + `fstore.l`. The "round to zero" store of the sheet rounds to nearest on this core, so the `fintrzn` has to stay (on core 13083 that store is right, measured 2027-01-01) | `*newfpu_fix<mode>si` |
 | Constants (`fmovecr`) | `fload.s #` or `fload.d #`; `standard_68881_constant_p` returns 0 | `m68k.c` |
 | Saving FP2-FP7 in prologue and epilogue (`fmovem.x`) | `fstorem.d` / `floadm.d`: exact, and 8 instead of 12 bytes a register | `m68k_newfpu_save_regs` |
 | `sin`, `cos`, `log`, `exp` ... under `-ffast-math` | Library calls. NEWFPU has none of them, and the old ones are inexact on this core: `flognp1` returns ln(x), and `ftan` of a NaN stops the core | `TARGET_OLD_68881` in `m68k.md` |
@@ -407,5 +407,7 @@ block reordering from moving such a block away.
    (unchanged in core 13020)?
    This decides how much of the maths library must be rewritten.
 3. Will `fstore.s` round, and will "store, round to zero" do so? Then a C cast
-   needs one instruction instead of two.
+   needs one instruction instead of two. Answer, measured 2027-01-01: on core
+   13083 both store forms that round to zero are right (`fstorerz.l` and
+   `fstoreurz.l` in gas and vasm). GCC doesn't use them yet.
 4. Does `clr.l dn` + `move.b (ea),dn` fuse, or only `moveq #0,dn`?

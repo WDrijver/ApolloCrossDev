@@ -1961,6 +1961,42 @@ fstore.d fp23,(-8,a5)                        fcad 7042 fff8                     
 fstore.d fp1,(4,a1,d2.l*2)                   fc31 1042 2a04                     ; Fstore
 fstore.d fp16,$1234.w                        fcb8 0042 1234                     ; Fstore
 fstore.d fp0,$12345678                       fc39 0042 1234 5678                ; Fstore
+fstorerz.l fp8,(a2)                          fc12 8082                          ; Fstore
+fstorerz.l fp1,(a2)                          fc12 1082                          ; Fstore
+fstorerz.l fp24,(a3)+                        fc9b 8082                          ; Fstore
+fstorerz.l fp8,(a3)+                         fc1b 8082                          ; Fstore
+fstorerz.l fp7,-(a7)                         fc27 7082                          ; Fstore
+fstorerz.l fp16,-(a7)                        fca7 0082                          ; Fstore
+fstorerz.l fp23,(-8,a5)                      fcad 7082 fff8                     ; Fstore
+fstorerz.l fp24,(-8,a5)                      fcad 8082 fff8                     ; Fstore
+fstorerz.l fp1,(4,a1,d2.l*2)                 fc31 1082 2a04                     ; Fstore
+fstorerz.l fp0,(4,a1,d2.l*2)                 fc31 0082 2a04                     ; Fstore
+fstorerz.l fp16,$1234.w                      fcb8 0082 1234                     ; Fstore
+fstorerz.l fp7,$1234.w                       fc38 7082 1234                     ; Fstore
+fstorerz.l fp0,$12345678                     fc39 0082 1234 5678                ; Fstore
+fstorerz.l fp15,$12345678                    fc39 f082 1234 5678                ; Fstore
+fstorerz.l fp15,d0                           fc00 f082                          ; Fstore
+fstorerz.l fp23,d0                           fc80 7082                          ; Fstore
+fstorerz.l fp31,d7                           fc87 f082                          ; Fstore
+fstorerz.l fp31,d7                           fc87 f082                          ; Fstore
+fstoreurz.l fp8,(a2)                         fc12 80e2                          ; Fstore
+fstoreurz.l fp1,(a2)                         fc12 10e2                          ; Fstore
+fstoreurz.l fp24,(a3)+                       fc9b 80e2                          ; Fstore
+fstoreurz.l fp8,(a3)+                        fc1b 80e2                          ; Fstore
+fstoreurz.l fp7,-(a7)                        fc27 70e2                          ; Fstore
+fstoreurz.l fp16,-(a7)                       fca7 00e2                          ; Fstore
+fstoreurz.l fp23,(-8,a5)                     fcad 70e2 fff8                     ; Fstore
+fstoreurz.l fp24,(-8,a5)                     fcad 80e2 fff8                     ; Fstore
+fstoreurz.l fp1,(4,a1,d2.l*2)                fc31 10e2 2a04                     ; Fstore
+fstoreurz.l fp0,(4,a1,d2.l*2)                fc31 00e2 2a04                     ; Fstore
+fstoreurz.l fp16,$1234.w                     fcb8 00e2 1234                     ; Fstore
+fstoreurz.l fp7,$1234.w                      fc38 70e2 1234                     ; Fstore
+fstoreurz.l fp0,$12345678                    fc39 00e2 1234 5678                ; Fstore
+fstoreurz.l fp15,$12345678                   fc39 f0e2 1234 5678                ; Fstore
+fstoreurz.l fp15,d0                          fc00 f0e2                          ; Fstore
+fstoreurz.l fp23,d0                          fc80 70e2                          ; Fstore
+fstoreurz.l fp31,d7                          fc87 f0e2                          ; Fstore
+fstoreurz.l fp31,d7                          fc87 f0e2                          ; Fstore
 floadm.d (a2),fp0                            fc12 0045                          ; FloadM
 fstorem.d fp0,(a2)                           fc12 0046                          ; FstoreM
 floadm.d (a2),fp1-fp3                        fc12 1245                          ; FloadM

@@ -158,7 +158,7 @@ How to write the operands:
 | Memory, destination of `vmove8/16` | `(An)`, `(An)+`, `-(An)` |
 | Immediate | 64 bits for both halves of a V register; `splatb/w/l` take one byte, word or long |
 
-`decoder-sheet-forms.txt` is a plain list of 2053 lines with the words of each. `decoder-sheet-forms.py`
+`decoder-sheet-forms.txt` is a plain list of 2089 lines with the words of each. `decoder-sheet-forms.py`
 makes it from the sheet's bit patterns, not from vasm, so it can test any assembler. `check-vasm.sh`
 assembles all of it.
 
@@ -173,6 +173,7 @@ FP0-FP31 without BANK. Before, `fadd fp1,fp2,fp3` gave a BANK prefix and the old
 | `fsqrtn` `fnegn` `fabsn` `fintn` `fintrzn` | `<ea>,FPd` |
 | `fcmpn`, `ftstn` | `<ea>,FPb` and `<ea>` |
 | `fload`, `fstore` | `<ea>,FPd` and `FPb,<ea>` |
+| `fstorerz.l`, `fstoreurz.l` | `FPb,<ea>` |
 | `floadm.d`, `fstorem.d` | `<ea>,FPn-FPm` and `FPn-FPm,<ea>` |
 
 - `<ea>` is FP0-FP31 (no size or `.x`), D0-D7 (`.l` `.s`), memory or an immediate (`.l` `.s` `.d`). Memory without a
@@ -181,6 +182,8 @@ FP0-FP31 without BANK. Before, `fadd fp1,fp2,fp3` gave a BANK prefix and the old
   the `n` stay the old instructions; they become the new ones only when a register is FP8-FP31
   (`fneg fp1,fp20`), which the old ones can't reach.
 - Error 2078 for every FPU instruction with BANK (`e0`-`e23` as an operand): the FPU never takes BANK.
-- Not in vasm, because the sheet or its reading rules leave it open: the two `fstore` forms that round to zero
-  (R = 1), which gave wrong results on an earlier core. Use `fintrz` and `fstore.l`. Also refused: `fstore`
-  to an FP register (use `fload`), `floadm` and `fstorem` in `.l` and `.s`, and `.d` with a data register.
+- `fstorerz.l` and `fstoreurz.l` (`FPb,<ea>`, D0-D7 or memory) store a signed or unsigned long, rounded to zero.
+  The names are those of our GNU as. They need core 13083: on earlier cores they gave wrong results. A negative value
+  in `fstoreurz.l` gives the signed result (-1 gives `$FFFFFFFF`).
+- Refused: `fstore` to an FP register (use `fload`; the sheet has no such form), `floadm` and `fstorem` in `.l` and
+  `.s`, and `.d` with a data register.
