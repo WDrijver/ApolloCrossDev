@@ -1,0 +1,344 @@
+Apollo 68080: the new FPU instructions of the decoder sheet (core 13083), with
+three operands and FP0-FP31, and an error for FPU instructions with BANK.
+
+See "the new FPU instructions" in README-vasm-2.0g-apollo.md.
+Apply after vasm2_0g-apollo-decoder-sheet.patch.
+
+--- vasm/cpus/m68k/cpu.c
++++ vasm/cpus/m68k/cpu.c
+@@ -1162,7 +1162,7 @@
+ 
+ static int apollo_reg(char **start,int type)
+ /* read one Apollo register: 'v' = V0-V31, 'd' = D0-D31 (also E0-E23),
+-   'a' = A0-A15 (also B0-B7). Return its number or -1. */
++   'a' = A0-A15 (also B0-B7), 'f' = FP0-FP31. Return its number or -1. */
+ {
+   char *s = *start;
+   int reg = -1;
+@@ -1187,7 +1187,17 @@
+     else if (r<0 && (r = getbreg(&s)) >= 0)
+       reg = r + 8;
+   }
+-  if (reg<0 && tolower((unsigned char)*s)==type && isdigit((unsigned char)s[1])) {
++  else if (type == 'f') {
++    signed char r = getfreg(&s);
++
++    if (r>=0 && r<=7)
++      reg = r;
++    else if (r<0 && tolower((unsigned char)*s)=='f' &&
++             tolower((unsigned char)s[1])=='p' && isdigit((unsigned char)s[2]))
++      s++;  /* FP8-FP31: like the others, after the last letter */
++  }
++  if (reg<0 && tolower((unsigned char)*s)==(type=='f'?'p':type) &&
++      isdigit((unsigned char)s[1])) {
+     /* the number of the decoder sheet: V0-V31, D8-D31, A8-A15 */
+     reg = s[1] - '0';
+     s += 2;
+@@ -1205,7 +1215,8 @@
+ static char *apollo_operand(char *p,int kind,int *val)
+ /* read an OTF_APREG operand, return NULL when it doesn't match */
+ {
+-  int type = kind<=AR_VMEM ? 'v' : (kind==AR_ALIST ? 'a' : 'd');
++  int type = kind<=AR_VMEM ? 'v' : (kind==AR_ALIST ? 'a' :
++                                    (kind>=AR_F ? 'f' : 'd'));
+   int reg,reg2;
+ 
+   if (kind == AR_ACC) {
+@@ -1259,7 +1270,7 @@
+     return p;
+   }
+ 
+-  if (reg < 0)
++  if (reg<0 || (kind==AR_FHIGH && reg<8))
+     return NULL;
+   *val = reg;
+   if (kind == AR_VMEM)
+@@ -1273,7 +1284,8 @@
+     if (apollo_reg(&p,type) != reg+1)
+       return NULL;
+   }
+-  else if ((kind==AR_VLIST || kind==AR_DLIST || kind==AR_ALIST) && *skip(p)=='-') {
++  else if ((kind==AR_VLIST || kind==AR_DLIST || kind==AR_ALIST ||
++            kind==AR_FLIST) && *skip(p)=='-') {
+     p = skip(skip(p)+1);
+     if ((reg2 = apollo_reg(&p,type)) < reg)
+       return NULL;
+@@ -1292,6 +1304,7 @@
+     return 0;
+   return ((w1 & 0xfe00)==0xfe00 && w1!=0xfe30) ||  /* 64-bit AMMX */
+          (w1==0x0e00 && (mnemo->ext.opcode[1] & ~0x0800)!=0) ||
++         (w1==0xf200 && (mnemo->ext.available & mbanked)) ||  /* BANK */
+          (w1 & 0xf000)==0xa000 || (w1 & 0xff00)==0x7100;
+ }
+ 
+@@ -4622,6 +4635,9 @@
+   if (ext == '\0') {
+     /* remember when developer didn't specify a size extension */
+     realip->ext.un.real.flags |= IFL_UNSIZED;
++
++    if (mnemo->ext.opcode[0]==0xfc00 && (extsize & (SIZE_LONG|SIZE_SINGLE)))
++      cpu_error(78);  /* .l, .s or .d is missing */
+ 
+     /* assign a default extension for sized instructions, when missing */
+     if ((extsize & SIZE_MASK) != 0) {
+--- vasm/cpus/m68k/cpu_errors.h
++++ vasm/cpus/m68k/cpu_errors.h
+@@ -78,3 +78,4 @@
+   "deprecated B<cc>.L on 68000 transformed into B<cc>.W",WARNING,    /* 75 */
+   "e0-e23 can't be the source of MOVEA, ADDA or SUBA: copy to d0-d7 first",ERROR,
+   "outdated 68080 instruction, not in the decoder sheet: the core doesn't have it",ERROR,
++  "size extension .l, .s or .d is missing",ERROR,
+--- vasm/cpus/m68k/opcodes.h
++++ vasm/cpus/m68k/opcodes.h
+@@ -472,6 +472,13 @@
+   "extub",    {VX},         {{RLO},            {0x4b00,0},2|L|S_STD1,apollo|mbanked},
+   "extuw",    {D_},         {{RLO},            {0x4d00,0},1|L|S_STD1,apollo},
+   "extuw",    {VX},         {{RLO},            {0x4d00,0},2|L|S_STD1,apollo|mbanked},
++  "fabs",     {XH,XF},     {{PVA,PVD},        {0xfc00,0x20ed},2|FX|S_NONE,apollo|msheet},
++  "fabs",     {XF,XH},     {{PVA,PVD},        {0xfc00,0x20ed},2|FX|S_NONE,apollo|msheet},
++  "fabs",     {D_,XH},     {{SEA,PVD},        {0xfc00,0x200d},2|L|S_NONE,apollo|msheet},
++  "fabs",     {D_,XH},     {{SEA,PVD},        {0xfc00,0x202d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fabs",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x200d},2|L|S_NONE,apollo|msheet},
++  "fabs",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x202d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fabs",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x204d},2|FD|S_NONE,apollo|msheet},
+   "fabs",     {D_,F_},      {{SEA,FPN},        {0xf000,0x4018},2|SBWL|S_FP,mfloat|mcffpu},
+   "fabs",     {D_,F_},      {{SEA,FPN},        {0xf200,0x4018},2|SBWL|FD|S_FP,apollo},
+   "fabs",     {CF,F_},      {{SEA,FPN},        {0xf200,0x4018},2|CFANY|S_FP,mcffpu},
+@@ -488,6 +495,43 @@
+   "fabs",     {FA,VX},      {{SEA,FPN},        {0xf200,0x4018},3|ANY|S_FP,apollo|mbanked},
+   "fabs",     {F_,VX},      {{FPM,FPN},        {0xf200,0x0018},3|FX|S_NONE,apollo|mbanked},
+   "fabs",     {VX},         {{FPS},            {0xf200,0x0018},3|FX|S_NONE,apollo|mbanked},
++  "fabsn",    {XF,XF},     {{PVA,PVD},        {0xfc00,0x20ed},2|FX|S_NONE,apollo|msheet},
++  "fabsn",    {D_,XF},     {{SEA,PVD},        {0xfc00,0x200d},2|L|S_NONE,apollo|msheet},
++  "fabsn",    {D_,XF},     {{SEA,PVD},        {0xfc00,0x202d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fabsn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x200d},2|L|S_NONE,apollo|msheet},
++  "fabsn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x202d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fabsn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x204d},2|FD|S_NONE,apollo|msheet},
++  "fcmpn",    {XF,XF},     {{PVA,PVD},        {0xfc00,0x30ed},2|FX|S_NONE,apollo|msheet},
++  "fcmpn",    {D_,XF},     {{SEA,PVD},        {0xfc00,0x300d},2|L|S_NONE,apollo|msheet},
++  "fcmpn",    {D_,XF},     {{SEA,PVD},        {0xfc00,0x302d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fcmpn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x300d},2|L|S_NONE,apollo|msheet},
++  "fcmpn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x302d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fcmpn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x304d},2|FD|S_NONE,apollo|msheet},
++  "fintn",    {XF,XF},     {{PVA,PVD},        {0xfc00,0x50ed},2|FX|S_NONE,apollo|msheet},
++  "fintn",    {D_,XF},     {{SEA,PVD},        {0xfc00,0x500d},2|L|S_NONE,apollo|msheet},
++  "fintn",    {D_,XF},     {{SEA,PVD},        {0xfc00,0x502d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fintn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x500d},2|L|S_NONE,apollo|msheet},
++  "fintn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x502d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fintn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x504d},2|FD|S_NONE,apollo|msheet},
++  "fintrzn",  {XF,XF},     {{PVA,PVD},        {0xfc00,0x60ed},2|FX|S_NONE,apollo|msheet},
++  "fintrzn",  {D_,XF},     {{SEA,PVD},        {0xfc00,0x600d},2|L|S_NONE,apollo|msheet},
++  "fintrzn",  {D_,XF},     {{SEA,PVD},        {0xfc00,0x602d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fintrzn",  {FA,XF},     {{SEA,PVD},        {0xfc00,0x600d},2|L|S_NONE,apollo|msheet},
++  "fintrzn",  {FA,XF},     {{SEA,PVD},        {0xfc00,0x602d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fintrzn",  {FA,XF},     {{SEA,PVD},        {0xfc00,0x604d},2|FD|S_NONE,apollo|msheet},
++  "fload",    {XF,XF},     {{PVA,PVB},        {0xfc00,0x00e1},2|FX|S_NONE,apollo|msheet},
++  "fload",    {D_,XF},     {{SEA,PVB},        {0xfc00,0x0001},2|L|S_NONE,apollo|msheet},
++  "fload",    {D_,XF},     {{SEA,PVB},        {0xfc00,0x0021},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fload",    {FA,XF},     {{SEA,PVB},        {0xfc00,0x0001},2|L|S_NONE,apollo|msheet},
++  "fload",    {FA,XF},     {{SEA,PVB},        {0xfc00,0x0021},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fload",    {FA,XF},     {{SEA,PVB},        {0xfc00,0x0041},2|FD|S_NONE,apollo|msheet},
++  "floadm",   {MI,XG},     {{SEA,PVL},        {0xfc00,0x0045},2|FD|S_NONE,apollo|msheet},
++  "fnegn",    {XF,XF},     {{PVA,PVD},        {0xfc00,0x10ed},2|FX|S_NONE,apollo|msheet},
++  "fnegn",    {D_,XF},     {{SEA,PVD},        {0xfc00,0x100d},2|L|S_NONE,apollo|msheet},
++  "fnegn",    {D_,XF},     {{SEA,PVD},        {0xfc00,0x102d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fnegn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x100d},2|L|S_NONE,apollo|msheet},
++  "fnegn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x102d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fnegn",    {FA,XF},     {{SEA,PVD},        {0xfc00,0x104d},2|FD|S_NONE,apollo|msheet},
+   "fsabs",    {D_,F_},      {{SEA,FPN},        {0xf200,0x4058},2|SBWL|S_FP,m68040up|mcffpu},
+   "fsabs",    {D_,F_},      {{SEA,FPN},        {0xf200,0x4058},2|SBWL|FD|S_FP,apollo},
+   "fsabs",    {CF,F_},      {{SEA,FPN},        {0xf200,0x4058},2|CFANY|S_FP,mcffpu},
+@@ -525,6 +569,12 @@
+   "facos",    {FA,F_},      {{SEA,FPN},        {0xf000,0x401c},2|ANY|S_FP,mfloat},
+   "facos",    {F_,F_},      {{FPM,FPN},        {0xf000,0x001c},2|FX|S_NONE,mfloat},
+   "facos",    {F_},         {{FPS},            {0xf000,0x001c},2|FX|S_NONE,mfloat},
++  "fadd",     {XF,XF,XF},  {{PVA,PVB,PVD},    {0xfc00,0x00e8},2|FX|S_NONE,apollo|msheet},
++  "fadd",     {D_,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0008},2|L|S_NONE,apollo|msheet},
++  "fadd",     {D_,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0028},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fadd",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0008},2|L|S_NONE,apollo|msheet},
++  "fadd",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0028},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fadd",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0048},2|FD|S_NONE,apollo|msheet},
+   "fadd",     {D_,F_},      {{SEA,FPN},        {0xf000,0x4022},2|SBWL|S_FP,mfloat|mcffpu},
+   "fadd",     {D_,F_},      {{SEA,FPN},        {0xf200,0x4022},2|SBWL|FD|S_FP,apollo},
+   "fadd",     {CF,F_},      {{SEA,FPN},        {0xf200,0x4022},2|CFANY|S_FP,mcffpu},
+@@ -650,6 +700,13 @@
+   "fbngt",    {BR},         {{DBR},            {0xf09d,0},1|WL|S_WL6,mfloat|mcffpu},
+   "fbsne",    {BR},         {{DBR},            {0xf09e,0},1|WL|S_WL6,mfloat|mcffpu},
+   "fbst",     {BR},         {{DBR},            {0xf09f,0},1|WL|S_WL6,mfloat|mcffpu},
++  "fcmp",     {XH,XF},     {{PVA,PVD},        {0xfc00,0x30ed},2|FX|S_NONE,apollo|msheet},
++  "fcmp",     {XF,XH},     {{PVA,PVD},        {0xfc00,0x30ed},2|FX|S_NONE,apollo|msheet},
++  "fcmp",     {D_,XH},     {{SEA,PVD},        {0xfc00,0x300d},2|L|S_NONE,apollo|msheet},
++  "fcmp",     {D_,XH},     {{SEA,PVD},        {0xfc00,0x302d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fcmp",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x300d},2|L|S_NONE,apollo|msheet},
++  "fcmp",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x302d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fcmp",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x304d},2|FD|S_NONE,apollo|msheet},
+   "fcmp",     {D_,F_},      {{SEA,FPN},        {0xf000,0x4038},2|SBWL|S_FP,mfloat|mcffpu},
+   "fcmp",     {D_,F_},      {{SEA,FPN},        {0xf200,0x4038},2|SBWL|FD|S_FP,apollo},
+   "fcmp",     {CF,F_},      {{SEA,FPN},        {0xf200,0x4038},2|CFANY|S_FP,mcffpu},
+@@ -739,6 +796,12 @@
+   "fdbsne",   {D_,DB},      {{RLO,DBR},        {0xf248,0x001e},2|L|S_NONE,apollo},
+   "fdbst",    {D_,DB},      {{RLO,DBR},        {0xf048,0x001f},2|W|S_NONE,mfloat},
+   "fdbst",    {D_,DB},      {{RLO,DBR},        {0xf248,0x001f},2|L|S_NONE,apollo},
++  "fdiv",     {XF,XF,XF},  {{PVA,PVB,PVD},    {0xfc00,0x00ec},2|FX|S_NONE,apollo|msheet},
++  "fdiv",     {D_,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x000c},2|L|S_NONE,apollo|msheet},
++  "fdiv",     {D_,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x002c},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fdiv",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x000c},2|L|S_NONE,apollo|msheet},
++  "fdiv",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x002c},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fdiv",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x004c},2|FD|S_NONE,apollo|msheet},
+   "fdiv",     {D_,F_},      {{SEA,FPN},        {0xf000,0x4020},2|SBWL|S_FP,mfloat|mcffpu},
+   "fdiv",     {D_,F_},      {{SEA,FPN},        {0xf200,0x4020},2|SBWL|FD|S_FP,apollo},
+   "fdiv",     {CF,F_},      {{SEA,FPN},        {0xf200,0x4020},2|CFANY|S_FP,mcffpu},
+@@ -837,6 +900,13 @@
+   "fgetman",  {FA,F_},      {{SEA,FPN},        {0xf000,0x401f},2|ANY|S_FP,mfloat},
+   "fgetman",  {F_,F_},      {{FPM,FPN},        {0xf000,0x001f},2|FX|S_NONE,mfloat},
+   "fgetman",  {F_},         {{FPS},            {0xf000,0x001f},2|FX|S_NONE,mfloat},
++  "fint",     {XH,XF},     {{PVA,PVD},        {0xfc00,0x50ed},2|FX|S_NONE,apollo|msheet},
++  "fint",     {XF,XH},     {{PVA,PVD},        {0xfc00,0x50ed},2|FX|S_NONE,apollo|msheet},
++  "fint",     {D_,XH},     {{SEA,PVD},        {0xfc00,0x500d},2|L|S_NONE,apollo|msheet},
++  "fint",     {D_,XH},     {{SEA,PVD},        {0xfc00,0x502d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fint",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x500d},2|L|S_NONE,apollo|msheet},
++  "fint",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x502d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fint",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x504d},2|FD|S_NONE,apollo|msheet},
+   "fint",     {D_,F_},      {{SEA,FPN},        {0xf000,0x4001},2|SBWL|S_FP,mfloat|mcffpu},
+   "fint",     {D_,F_},      {{SEA,FPN},        {0xf200,0x4001},2|SBWL|FD|S_FP,apollo},
+   "fint",     {CF,F_},      {{SEA,FPN},        {0xf200,0x4001},2|CFANY|S_FP,mcffpu},
+@@ -853,6 +923,13 @@
+   "fint",     {FA,VX},      {{SEA,FPN},        {0xf200,0x4001},3|ANY|S_FP,apollo|mbanked},
+   "fint",     {F_,VX},      {{FPM,FPN},        {0xf200,0x0001},3|FX|S_NONE,apollo|mbanked},
+   "fint",     {VX},         {{FPS},            {0xf200,0x0001},3|FX|S_NONE,apollo|mbanked},
++  "fintrz",   {XH,XF},     {{PVA,PVD},        {0xfc00,0x60ed},2|FX|S_NONE,apollo|msheet},
++  "fintrz",   {XF,XH},     {{PVA,PVD},        {0xfc00,0x60ed},2|FX|S_NONE,apollo|msheet},
++  "fintrz",   {D_,XH},     {{SEA,PVD},        {0xfc00,0x600d},2|L|S_NONE,apollo|msheet},
++  "fintrz",   {D_,XH},     {{SEA,PVD},        {0xfc00,0x602d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fintrz",   {FA,XH},     {{SEA,PVD},        {0xfc00,0x600d},2|L|S_NONE,apollo|msheet},
++  "fintrz",   {FA,XH},     {{SEA,PVD},        {0xfc00,0x602d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fintrz",   {FA,XH},     {{SEA,PVD},        {0xfc00,0x604d},2|FD|S_NONE,apollo|msheet},
+   "fintrz",   {D_,F_},      {{SEA,FPN},        {0xf000,0x4003},2|SBWL|S_FP,mfloat|mcffpu},
+   "fintrz",   {D_,F_},      {{SEA,FPN},        {0xf200,0x4003},2|SBWL|FD|S_FP,apollo},
+   "fintrz",   {CF,F_},      {{SEA,FPN},        {0xf200,0x4003},2|CFANY|S_FP,mcffpu},
+@@ -1027,6 +1104,12 @@
+   "fmovm",    {D_,FR},      {{SEA,FPM},        {0xf000,0x8000},2|L|S_NONE,mgas|mfloat},
+   "fmovm",    {A_,FPIAR},   {{SEA,FPM},        {0xf000,0x8000},2|L|S_NONE,mgas|mfloat},
+   "fmovm",    {MA,FS},      {{SEA,F13},        {0xf000,0x8000},2|L|S_NONE,mgas|mfloat},
++  "fmul",     {XF,XF,XF},  {{PVA,PVB,PVD},    {0xfc00,0x00eb},2|FX|S_NONE,apollo|msheet},
++  "fmul",     {D_,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x000b},2|L|S_NONE,apollo|msheet},
++  "fmul",     {D_,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x002b},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fmul",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x000b},2|L|S_NONE,apollo|msheet},
++  "fmul",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x002b},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fmul",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x004b},2|FD|S_NONE,apollo|msheet},
+   "fmul",     {D_,F_},      {{SEA,FPN},        {0xf000,0x4023},2|SBWL|S_FP,mfloat|mcffpu},
+   "fmul",     {D_,F_},      {{SEA,FPN},        {0xf200,0x4023},2|SBWL|FD|S_FP,apollo},
+   "fmul",     {CF,F_},      {{SEA,FPN},        {0xf200,0x4023},2|CFANY|S_FP,mcffpu},
+@@ -1105,6 +1188,13 @@
+   "fdmul",    {FA,VX,OF_},  {{SEA,FPN,NOP},    {0xf200,0x4067},3|ANY|S_FP,apollo|mbanked},
+   "fdmul",    {VX,VX,OF_},  {{FPM,FPN,NOP},    {0xf200,0x0067},3|FX|S_NONE,apollo|mbanked},
+   "fdmul",    {VX,VX,OF_},  {{SEA,FPN,NOP},    {0xf200,0x4067},3|SBWL|FD|S_FP,apollo|mbanked},
++  "fneg",     {XH,XF},     {{PVA,PVD},        {0xfc00,0x10ed},2|FX|S_NONE,apollo|msheet},
++  "fneg",     {XF,XH},     {{PVA,PVD},        {0xfc00,0x10ed},2|FX|S_NONE,apollo|msheet},
++  "fneg",     {D_,XH},     {{SEA,PVD},        {0xfc00,0x100d},2|L|S_NONE,apollo|msheet},
++  "fneg",     {D_,XH},     {{SEA,PVD},        {0xfc00,0x102d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fneg",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x100d},2|L|S_NONE,apollo|msheet},
++  "fneg",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x102d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fneg",     {FA,XH},     {{SEA,PVD},        {0xfc00,0x104d},2|FD|S_NONE,apollo|msheet},
+   "fneg",     {D_,F_},      {{SEA,FPN},        {0xf000,0x401a},2|SBWL|S_FP,mfloat|mcffpu},
+   "fneg",     {D_,F_},      {{SEA,FPN},        {0xf200,0x401a},2|SBWL|FD|S_FP,apollo},
+   "fneg",     {CF,F_},      {{SEA,FPN},        {0xf200,0x401a},2|CFANY|S_FP,mcffpu},
+@@ -1174,6 +1264,18 @@
+   "fsole",    {AD},         {{SEA},            {0xf040,0x0005},2|B|S_NONE,mfloat},
+   "fsogl",    {AD},         {{SEA},            {0xf040,0x0006},2|B|S_NONE,mfloat},
+   "fsor",     {AD},         {{SEA},            {0xf040,0x0007},2|B|S_NONE,mfloat},
++  "fsqrtn",   {XF,XF},     {{PVA,PVD},        {0xfc00,0x00ed},2|FX|S_NONE,apollo|msheet},
++  "fsqrtn",   {D_,XF},     {{SEA,PVD},        {0xfc00,0x000d},2|L|S_NONE,apollo|msheet},
++  "fsqrtn",   {D_,XF},     {{SEA,PVD},        {0xfc00,0x002d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fsqrtn",   {FA,XF},     {{SEA,PVD},        {0xfc00,0x000d},2|L|S_NONE,apollo|msheet},
++  "fsqrtn",   {FA,XF},     {{SEA,PVD},        {0xfc00,0x002d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fsqrtn",   {FA,XF},     {{SEA,PVD},        {0xfc00,0x004d},2|FD|S_NONE,apollo|msheet},
++  "fstore",   {XF,D_},     {{PVB,SEA},        {0xfc00,0x0002},2|L|S_NONE,apollo|msheet},
++  "fstore",   {XF,D_},     {{PVB,SEA},        {0xfc00,0x0022},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fstore",   {XF,AM},     {{PVB,SEA},        {0xfc00,0x0002},2|L|S_NONE,apollo|msheet},
++  "fstore",   {XF,AM},     {{PVB,SEA},        {0xfc00,0x0022},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fstore",   {XF,AM},     {{PVB,SEA},        {0xfc00,0x0042},2|FD|S_NONE,apollo|msheet},
++  "fstorem",  {XG,AM},     {{PVL,SEA},        {0xfc00,0x0046},2|FD|S_NONE,apollo|msheet},
+   "fsun",     {AD},         {{SEA},            {0xf040,0x0008},2|B|S_NONE,mfloat},
+   "fsueq",    {AD},         {{SEA},            {0xf040,0x0009},2|B|S_NONE,mfloat},
+   "fsugt",    {AD},         {{SEA},            {0xf040,0x000a},2|B|S_NONE,mfloat},
+@@ -1260,6 +1362,13 @@
+   "fsinh",    {FA,F_},      {{SEA,FPN},        {0xf000,0x4002},2|ANY|S_FP,mfloat},
+   "fsinh",    {F_,F_},      {{FPM,FPN},        {0xf000,0x0002},2|FX|S_NONE,mfloat},
+   "fsinh",    {F_},         {{FPS},            {0xf000,0x0002},2|FX|S_NONE,mfloat},
++  "fsqrt",    {XH,XF},     {{PVA,PVD},        {0xfc00,0x00ed},2|FX|S_NONE,apollo|msheet},
++  "fsqrt",    {XF,XH},     {{PVA,PVD},        {0xfc00,0x00ed},2|FX|S_NONE,apollo|msheet},
++  "fsqrt",    {D_,XH},     {{SEA,PVD},        {0xfc00,0x000d},2|L|S_NONE,apollo|msheet},
++  "fsqrt",    {D_,XH},     {{SEA,PVD},        {0xfc00,0x002d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fsqrt",    {FA,XH},     {{SEA,PVD},        {0xfc00,0x000d},2|L|S_NONE,apollo|msheet},
++  "fsqrt",    {FA,XH},     {{SEA,PVD},        {0xfc00,0x002d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fsqrt",    {FA,XH},     {{SEA,PVD},        {0xfc00,0x004d},2|FD|S_NONE,apollo|msheet},
+   "fsqrt",    {D_,F_},      {{SEA,FPN},        {0xf000,0x4004},2|SBWL|S_FP,mfloat|mcffpu},
+   "fsqrt",    {D_,F_},      {{SEA,FPN},        {0xf200,0x4004},2|SBWL|FD|S_FP,apollo},
+   "fsqrt",    {CF,F_},      {{SEA,FPN},        {0xf200,0x4004},2|CFANY|S_FP,mcffpu},
+@@ -1309,6 +1418,12 @@
+   "fdsqrt",   {FA,VX},      {{SEA,FPN},        {0xf200,0x4045},3|ANY|S_FP,apollo|mbanked},
+   "fdsqrt",   {VX},         {{FPS},            {0xf200,0x0045},3|FX|S_NONE,apollo|mbanked},
+   "fstorei",  {VX,VX},      {{FPN,SEA},        {0xf200,0x6000},3|SBWL|FD|S_FP,apollo|mbanked},
++  "fsub",     {XF,XF,XF},  {{PVA,PVB,PVD},    {0xfc00,0x00e9},2|FX|S_NONE,apollo|msheet},
++  "fsub",     {D_,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0009},2|L|S_NONE,apollo|msheet},
++  "fsub",     {D_,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0029},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fsub",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0009},2|L|S_NONE,apollo|msheet},
++  "fsub",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0029},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "fsub",     {FA,XF,XF},  {{SEA,PVB,PVD},    {0xfc00,0x0049},2|FD|S_NONE,apollo|msheet},
+   "fsub",     {D_,F_},      {{SEA,FPN},        {0xf000,0x4028},2|SBWL|S_FP,mfloat|mcffpu},
+   "fsub",     {D_,F_},      {{SEA,FPN},        {0xf200,0x4028},2|SBWL|FD|S_FP,apollo},
+   "fsub",     {CF,F_},      {{SEA,FPN},        {0xf200,0x4028},2|CFANY|S_FP,mcffpu},
+@@ -1464,6 +1579,7 @@
+   "ftrapsne", {0},          {{0},              {0xf07c,0x001e},2|UNS|S_NONE,mfloat},
+   "ftrapst",  {IM},         {{NEA},            {0xf078,0x001f},2|WL|S_TRAP,mfloat},
+   "ftrapst",  {0},          {{0},              {0xf07c,0x001f},2|UNS|S_NONE,mfloat},
++  "ftst",     {XH},        {{PVA},            {0xfc00,0x40ed},2|FX|S_NONE,apollo|msheet},
+   "ftst",     {D_},         {{SEA},            {0xf000,0x403a},2|SBWL|S_FP,mfloat|mcffpu},
+   "ftst",     {CF},         {{SEA},            {0xf200,0x403a},2|CFANY|S_FP,mcffpu},
+   "ftst",     {FA},         {{SEA},            {0xf000,0x403a},2|ANY|S_FP,mfloat},
+@@ -1471,6 +1587,12 @@
+   "ftst",     {F_},         {{FPM},            {0xf200,0x003a},2|FD|S_NONE,mcffpu},
+   "ftst",     {VX},         {{FPM},            {0xf200,0x003a},3|FX|S_NONE,apollo|mbanked},
+   "ftst",     {VX},         {{SEA},            {0xf200,0x403a},3|SBWL|FD|S_FP,apollo|mbanked},
++  "ftstn",    {XF},        {{PVA},            {0xfc00,0x40ed},2|FX|S_NONE,apollo|msheet},
++  "ftstn",    {D_},        {{SEA},            {0xfc00,0x400d},2|L|S_NONE,apollo|msheet},
++  "ftstn",    {D_},        {{SEA},            {0xfc00,0x402d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "ftstn",    {FA},        {{SEA},            {0xfc00,0x400d},2|L|S_NONE,apollo|msheet},
++  "ftstn",    {FA},        {{SEA},            {0xfc00,0x402d},2|SIZE_SINGLE|S_NONE,apollo|msheet},
++  "ftstn",    {FA},        {{SEA},            {0xfc00,0x404d},2|FD|S_NONE,apollo|msheet},
+   "ftwotox",  {D_,F_},      {{SEA,FPN},        {0xf000,0x4011},2|SBWL|S_FP,mfloat},
+   "ftwotox",  {D_,F_},      {{SEA,FPN},        {0xf200,0x4011},2|SBWL|FD|S_FP,apollo},
+   "ftwotox",  {FA,F_},      {{SEA,FPN},        {0xf000,0x4011},2|ANY|S_FP,mfloat},
+--- vasm/cpus/m68k/operands.h
++++ vasm/cpus/m68k/operands.h
+@@ -71,12 +71,12 @@
+   _CCR,_SR,_USP,_CACHES,_ACC,_MACSR,_MASK,_CTRL,_ACCX,_AEXT,
+   _VAL,_FC,_RP_030,_RP_851,_TC,_AC,_M1_B,_BAC,_BAD,_PSR,_PCSR,
+   _TT,SH,VX,VXR2,VXR4,OVX,VXBF,TX,
+-  V1,VP,VL,VE,XD,XL,XA,XR,XS,XC,VM,VS
++  V1,VP,VL,VE,XD,XL,XA,XR,XS,XC,VM,VS,XF,XH,XG
+ };
+ 
+ /* kinds of OTF_APREG operands, in optype.first */
+ enum {
+-  AR_V,AR_VPAIR,AR_VLIST,AR_VMEM,AR_D,AR_DLIST,AR_ALIST,AR_RPAIR,AR_DSHIFT,AR_ACC
++  AR_V,AR_VPAIR,AR_VLIST,AR_VMEM,AR_D,AR_DLIST,AR_ALIST,AR_RPAIR,AR_DSHIFT,AR_ACC,AR_F,AR_FHIGH,AR_FLIST
+ };
+ 
+ struct optype optypes[] = {
+@@ -389,7 +389,13 @@
+ /* VM (Apollo) memory operand of a vector instruction: modes 2-6 */
+   _(0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0),0,0,0,
+ /* VS (Apollo) memory source of VMOVE8 and VMOVE16: (An) to d16(An) and abs.L */
+-  _(0,0,1,1,1,1,0,0,1,0,0,0,0,0,0,0),0,0,0
++  _(0,0,1,1,1,1,0,0,1,0,0,0,0,0,0,0),0,0,0,
++/* XF (Apollo) FPU register FP0-FP31 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_F,0,
++/* XH (Apollo) FPU register FP8-FP31 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_FHIGH,0,
++/* XG (Apollo) FPn or FPn-FPm, FP0-FP31 */
++  _(0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0),OTF_NOSIZE|OTF_APREG,AR_FLIST,0
+ };
+ 
+ #undef _

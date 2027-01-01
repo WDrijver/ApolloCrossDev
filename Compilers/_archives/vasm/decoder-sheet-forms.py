@@ -4,7 +4,7 @@ The words come from the bit patterns of the sheet (AKB core/cpu-68080/decoder/*.
    python3 decoder-sheet-forms.py <ApolloKnowledgeBase checkout> > decoder-sheet-forms.txt"""
 import re,subprocess,sys
 akb=sys.argv[1]; P={}
-for f in ('ammx','int-0','int-4'):
+for f in ('ammx','int-0','int-4','3dnow'):
     t=subprocess.run(['git','-C',akb,'show','origin/main:core/cpu-68080/decoder/%s.md'%f],capture_output=True,text=True,check=True).stdout
     for l in t.split('\n'):
         c=[x.strip() for x in l.split('|')]
@@ -22,7 +22,7 @@ def bits(pat):
         m=re.match(r'((?:Count Repeat|Mask Dn|[A-Za-z]+(?:-[A-Za-z]+)?|<<>>|<<))\((\d+)\)',rest)
         if m: out+=[(m[1],k) for k in range(int(m[2])-1,-1,-1)]; i+=m.end(); continue
         # letters before a field in the same group, such as 1AA or 'BD'
-        m=re.match(r'([01ABDCLw])',rest); assert m,(pat,rest); out.append((m[1],None)); i+=1
+        m=re.match(r'([01ABDCFLRw])',rest); assert m,(pat,rest); out.append((m[1],None)); i+=1
     assert len(out)==16,(pat,len(out),out); return out
 def enc(key,f1,f2,w1=None,w2=None):
     p1,p2,st=P[key]; assert st=='yes',(key,st); r=[]
@@ -103,4 +103,39 @@ for k in [k for k in P if k.startswith('M') and '32*32 => 64' in k and 'AC' in k
         for A,B in (((0,1),(1,0)) if two else ((0,0),(1,1))):
             w=0x0020|{'maac':0,'msac':0xc00,'masac':0x400,'mssac':0xc00,'maaac':0}[n]|(b&7)<<12|a<<8|(b>>3)<<6|B<<4|sh<<2|A
             t('%s.l %s,%s%s,acc%d%s'%(n,s,dn(b),{0:'',1:'<<',3:'>>'}[sh],A,',acc%d'%B if two else ''),[0x4c00|e,w]+x,k)
+# FPU with FP0-FP31 (the sheet's NEWFPU tab): R, FF = 1, 11 register; 0, 00 long; 0, 01 single; 0, 10 double in memory
+SZ={'.l':0,'.s':1,'.d':2}
+FI={'.l':('#5',[0,5]),'.s':('#1.5',[0x3fc0,0]),'.d':('#1.5',[0x3ff8,0,0,0])}
+FM=MEM+[('$1234.w',0x38,[0x1234]),('$12345678',0x39,[0x1234,0x5678]),('(*+12,pc,d0.l)',0x3b,[0x0808])]
+def fpu(key,ea,b=0,d=0,a=0,r=0,ff=0):
+    return enc(key,{'A':a,'B':b>>4,'D':d>>4,'EA':ea},{'Reg-B':(d if key.startswith('FCMP') else b)&15,'Reg-Dest':(b if key.startswith('Fload') else d)&15,'Count Repeat':d&15,'R':r,'F':ff})
+def forms(n,key,three=0,fixed=None,low=1):
+    """every kind of first operand; low = 0: only forms with one of FP8-FP31"""
+    k=0
+    def regs(hi):
+        nonlocal k; k+=1
+        b,d=VR[(k*2+1)%9],VR[(k*4+3)%9]
+        if hi and not low and d<8: d+=8
+        if fixed: return '',0,0
+        if key.startswith('Fload'): return ',fp%d'%d,d,0
+        return (',fp%d,fp%d'%(b,d) if three else ',fp%d'%d),b if three else 0,d
+    for v in VR:
+        t_,b,d=regs(v<8); t('%s fp%d%s'%(n,v,t_),fpu(key,v&15,b,d,v>>4,1,3),key)
+    for z in '.l','.s':
+        for v in 0,7: t_,b,d=regs(1); t('%s%s d%d%s'%(n,z,v,t_),fpu(key,v,b,d,0,0,SZ[z]),key)
+    for z in SZ:
+        for s,e,x in FM+[(FI[z][0],0x3c,FI[z][1])]: t_,b,d=regs(1); t('%s%s %s%s'%(n,z,s,t_),fpu(key,e,b,d,0,0,SZ[z])+x,key)
+for n in ('fadd','fsub','fmul','fdiv'): forms(n,n.upper()+' (ea),FB,FD',1)
+for n,o in (('fsqrt','FD'),('fneg','FD'),('fabs','FD'),('fcmp','FB'),('fint','FB'),('fintrz','FB')):
+    forms(n+'n','%s (ea),%s'%(n.upper(),o)); forms(n,'%s (ea),%s'%(n.upper(),o),low=0)
+forms('ftstn','FTST (ea)',fixed=1)
+forms('fload','Fload')
+for z in SZ:
+    for i,(s,e,x) in enumerate([(s,e,x) for s,e,x in FM if 'pc' not in s]+([('d0',0,[]),('d7',7,[])] if z!='.d' else [])):
+        b=VR[(i*4+3)%9]; t('fstore%s fp%d,%s'%(z,b,s),fpu('Fstore',e,b,ff=SZ[z])+x,'Fstore')
+for s,e,x in FM:
+    for f,l in ((0,0),(1,3),(7,8),(0,31),(18,20),(31,31)):
+        r_='fp%d'%f+('-fp%d'%l if l>f else '')
+        t('floadm.d %s,%s'%(s,r_),fpu('FloadM',e,f,l-f,ff=2)+x,'FloadM')
+        if 'pc' not in s: t('fstorem.d %s,%s'%(r_,s),fpu('FstoreM',e,f,l-f,ff=2)+x,'FstoreM')
 for s,w,k in out: print('%-44s %-34s ; %s'%(s,w,k))

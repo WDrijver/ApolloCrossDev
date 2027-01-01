@@ -1216,3 +1216,838 @@ maaac.l (-8,a5),e15,acc0,acc1                4c2d 70b0 fff8                     
 maaac.l (-8,a5),e15,acc1,acc0                4c2d 70a1 fff8                     ; MAAAC.L 32*32 => 64
 maaac.l (4,a1,d2.l*2),d1<<,acc0,acc1         4c31 1034 2a04                     ; MAAAC.L 32*32 => 64
 maaac.l (4,a1,d2.l*2),d1<<,acc1,acc0         4c31 1025 2a04                     ; MAAAC.L 32*32 => 64
+fadd fp0,fp8,fp24                            fc40 88e8                          ; FADD (ea),FB,FD
+fadd fp1,fp16,fp7                            fc81 07e8                          ; FADD (ea),FB,FD
+fadd fp7,fp24,fp23                           fcc7 87e8                          ; FADD (ea),FB,FD
+fadd fp8,fp0,fp1                             fc08 01e8                          ; FADD (ea),FB,FD
+fadd fp15,fp7,fp16                           fc4f 70e8                          ; FADD (ea),FB,FD
+fadd fp16,fp15,fp0                           fd00 f0e8                          ; FADD (ea),FB,FD
+fadd fp23,fp23,fp15                          fd87 7fe8                          ; FADD (ea),FB,FD
+fadd fp24,fp31,fp31                          fdc8 ffe8                          ; FADD (ea),FB,FD
+fadd fp31,fp1,fp8                            fd0f 18e8                          ; FADD (ea),FB,FD
+fadd.l d0,fp8,fp24                           fc40 8808                          ; FADD (ea),FB,FD
+fadd.l d7,fp16,fp7                           fc87 0708                          ; FADD (ea),FB,FD
+fadd.s d0,fp24,fp23                          fcc0 8728                          ; FADD (ea),FB,FD
+fadd.s d7,fp0,fp1                            fc07 0128                          ; FADD (ea),FB,FD
+fadd.l (a2),fp7,fp16                         fc52 7008                          ; FADD (ea),FB,FD
+fadd.l (a3)+,fp15,fp0                        fc1b f008                          ; FADD (ea),FB,FD
+fadd.l -(a7),fp23,fp15                       fca7 7f08                          ; FADD (ea),FB,FD
+fadd.l (-8,a5),fp31,fp31                     fced ff08 fff8                     ; FADD (ea),FB,FD
+fadd.l (4,a1,d2.l*2),fp1,fp8                 fc31 1808 2a04                     ; FADD (ea),FB,FD
+fadd.l $1234.w,fp8,fp24                      fc78 8808 1234                     ; FADD (ea),FB,FD
+fadd.l $12345678,fp16,fp7                    fcb9 0708 1234 5678                ; FADD (ea),FB,FD
+fadd.l (*+12,pc,d0.l),fp24,fp23              fcfb 8708 0808                     ; FADD (ea),FB,FD
+fadd.l #5,fp0,fp1                            fc3c 0108 0000 0005                ; FADD (ea),FB,FD
+fadd.s (a2),fp7,fp16                         fc52 7028                          ; FADD (ea),FB,FD
+fadd.s (a3)+,fp15,fp0                        fc1b f028                          ; FADD (ea),FB,FD
+fadd.s -(a7),fp23,fp15                       fca7 7f28                          ; FADD (ea),FB,FD
+fadd.s (-8,a5),fp31,fp31                     fced ff28 fff8                     ; FADD (ea),FB,FD
+fadd.s (4,a1,d2.l*2),fp1,fp8                 fc31 1828 2a04                     ; FADD (ea),FB,FD
+fadd.s $1234.w,fp8,fp24                      fc78 8828 1234                     ; FADD (ea),FB,FD
+fadd.s $12345678,fp16,fp7                    fcb9 0728 1234 5678                ; FADD (ea),FB,FD
+fadd.s (*+12,pc,d0.l),fp24,fp23              fcfb 8728 0808                     ; FADD (ea),FB,FD
+fadd.s #1.5,fp0,fp1                          fc3c 0128 3fc0 0000                ; FADD (ea),FB,FD
+fadd.d (a2),fp7,fp16                         fc52 7048                          ; FADD (ea),FB,FD
+fadd.d (a3)+,fp15,fp0                        fc1b f048                          ; FADD (ea),FB,FD
+fadd.d -(a7),fp23,fp15                       fca7 7f48                          ; FADD (ea),FB,FD
+fadd.d (-8,a5),fp31,fp31                     fced ff48 fff8                     ; FADD (ea),FB,FD
+fadd.d (4,a1,d2.l*2),fp1,fp8                 fc31 1848 2a04                     ; FADD (ea),FB,FD
+fadd.d $1234.w,fp8,fp24                      fc78 8848 1234                     ; FADD (ea),FB,FD
+fadd.d $12345678,fp16,fp7                    fcb9 0748 1234 5678                ; FADD (ea),FB,FD
+fadd.d (*+12,pc,d0.l),fp24,fp23              fcfb 8748 0808                     ; FADD (ea),FB,FD
+fadd.d #1.5,fp0,fp1                          fc3c 0148 3ff8 0000 0000 0000      ; FADD (ea),FB,FD
+fsub fp0,fp8,fp24                            fc40 88e9                          ; FSUB (ea),FB,FD
+fsub fp1,fp16,fp7                            fc81 07e9                          ; FSUB (ea),FB,FD
+fsub fp7,fp24,fp23                           fcc7 87e9                          ; FSUB (ea),FB,FD
+fsub fp8,fp0,fp1                             fc08 01e9                          ; FSUB (ea),FB,FD
+fsub fp15,fp7,fp16                           fc4f 70e9                          ; FSUB (ea),FB,FD
+fsub fp16,fp15,fp0                           fd00 f0e9                          ; FSUB (ea),FB,FD
+fsub fp23,fp23,fp15                          fd87 7fe9                          ; FSUB (ea),FB,FD
+fsub fp24,fp31,fp31                          fdc8 ffe9                          ; FSUB (ea),FB,FD
+fsub fp31,fp1,fp8                            fd0f 18e9                          ; FSUB (ea),FB,FD
+fsub.l d0,fp8,fp24                           fc40 8809                          ; FSUB (ea),FB,FD
+fsub.l d7,fp16,fp7                           fc87 0709                          ; FSUB (ea),FB,FD
+fsub.s d0,fp24,fp23                          fcc0 8729                          ; FSUB (ea),FB,FD
+fsub.s d7,fp0,fp1                            fc07 0129                          ; FSUB (ea),FB,FD
+fsub.l (a2),fp7,fp16                         fc52 7009                          ; FSUB (ea),FB,FD
+fsub.l (a3)+,fp15,fp0                        fc1b f009                          ; FSUB (ea),FB,FD
+fsub.l -(a7),fp23,fp15                       fca7 7f09                          ; FSUB (ea),FB,FD
+fsub.l (-8,a5),fp31,fp31                     fced ff09 fff8                     ; FSUB (ea),FB,FD
+fsub.l (4,a1,d2.l*2),fp1,fp8                 fc31 1809 2a04                     ; FSUB (ea),FB,FD
+fsub.l $1234.w,fp8,fp24                      fc78 8809 1234                     ; FSUB (ea),FB,FD
+fsub.l $12345678,fp16,fp7                    fcb9 0709 1234 5678                ; FSUB (ea),FB,FD
+fsub.l (*+12,pc,d0.l),fp24,fp23              fcfb 8709 0808                     ; FSUB (ea),FB,FD
+fsub.l #5,fp0,fp1                            fc3c 0109 0000 0005                ; FSUB (ea),FB,FD
+fsub.s (a2),fp7,fp16                         fc52 7029                          ; FSUB (ea),FB,FD
+fsub.s (a3)+,fp15,fp0                        fc1b f029                          ; FSUB (ea),FB,FD
+fsub.s -(a7),fp23,fp15                       fca7 7f29                          ; FSUB (ea),FB,FD
+fsub.s (-8,a5),fp31,fp31                     fced ff29 fff8                     ; FSUB (ea),FB,FD
+fsub.s (4,a1,d2.l*2),fp1,fp8                 fc31 1829 2a04                     ; FSUB (ea),FB,FD
+fsub.s $1234.w,fp8,fp24                      fc78 8829 1234                     ; FSUB (ea),FB,FD
+fsub.s $12345678,fp16,fp7                    fcb9 0729 1234 5678                ; FSUB (ea),FB,FD
+fsub.s (*+12,pc,d0.l),fp24,fp23              fcfb 8729 0808                     ; FSUB (ea),FB,FD
+fsub.s #1.5,fp0,fp1                          fc3c 0129 3fc0 0000                ; FSUB (ea),FB,FD
+fsub.d (a2),fp7,fp16                         fc52 7049                          ; FSUB (ea),FB,FD
+fsub.d (a3)+,fp15,fp0                        fc1b f049                          ; FSUB (ea),FB,FD
+fsub.d -(a7),fp23,fp15                       fca7 7f49                          ; FSUB (ea),FB,FD
+fsub.d (-8,a5),fp31,fp31                     fced ff49 fff8                     ; FSUB (ea),FB,FD
+fsub.d (4,a1,d2.l*2),fp1,fp8                 fc31 1849 2a04                     ; FSUB (ea),FB,FD
+fsub.d $1234.w,fp8,fp24                      fc78 8849 1234                     ; FSUB (ea),FB,FD
+fsub.d $12345678,fp16,fp7                    fcb9 0749 1234 5678                ; FSUB (ea),FB,FD
+fsub.d (*+12,pc,d0.l),fp24,fp23              fcfb 8749 0808                     ; FSUB (ea),FB,FD
+fsub.d #1.5,fp0,fp1                          fc3c 0149 3ff8 0000 0000 0000      ; FSUB (ea),FB,FD
+fmul fp0,fp8,fp24                            fc40 88eb                          ; FMUL (ea),FB,FD
+fmul fp1,fp16,fp7                            fc81 07eb                          ; FMUL (ea),FB,FD
+fmul fp7,fp24,fp23                           fcc7 87eb                          ; FMUL (ea),FB,FD
+fmul fp8,fp0,fp1                             fc08 01eb                          ; FMUL (ea),FB,FD
+fmul fp15,fp7,fp16                           fc4f 70eb                          ; FMUL (ea),FB,FD
+fmul fp16,fp15,fp0                           fd00 f0eb                          ; FMUL (ea),FB,FD
+fmul fp23,fp23,fp15                          fd87 7feb                          ; FMUL (ea),FB,FD
+fmul fp24,fp31,fp31                          fdc8 ffeb                          ; FMUL (ea),FB,FD
+fmul fp31,fp1,fp8                            fd0f 18eb                          ; FMUL (ea),FB,FD
+fmul.l d0,fp8,fp24                           fc40 880b                          ; FMUL (ea),FB,FD
+fmul.l d7,fp16,fp7                           fc87 070b                          ; FMUL (ea),FB,FD
+fmul.s d0,fp24,fp23                          fcc0 872b                          ; FMUL (ea),FB,FD
+fmul.s d7,fp0,fp1                            fc07 012b                          ; FMUL (ea),FB,FD
+fmul.l (a2),fp7,fp16                         fc52 700b                          ; FMUL (ea),FB,FD
+fmul.l (a3)+,fp15,fp0                        fc1b f00b                          ; FMUL (ea),FB,FD
+fmul.l -(a7),fp23,fp15                       fca7 7f0b                          ; FMUL (ea),FB,FD
+fmul.l (-8,a5),fp31,fp31                     fced ff0b fff8                     ; FMUL (ea),FB,FD
+fmul.l (4,a1,d2.l*2),fp1,fp8                 fc31 180b 2a04                     ; FMUL (ea),FB,FD
+fmul.l $1234.w,fp8,fp24                      fc78 880b 1234                     ; FMUL (ea),FB,FD
+fmul.l $12345678,fp16,fp7                    fcb9 070b 1234 5678                ; FMUL (ea),FB,FD
+fmul.l (*+12,pc,d0.l),fp24,fp23              fcfb 870b 0808                     ; FMUL (ea),FB,FD
+fmul.l #5,fp0,fp1                            fc3c 010b 0000 0005                ; FMUL (ea),FB,FD
+fmul.s (a2),fp7,fp16                         fc52 702b                          ; FMUL (ea),FB,FD
+fmul.s (a3)+,fp15,fp0                        fc1b f02b                          ; FMUL (ea),FB,FD
+fmul.s -(a7),fp23,fp15                       fca7 7f2b                          ; FMUL (ea),FB,FD
+fmul.s (-8,a5),fp31,fp31                     fced ff2b fff8                     ; FMUL (ea),FB,FD
+fmul.s (4,a1,d2.l*2),fp1,fp8                 fc31 182b 2a04                     ; FMUL (ea),FB,FD
+fmul.s $1234.w,fp8,fp24                      fc78 882b 1234                     ; FMUL (ea),FB,FD
+fmul.s $12345678,fp16,fp7                    fcb9 072b 1234 5678                ; FMUL (ea),FB,FD
+fmul.s (*+12,pc,d0.l),fp24,fp23              fcfb 872b 0808                     ; FMUL (ea),FB,FD
+fmul.s #1.5,fp0,fp1                          fc3c 012b 3fc0 0000                ; FMUL (ea),FB,FD
+fmul.d (a2),fp7,fp16                         fc52 704b                          ; FMUL (ea),FB,FD
+fmul.d (a3)+,fp15,fp0                        fc1b f04b                          ; FMUL (ea),FB,FD
+fmul.d -(a7),fp23,fp15                       fca7 7f4b                          ; FMUL (ea),FB,FD
+fmul.d (-8,a5),fp31,fp31                     fced ff4b fff8                     ; FMUL (ea),FB,FD
+fmul.d (4,a1,d2.l*2),fp1,fp8                 fc31 184b 2a04                     ; FMUL (ea),FB,FD
+fmul.d $1234.w,fp8,fp24                      fc78 884b 1234                     ; FMUL (ea),FB,FD
+fmul.d $12345678,fp16,fp7                    fcb9 074b 1234 5678                ; FMUL (ea),FB,FD
+fmul.d (*+12,pc,d0.l),fp24,fp23              fcfb 874b 0808                     ; FMUL (ea),FB,FD
+fmul.d #1.5,fp0,fp1                          fc3c 014b 3ff8 0000 0000 0000      ; FMUL (ea),FB,FD
+fdiv fp0,fp8,fp24                            fc40 88ec                          ; FDIV (ea),FB,FD
+fdiv fp1,fp16,fp7                            fc81 07ec                          ; FDIV (ea),FB,FD
+fdiv fp7,fp24,fp23                           fcc7 87ec                          ; FDIV (ea),FB,FD
+fdiv fp8,fp0,fp1                             fc08 01ec                          ; FDIV (ea),FB,FD
+fdiv fp15,fp7,fp16                           fc4f 70ec                          ; FDIV (ea),FB,FD
+fdiv fp16,fp15,fp0                           fd00 f0ec                          ; FDIV (ea),FB,FD
+fdiv fp23,fp23,fp15                          fd87 7fec                          ; FDIV (ea),FB,FD
+fdiv fp24,fp31,fp31                          fdc8 ffec                          ; FDIV (ea),FB,FD
+fdiv fp31,fp1,fp8                            fd0f 18ec                          ; FDIV (ea),FB,FD
+fdiv.l d0,fp8,fp24                           fc40 880c                          ; FDIV (ea),FB,FD
+fdiv.l d7,fp16,fp7                           fc87 070c                          ; FDIV (ea),FB,FD
+fdiv.s d0,fp24,fp23                          fcc0 872c                          ; FDIV (ea),FB,FD
+fdiv.s d7,fp0,fp1                            fc07 012c                          ; FDIV (ea),FB,FD
+fdiv.l (a2),fp7,fp16                         fc52 700c                          ; FDIV (ea),FB,FD
+fdiv.l (a3)+,fp15,fp0                        fc1b f00c                          ; FDIV (ea),FB,FD
+fdiv.l -(a7),fp23,fp15                       fca7 7f0c                          ; FDIV (ea),FB,FD
+fdiv.l (-8,a5),fp31,fp31                     fced ff0c fff8                     ; FDIV (ea),FB,FD
+fdiv.l (4,a1,d2.l*2),fp1,fp8                 fc31 180c 2a04                     ; FDIV (ea),FB,FD
+fdiv.l $1234.w,fp8,fp24                      fc78 880c 1234                     ; FDIV (ea),FB,FD
+fdiv.l $12345678,fp16,fp7                    fcb9 070c 1234 5678                ; FDIV (ea),FB,FD
+fdiv.l (*+12,pc,d0.l),fp24,fp23              fcfb 870c 0808                     ; FDIV (ea),FB,FD
+fdiv.l #5,fp0,fp1                            fc3c 010c 0000 0005                ; FDIV (ea),FB,FD
+fdiv.s (a2),fp7,fp16                         fc52 702c                          ; FDIV (ea),FB,FD
+fdiv.s (a3)+,fp15,fp0                        fc1b f02c                          ; FDIV (ea),FB,FD
+fdiv.s -(a7),fp23,fp15                       fca7 7f2c                          ; FDIV (ea),FB,FD
+fdiv.s (-8,a5),fp31,fp31                     fced ff2c fff8                     ; FDIV (ea),FB,FD
+fdiv.s (4,a1,d2.l*2),fp1,fp8                 fc31 182c 2a04                     ; FDIV (ea),FB,FD
+fdiv.s $1234.w,fp8,fp24                      fc78 882c 1234                     ; FDIV (ea),FB,FD
+fdiv.s $12345678,fp16,fp7                    fcb9 072c 1234 5678                ; FDIV (ea),FB,FD
+fdiv.s (*+12,pc,d0.l),fp24,fp23              fcfb 872c 0808                     ; FDIV (ea),FB,FD
+fdiv.s #1.5,fp0,fp1                          fc3c 012c 3fc0 0000                ; FDIV (ea),FB,FD
+fdiv.d (a2),fp7,fp16                         fc52 704c                          ; FDIV (ea),FB,FD
+fdiv.d (a3)+,fp15,fp0                        fc1b f04c                          ; FDIV (ea),FB,FD
+fdiv.d -(a7),fp23,fp15                       fca7 7f4c                          ; FDIV (ea),FB,FD
+fdiv.d (-8,a5),fp31,fp31                     fced ff4c fff8                     ; FDIV (ea),FB,FD
+fdiv.d (4,a1,d2.l*2),fp1,fp8                 fc31 184c 2a04                     ; FDIV (ea),FB,FD
+fdiv.d $1234.w,fp8,fp24                      fc78 884c 1234                     ; FDIV (ea),FB,FD
+fdiv.d $12345678,fp16,fp7                    fcb9 074c 1234 5678                ; FDIV (ea),FB,FD
+fdiv.d (*+12,pc,d0.l),fp24,fp23              fcfb 874c 0808                     ; FDIV (ea),FB,FD
+fdiv.d #1.5,fp0,fp1                          fc3c 014c 3ff8 0000 0000 0000      ; FDIV (ea),FB,FD
+fsqrtn fp0,fp24                              fc40 08ed                          ; FSQRT (ea),FD
+fsqrtn fp1,fp7                               fc01 07ed                          ; FSQRT (ea),FD
+fsqrtn fp7,fp23                              fc47 07ed                          ; FSQRT (ea),FD
+fsqrtn fp8,fp1                               fc08 01ed                          ; FSQRT (ea),FD
+fsqrtn fp15,fp16                             fc4f 00ed                          ; FSQRT (ea),FD
+fsqrtn fp16,fp0                              fd00 00ed                          ; FSQRT (ea),FD
+fsqrtn fp23,fp15                             fd07 0fed                          ; FSQRT (ea),FD
+fsqrtn fp24,fp31                             fd48 0fed                          ; FSQRT (ea),FD
+fsqrtn fp31,fp8                              fd0f 08ed                          ; FSQRT (ea),FD
+fsqrtn.l d0,fp24                             fc40 080d                          ; FSQRT (ea),FD
+fsqrtn.l d7,fp7                              fc07 070d                          ; FSQRT (ea),FD
+fsqrtn.s d0,fp23                             fc40 072d                          ; FSQRT (ea),FD
+fsqrtn.s d7,fp1                              fc07 012d                          ; FSQRT (ea),FD
+fsqrtn.l (a2),fp16                           fc52 000d                          ; FSQRT (ea),FD
+fsqrtn.l (a3)+,fp0                           fc1b 000d                          ; FSQRT (ea),FD
+fsqrtn.l -(a7),fp15                          fc27 0f0d                          ; FSQRT (ea),FD
+fsqrtn.l (-8,a5),fp31                        fc6d 0f0d fff8                     ; FSQRT (ea),FD
+fsqrtn.l (4,a1,d2.l*2),fp8                   fc31 080d 2a04                     ; FSQRT (ea),FD
+fsqrtn.l $1234.w,fp24                        fc78 080d 1234                     ; FSQRT (ea),FD
+fsqrtn.l $12345678,fp7                       fc39 070d 1234 5678                ; FSQRT (ea),FD
+fsqrtn.l (*+12,pc,d0.l),fp23                 fc7b 070d 0808                     ; FSQRT (ea),FD
+fsqrtn.l #5,fp1                              fc3c 010d 0000 0005                ; FSQRT (ea),FD
+fsqrtn.s (a2),fp16                           fc52 002d                          ; FSQRT (ea),FD
+fsqrtn.s (a3)+,fp0                           fc1b 002d                          ; FSQRT (ea),FD
+fsqrtn.s -(a7),fp15                          fc27 0f2d                          ; FSQRT (ea),FD
+fsqrtn.s (-8,a5),fp31                        fc6d 0f2d fff8                     ; FSQRT (ea),FD
+fsqrtn.s (4,a1,d2.l*2),fp8                   fc31 082d 2a04                     ; FSQRT (ea),FD
+fsqrtn.s $1234.w,fp24                        fc78 082d 1234                     ; FSQRT (ea),FD
+fsqrtn.s $12345678,fp7                       fc39 072d 1234 5678                ; FSQRT (ea),FD
+fsqrtn.s (*+12,pc,d0.l),fp23                 fc7b 072d 0808                     ; FSQRT (ea),FD
+fsqrtn.s #1.5,fp1                            fc3c 012d 3fc0 0000                ; FSQRT (ea),FD
+fsqrtn.d (a2),fp16                           fc52 004d                          ; FSQRT (ea),FD
+fsqrtn.d (a3)+,fp0                           fc1b 004d                          ; FSQRT (ea),FD
+fsqrtn.d -(a7),fp15                          fc27 0f4d                          ; FSQRT (ea),FD
+fsqrtn.d (-8,a5),fp31                        fc6d 0f4d fff8                     ; FSQRT (ea),FD
+fsqrtn.d (4,a1,d2.l*2),fp8                   fc31 084d 2a04                     ; FSQRT (ea),FD
+fsqrtn.d $1234.w,fp24                        fc78 084d 1234                     ; FSQRT (ea),FD
+fsqrtn.d $12345678,fp7                       fc39 074d 1234 5678                ; FSQRT (ea),FD
+fsqrtn.d (*+12,pc,d0.l),fp23                 fc7b 074d 0808                     ; FSQRT (ea),FD
+fsqrtn.d #1.5,fp1                            fc3c 014d 3ff8 0000 0000 0000      ; FSQRT (ea),FD
+fsqrt fp0,fp24                               fc40 08ed                          ; FSQRT (ea),FD
+fsqrt fp1,fp15                               fc01 0fed                          ; FSQRT (ea),FD
+fsqrt fp7,fp23                               fc47 07ed                          ; FSQRT (ea),FD
+fsqrt fp8,fp1                                fc08 01ed                          ; FSQRT (ea),FD
+fsqrt fp15,fp16                              fc4f 00ed                          ; FSQRT (ea),FD
+fsqrt fp16,fp0                               fd00 00ed                          ; FSQRT (ea),FD
+fsqrt fp23,fp15                              fd07 0fed                          ; FSQRT (ea),FD
+fsqrt fp24,fp31                              fd48 0fed                          ; FSQRT (ea),FD
+fsqrt fp31,fp8                               fd0f 08ed                          ; FSQRT (ea),FD
+fsqrt.l d0,fp24                              fc40 080d                          ; FSQRT (ea),FD
+fsqrt.l d7,fp15                              fc07 0f0d                          ; FSQRT (ea),FD
+fsqrt.s d0,fp23                              fc40 072d                          ; FSQRT (ea),FD
+fsqrt.s d7,fp9                               fc07 092d                          ; FSQRT (ea),FD
+fsqrt.l (a2),fp16                            fc52 000d                          ; FSQRT (ea),FD
+fsqrt.l (a3)+,fp8                            fc1b 080d                          ; FSQRT (ea),FD
+fsqrt.l -(a7),fp15                           fc27 0f0d                          ; FSQRT (ea),FD
+fsqrt.l (-8,a5),fp31                         fc6d 0f0d fff8                     ; FSQRT (ea),FD
+fsqrt.l (4,a1,d2.l*2),fp8                    fc31 080d 2a04                     ; FSQRT (ea),FD
+fsqrt.l $1234.w,fp24                         fc78 080d 1234                     ; FSQRT (ea),FD
+fsqrt.l $12345678,fp15                       fc39 0f0d 1234 5678                ; FSQRT (ea),FD
+fsqrt.l (*+12,pc,d0.l),fp23                  fc7b 070d 0808                     ; FSQRT (ea),FD
+fsqrt.l #5,fp9                               fc3c 090d 0000 0005                ; FSQRT (ea),FD
+fsqrt.s (a2),fp16                            fc52 002d                          ; FSQRT (ea),FD
+fsqrt.s (a3)+,fp8                            fc1b 082d                          ; FSQRT (ea),FD
+fsqrt.s -(a7),fp15                           fc27 0f2d                          ; FSQRT (ea),FD
+fsqrt.s (-8,a5),fp31                         fc6d 0f2d fff8                     ; FSQRT (ea),FD
+fsqrt.s (4,a1,d2.l*2),fp8                    fc31 082d 2a04                     ; FSQRT (ea),FD
+fsqrt.s $1234.w,fp24                         fc78 082d 1234                     ; FSQRT (ea),FD
+fsqrt.s $12345678,fp15                       fc39 0f2d 1234 5678                ; FSQRT (ea),FD
+fsqrt.s (*+12,pc,d0.l),fp23                  fc7b 072d 0808                     ; FSQRT (ea),FD
+fsqrt.s #1.5,fp9                             fc3c 092d 3fc0 0000                ; FSQRT (ea),FD
+fsqrt.d (a2),fp16                            fc52 004d                          ; FSQRT (ea),FD
+fsqrt.d (a3)+,fp8                            fc1b 084d                          ; FSQRT (ea),FD
+fsqrt.d -(a7),fp15                           fc27 0f4d                          ; FSQRT (ea),FD
+fsqrt.d (-8,a5),fp31                         fc6d 0f4d fff8                     ; FSQRT (ea),FD
+fsqrt.d (4,a1,d2.l*2),fp8                    fc31 084d 2a04                     ; FSQRT (ea),FD
+fsqrt.d $1234.w,fp24                         fc78 084d 1234                     ; FSQRT (ea),FD
+fsqrt.d $12345678,fp15                       fc39 0f4d 1234 5678                ; FSQRT (ea),FD
+fsqrt.d (*+12,pc,d0.l),fp23                  fc7b 074d 0808                     ; FSQRT (ea),FD
+fsqrt.d #1.5,fp9                             fc3c 094d 3ff8 0000 0000 0000      ; FSQRT (ea),FD
+fnegn fp0,fp24                               fc40 18ed                          ; FNEG (ea),FD
+fnegn fp1,fp7                                fc01 17ed                          ; FNEG (ea),FD
+fnegn fp7,fp23                               fc47 17ed                          ; FNEG (ea),FD
+fnegn fp8,fp1                                fc08 11ed                          ; FNEG (ea),FD
+fnegn fp15,fp16                              fc4f 10ed                          ; FNEG (ea),FD
+fnegn fp16,fp0                               fd00 10ed                          ; FNEG (ea),FD
+fnegn fp23,fp15                              fd07 1fed                          ; FNEG (ea),FD
+fnegn fp24,fp31                              fd48 1fed                          ; FNEG (ea),FD
+fnegn fp31,fp8                               fd0f 18ed                          ; FNEG (ea),FD
+fnegn.l d0,fp24                              fc40 180d                          ; FNEG (ea),FD
+fnegn.l d7,fp7                               fc07 170d                          ; FNEG (ea),FD
+fnegn.s d0,fp23                              fc40 172d                          ; FNEG (ea),FD
+fnegn.s d7,fp1                               fc07 112d                          ; FNEG (ea),FD
+fnegn.l (a2),fp16                            fc52 100d                          ; FNEG (ea),FD
+fnegn.l (a3)+,fp0                            fc1b 100d                          ; FNEG (ea),FD
+fnegn.l -(a7),fp15                           fc27 1f0d                          ; FNEG (ea),FD
+fnegn.l (-8,a5),fp31                         fc6d 1f0d fff8                     ; FNEG (ea),FD
+fnegn.l (4,a1,d2.l*2),fp8                    fc31 180d 2a04                     ; FNEG (ea),FD
+fnegn.l $1234.w,fp24                         fc78 180d 1234                     ; FNEG (ea),FD
+fnegn.l $12345678,fp7                        fc39 170d 1234 5678                ; FNEG (ea),FD
+fnegn.l (*+12,pc,d0.l),fp23                  fc7b 170d 0808                     ; FNEG (ea),FD
+fnegn.l #5,fp1                               fc3c 110d 0000 0005                ; FNEG (ea),FD
+fnegn.s (a2),fp16                            fc52 102d                          ; FNEG (ea),FD
+fnegn.s (a3)+,fp0                            fc1b 102d                          ; FNEG (ea),FD
+fnegn.s -(a7),fp15                           fc27 1f2d                          ; FNEG (ea),FD
+fnegn.s (-8,a5),fp31                         fc6d 1f2d fff8                     ; FNEG (ea),FD
+fnegn.s (4,a1,d2.l*2),fp8                    fc31 182d 2a04                     ; FNEG (ea),FD
+fnegn.s $1234.w,fp24                         fc78 182d 1234                     ; FNEG (ea),FD
+fnegn.s $12345678,fp7                        fc39 172d 1234 5678                ; FNEG (ea),FD
+fnegn.s (*+12,pc,d0.l),fp23                  fc7b 172d 0808                     ; FNEG (ea),FD
+fnegn.s #1.5,fp1                             fc3c 112d 3fc0 0000                ; FNEG (ea),FD
+fnegn.d (a2),fp16                            fc52 104d                          ; FNEG (ea),FD
+fnegn.d (a3)+,fp0                            fc1b 104d                          ; FNEG (ea),FD
+fnegn.d -(a7),fp15                           fc27 1f4d                          ; FNEG (ea),FD
+fnegn.d (-8,a5),fp31                         fc6d 1f4d fff8                     ; FNEG (ea),FD
+fnegn.d (4,a1,d2.l*2),fp8                    fc31 184d 2a04                     ; FNEG (ea),FD
+fnegn.d $1234.w,fp24                         fc78 184d 1234                     ; FNEG (ea),FD
+fnegn.d $12345678,fp7                        fc39 174d 1234 5678                ; FNEG (ea),FD
+fnegn.d (*+12,pc,d0.l),fp23                  fc7b 174d 0808                     ; FNEG (ea),FD
+fnegn.d #1.5,fp1                             fc3c 114d 3ff8 0000 0000 0000      ; FNEG (ea),FD
+fneg fp0,fp24                                fc40 18ed                          ; FNEG (ea),FD
+fneg fp1,fp15                                fc01 1fed                          ; FNEG (ea),FD
+fneg fp7,fp23                                fc47 17ed                          ; FNEG (ea),FD
+fneg fp8,fp1                                 fc08 11ed                          ; FNEG (ea),FD
+fneg fp15,fp16                               fc4f 10ed                          ; FNEG (ea),FD
+fneg fp16,fp0                                fd00 10ed                          ; FNEG (ea),FD
+fneg fp23,fp15                               fd07 1fed                          ; FNEG (ea),FD
+fneg fp24,fp31                               fd48 1fed                          ; FNEG (ea),FD
+fneg fp31,fp8                                fd0f 18ed                          ; FNEG (ea),FD
+fneg.l d0,fp24                               fc40 180d                          ; FNEG (ea),FD
+fneg.l d7,fp15                               fc07 1f0d                          ; FNEG (ea),FD
+fneg.s d0,fp23                               fc40 172d                          ; FNEG (ea),FD
+fneg.s d7,fp9                                fc07 192d                          ; FNEG (ea),FD
+fneg.l (a2),fp16                             fc52 100d                          ; FNEG (ea),FD
+fneg.l (a3)+,fp8                             fc1b 180d                          ; FNEG (ea),FD
+fneg.l -(a7),fp15                            fc27 1f0d                          ; FNEG (ea),FD
+fneg.l (-8,a5),fp31                          fc6d 1f0d fff8                     ; FNEG (ea),FD
+fneg.l (4,a1,d2.l*2),fp8                     fc31 180d 2a04                     ; FNEG (ea),FD
+fneg.l $1234.w,fp24                          fc78 180d 1234                     ; FNEG (ea),FD
+fneg.l $12345678,fp15                        fc39 1f0d 1234 5678                ; FNEG (ea),FD
+fneg.l (*+12,pc,d0.l),fp23                   fc7b 170d 0808                     ; FNEG (ea),FD
+fneg.l #5,fp9                                fc3c 190d 0000 0005                ; FNEG (ea),FD
+fneg.s (a2),fp16                             fc52 102d                          ; FNEG (ea),FD
+fneg.s (a3)+,fp8                             fc1b 182d                          ; FNEG (ea),FD
+fneg.s -(a7),fp15                            fc27 1f2d                          ; FNEG (ea),FD
+fneg.s (-8,a5),fp31                          fc6d 1f2d fff8                     ; FNEG (ea),FD
+fneg.s (4,a1,d2.l*2),fp8                     fc31 182d 2a04                     ; FNEG (ea),FD
+fneg.s $1234.w,fp24                          fc78 182d 1234                     ; FNEG (ea),FD
+fneg.s $12345678,fp15                        fc39 1f2d 1234 5678                ; FNEG (ea),FD
+fneg.s (*+12,pc,d0.l),fp23                   fc7b 172d 0808                     ; FNEG (ea),FD
+fneg.s #1.5,fp9                              fc3c 192d 3fc0 0000                ; FNEG (ea),FD
+fneg.d (a2),fp16                             fc52 104d                          ; FNEG (ea),FD
+fneg.d (a3)+,fp8                             fc1b 184d                          ; FNEG (ea),FD
+fneg.d -(a7),fp15                            fc27 1f4d                          ; FNEG (ea),FD
+fneg.d (-8,a5),fp31                          fc6d 1f4d fff8                     ; FNEG (ea),FD
+fneg.d (4,a1,d2.l*2),fp8                     fc31 184d 2a04                     ; FNEG (ea),FD
+fneg.d $1234.w,fp24                          fc78 184d 1234                     ; FNEG (ea),FD
+fneg.d $12345678,fp15                        fc39 1f4d 1234 5678                ; FNEG (ea),FD
+fneg.d (*+12,pc,d0.l),fp23                   fc7b 174d 0808                     ; FNEG (ea),FD
+fneg.d #1.5,fp9                              fc3c 194d 3ff8 0000 0000 0000      ; FNEG (ea),FD
+fabsn fp0,fp24                               fc40 28ed                          ; FABS (ea),FD
+fabsn fp1,fp7                                fc01 27ed                          ; FABS (ea),FD
+fabsn fp7,fp23                               fc47 27ed                          ; FABS (ea),FD
+fabsn fp8,fp1                                fc08 21ed                          ; FABS (ea),FD
+fabsn fp15,fp16                              fc4f 20ed                          ; FABS (ea),FD
+fabsn fp16,fp0                               fd00 20ed                          ; FABS (ea),FD
+fabsn fp23,fp15                              fd07 2fed                          ; FABS (ea),FD
+fabsn fp24,fp31                              fd48 2fed                          ; FABS (ea),FD
+fabsn fp31,fp8                               fd0f 28ed                          ; FABS (ea),FD
+fabsn.l d0,fp24                              fc40 280d                          ; FABS (ea),FD
+fabsn.l d7,fp7                               fc07 270d                          ; FABS (ea),FD
+fabsn.s d0,fp23                              fc40 272d                          ; FABS (ea),FD
+fabsn.s d7,fp1                               fc07 212d                          ; FABS (ea),FD
+fabsn.l (a2),fp16                            fc52 200d                          ; FABS (ea),FD
+fabsn.l (a3)+,fp0                            fc1b 200d                          ; FABS (ea),FD
+fabsn.l -(a7),fp15                           fc27 2f0d                          ; FABS (ea),FD
+fabsn.l (-8,a5),fp31                         fc6d 2f0d fff8                     ; FABS (ea),FD
+fabsn.l (4,a1,d2.l*2),fp8                    fc31 280d 2a04                     ; FABS (ea),FD
+fabsn.l $1234.w,fp24                         fc78 280d 1234                     ; FABS (ea),FD
+fabsn.l $12345678,fp7                        fc39 270d 1234 5678                ; FABS (ea),FD
+fabsn.l (*+12,pc,d0.l),fp23                  fc7b 270d 0808                     ; FABS (ea),FD
+fabsn.l #5,fp1                               fc3c 210d 0000 0005                ; FABS (ea),FD
+fabsn.s (a2),fp16                            fc52 202d                          ; FABS (ea),FD
+fabsn.s (a3)+,fp0                            fc1b 202d                          ; FABS (ea),FD
+fabsn.s -(a7),fp15                           fc27 2f2d                          ; FABS (ea),FD
+fabsn.s (-8,a5),fp31                         fc6d 2f2d fff8                     ; FABS (ea),FD
+fabsn.s (4,a1,d2.l*2),fp8                    fc31 282d 2a04                     ; FABS (ea),FD
+fabsn.s $1234.w,fp24                         fc78 282d 1234                     ; FABS (ea),FD
+fabsn.s $12345678,fp7                        fc39 272d 1234 5678                ; FABS (ea),FD
+fabsn.s (*+12,pc,d0.l),fp23                  fc7b 272d 0808                     ; FABS (ea),FD
+fabsn.s #1.5,fp1                             fc3c 212d 3fc0 0000                ; FABS (ea),FD
+fabsn.d (a2),fp16                            fc52 204d                          ; FABS (ea),FD
+fabsn.d (a3)+,fp0                            fc1b 204d                          ; FABS (ea),FD
+fabsn.d -(a7),fp15                           fc27 2f4d                          ; FABS (ea),FD
+fabsn.d (-8,a5),fp31                         fc6d 2f4d fff8                     ; FABS (ea),FD
+fabsn.d (4,a1,d2.l*2),fp8                    fc31 284d 2a04                     ; FABS (ea),FD
+fabsn.d $1234.w,fp24                         fc78 284d 1234                     ; FABS (ea),FD
+fabsn.d $12345678,fp7                        fc39 274d 1234 5678                ; FABS (ea),FD
+fabsn.d (*+12,pc,d0.l),fp23                  fc7b 274d 0808                     ; FABS (ea),FD
+fabsn.d #1.5,fp1                             fc3c 214d 3ff8 0000 0000 0000      ; FABS (ea),FD
+fabs fp0,fp24                                fc40 28ed                          ; FABS (ea),FD
+fabs fp1,fp15                                fc01 2fed                          ; FABS (ea),FD
+fabs fp7,fp23                                fc47 27ed                          ; FABS (ea),FD
+fabs fp8,fp1                                 fc08 21ed                          ; FABS (ea),FD
+fabs fp15,fp16                               fc4f 20ed                          ; FABS (ea),FD
+fabs fp16,fp0                                fd00 20ed                          ; FABS (ea),FD
+fabs fp23,fp15                               fd07 2fed                          ; FABS (ea),FD
+fabs fp24,fp31                               fd48 2fed                          ; FABS (ea),FD
+fabs fp31,fp8                                fd0f 28ed                          ; FABS (ea),FD
+fabs.l d0,fp24                               fc40 280d                          ; FABS (ea),FD
+fabs.l d7,fp15                               fc07 2f0d                          ; FABS (ea),FD
+fabs.s d0,fp23                               fc40 272d                          ; FABS (ea),FD
+fabs.s d7,fp9                                fc07 292d                          ; FABS (ea),FD
+fabs.l (a2),fp16                             fc52 200d                          ; FABS (ea),FD
+fabs.l (a3)+,fp8                             fc1b 280d                          ; FABS (ea),FD
+fabs.l -(a7),fp15                            fc27 2f0d                          ; FABS (ea),FD
+fabs.l (-8,a5),fp31                          fc6d 2f0d fff8                     ; FABS (ea),FD
+fabs.l (4,a1,d2.l*2),fp8                     fc31 280d 2a04                     ; FABS (ea),FD
+fabs.l $1234.w,fp24                          fc78 280d 1234                     ; FABS (ea),FD
+fabs.l $12345678,fp15                        fc39 2f0d 1234 5678                ; FABS (ea),FD
+fabs.l (*+12,pc,d0.l),fp23                   fc7b 270d 0808                     ; FABS (ea),FD
+fabs.l #5,fp9                                fc3c 290d 0000 0005                ; FABS (ea),FD
+fabs.s (a2),fp16                             fc52 202d                          ; FABS (ea),FD
+fabs.s (a3)+,fp8                             fc1b 282d                          ; FABS (ea),FD
+fabs.s -(a7),fp15                            fc27 2f2d                          ; FABS (ea),FD
+fabs.s (-8,a5),fp31                          fc6d 2f2d fff8                     ; FABS (ea),FD
+fabs.s (4,a1,d2.l*2),fp8                     fc31 282d 2a04                     ; FABS (ea),FD
+fabs.s $1234.w,fp24                          fc78 282d 1234                     ; FABS (ea),FD
+fabs.s $12345678,fp15                        fc39 2f2d 1234 5678                ; FABS (ea),FD
+fabs.s (*+12,pc,d0.l),fp23                   fc7b 272d 0808                     ; FABS (ea),FD
+fabs.s #1.5,fp9                              fc3c 292d 3fc0 0000                ; FABS (ea),FD
+fabs.d (a2),fp16                             fc52 204d                          ; FABS (ea),FD
+fabs.d (a3)+,fp8                             fc1b 284d                          ; FABS (ea),FD
+fabs.d -(a7),fp15                            fc27 2f4d                          ; FABS (ea),FD
+fabs.d (-8,a5),fp31                          fc6d 2f4d fff8                     ; FABS (ea),FD
+fabs.d (4,a1,d2.l*2),fp8                     fc31 284d 2a04                     ; FABS (ea),FD
+fabs.d $1234.w,fp24                          fc78 284d 1234                     ; FABS (ea),FD
+fabs.d $12345678,fp15                        fc39 2f4d 1234 5678                ; FABS (ea),FD
+fabs.d (*+12,pc,d0.l),fp23                   fc7b 274d 0808                     ; FABS (ea),FD
+fabs.d #1.5,fp9                              fc3c 294d 3ff8 0000 0000 0000      ; FABS (ea),FD
+fcmpn fp0,fp24                               fc40 38ed                          ; FCMP (ea),FB
+fcmpn fp1,fp7                                fc01 37ed                          ; FCMP (ea),FB
+fcmpn fp7,fp23                               fc47 37ed                          ; FCMP (ea),FB
+fcmpn fp8,fp1                                fc08 31ed                          ; FCMP (ea),FB
+fcmpn fp15,fp16                              fc4f 30ed                          ; FCMP (ea),FB
+fcmpn fp16,fp0                               fd00 30ed                          ; FCMP (ea),FB
+fcmpn fp23,fp15                              fd07 3fed                          ; FCMP (ea),FB
+fcmpn fp24,fp31                              fd48 3fed                          ; FCMP (ea),FB
+fcmpn fp31,fp8                               fd0f 38ed                          ; FCMP (ea),FB
+fcmpn.l d0,fp24                              fc40 380d                          ; FCMP (ea),FB
+fcmpn.l d7,fp7                               fc07 370d                          ; FCMP (ea),FB
+fcmpn.s d0,fp23                              fc40 372d                          ; FCMP (ea),FB
+fcmpn.s d7,fp1                               fc07 312d                          ; FCMP (ea),FB
+fcmpn.l (a2),fp16                            fc52 300d                          ; FCMP (ea),FB
+fcmpn.l (a3)+,fp0                            fc1b 300d                          ; FCMP (ea),FB
+fcmpn.l -(a7),fp15                           fc27 3f0d                          ; FCMP (ea),FB
+fcmpn.l (-8,a5),fp31                         fc6d 3f0d fff8                     ; FCMP (ea),FB
+fcmpn.l (4,a1,d2.l*2),fp8                    fc31 380d 2a04                     ; FCMP (ea),FB
+fcmpn.l $1234.w,fp24                         fc78 380d 1234                     ; FCMP (ea),FB
+fcmpn.l $12345678,fp7                        fc39 370d 1234 5678                ; FCMP (ea),FB
+fcmpn.l (*+12,pc,d0.l),fp23                  fc7b 370d 0808                     ; FCMP (ea),FB
+fcmpn.l #5,fp1                               fc3c 310d 0000 0005                ; FCMP (ea),FB
+fcmpn.s (a2),fp16                            fc52 302d                          ; FCMP (ea),FB
+fcmpn.s (a3)+,fp0                            fc1b 302d                          ; FCMP (ea),FB
+fcmpn.s -(a7),fp15                           fc27 3f2d                          ; FCMP (ea),FB
+fcmpn.s (-8,a5),fp31                         fc6d 3f2d fff8                     ; FCMP (ea),FB
+fcmpn.s (4,a1,d2.l*2),fp8                    fc31 382d 2a04                     ; FCMP (ea),FB
+fcmpn.s $1234.w,fp24                         fc78 382d 1234                     ; FCMP (ea),FB
+fcmpn.s $12345678,fp7                        fc39 372d 1234 5678                ; FCMP (ea),FB
+fcmpn.s (*+12,pc,d0.l),fp23                  fc7b 372d 0808                     ; FCMP (ea),FB
+fcmpn.s #1.5,fp1                             fc3c 312d 3fc0 0000                ; FCMP (ea),FB
+fcmpn.d (a2),fp16                            fc52 304d                          ; FCMP (ea),FB
+fcmpn.d (a3)+,fp0                            fc1b 304d                          ; FCMP (ea),FB
+fcmpn.d -(a7),fp15                           fc27 3f4d                          ; FCMP (ea),FB
+fcmpn.d (-8,a5),fp31                         fc6d 3f4d fff8                     ; FCMP (ea),FB
+fcmpn.d (4,a1,d2.l*2),fp8                    fc31 384d 2a04                     ; FCMP (ea),FB
+fcmpn.d $1234.w,fp24                         fc78 384d 1234                     ; FCMP (ea),FB
+fcmpn.d $12345678,fp7                        fc39 374d 1234 5678                ; FCMP (ea),FB
+fcmpn.d (*+12,pc,d0.l),fp23                  fc7b 374d 0808                     ; FCMP (ea),FB
+fcmpn.d #1.5,fp1                             fc3c 314d 3ff8 0000 0000 0000      ; FCMP (ea),FB
+fcmp fp0,fp24                                fc40 38ed                          ; FCMP (ea),FB
+fcmp fp1,fp15                                fc01 3fed                          ; FCMP (ea),FB
+fcmp fp7,fp23                                fc47 37ed                          ; FCMP (ea),FB
+fcmp fp8,fp1                                 fc08 31ed                          ; FCMP (ea),FB
+fcmp fp15,fp16                               fc4f 30ed                          ; FCMP (ea),FB
+fcmp fp16,fp0                                fd00 30ed                          ; FCMP (ea),FB
+fcmp fp23,fp15                               fd07 3fed                          ; FCMP (ea),FB
+fcmp fp24,fp31                               fd48 3fed                          ; FCMP (ea),FB
+fcmp fp31,fp8                                fd0f 38ed                          ; FCMP (ea),FB
+fcmp.l d0,fp24                               fc40 380d                          ; FCMP (ea),FB
+fcmp.l d7,fp15                               fc07 3f0d                          ; FCMP (ea),FB
+fcmp.s d0,fp23                               fc40 372d                          ; FCMP (ea),FB
+fcmp.s d7,fp9                                fc07 392d                          ; FCMP (ea),FB
+fcmp.l (a2),fp16                             fc52 300d                          ; FCMP (ea),FB
+fcmp.l (a3)+,fp8                             fc1b 380d                          ; FCMP (ea),FB
+fcmp.l -(a7),fp15                            fc27 3f0d                          ; FCMP (ea),FB
+fcmp.l (-8,a5),fp31                          fc6d 3f0d fff8                     ; FCMP (ea),FB
+fcmp.l (4,a1,d2.l*2),fp8                     fc31 380d 2a04                     ; FCMP (ea),FB
+fcmp.l $1234.w,fp24                          fc78 380d 1234                     ; FCMP (ea),FB
+fcmp.l $12345678,fp15                        fc39 3f0d 1234 5678                ; FCMP (ea),FB
+fcmp.l (*+12,pc,d0.l),fp23                   fc7b 370d 0808                     ; FCMP (ea),FB
+fcmp.l #5,fp9                                fc3c 390d 0000 0005                ; FCMP (ea),FB
+fcmp.s (a2),fp16                             fc52 302d                          ; FCMP (ea),FB
+fcmp.s (a3)+,fp8                             fc1b 382d                          ; FCMP (ea),FB
+fcmp.s -(a7),fp15                            fc27 3f2d                          ; FCMP (ea),FB
+fcmp.s (-8,a5),fp31                          fc6d 3f2d fff8                     ; FCMP (ea),FB
+fcmp.s (4,a1,d2.l*2),fp8                     fc31 382d 2a04                     ; FCMP (ea),FB
+fcmp.s $1234.w,fp24                          fc78 382d 1234                     ; FCMP (ea),FB
+fcmp.s $12345678,fp15                        fc39 3f2d 1234 5678                ; FCMP (ea),FB
+fcmp.s (*+12,pc,d0.l),fp23                   fc7b 372d 0808                     ; FCMP (ea),FB
+fcmp.s #1.5,fp9                              fc3c 392d 3fc0 0000                ; FCMP (ea),FB
+fcmp.d (a2),fp16                             fc52 304d                          ; FCMP (ea),FB
+fcmp.d (a3)+,fp8                             fc1b 384d                          ; FCMP (ea),FB
+fcmp.d -(a7),fp15                            fc27 3f4d                          ; FCMP (ea),FB
+fcmp.d (-8,a5),fp31                          fc6d 3f4d fff8                     ; FCMP (ea),FB
+fcmp.d (4,a1,d2.l*2),fp8                     fc31 384d 2a04                     ; FCMP (ea),FB
+fcmp.d $1234.w,fp24                          fc78 384d 1234                     ; FCMP (ea),FB
+fcmp.d $12345678,fp15                        fc39 3f4d 1234 5678                ; FCMP (ea),FB
+fcmp.d (*+12,pc,d0.l),fp23                   fc7b 374d 0808                     ; FCMP (ea),FB
+fcmp.d #1.5,fp9                              fc3c 394d 3ff8 0000 0000 0000      ; FCMP (ea),FB
+fintn fp0,fp24                               fc40 58ed                          ; FINT (ea),FB
+fintn fp1,fp7                                fc01 57ed                          ; FINT (ea),FB
+fintn fp7,fp23                               fc47 57ed                          ; FINT (ea),FB
+fintn fp8,fp1                                fc08 51ed                          ; FINT (ea),FB
+fintn fp15,fp16                              fc4f 50ed                          ; FINT (ea),FB
+fintn fp16,fp0                               fd00 50ed                          ; FINT (ea),FB
+fintn fp23,fp15                              fd07 5fed                          ; FINT (ea),FB
+fintn fp24,fp31                              fd48 5fed                          ; FINT (ea),FB
+fintn fp31,fp8                               fd0f 58ed                          ; FINT (ea),FB
+fintn.l d0,fp24                              fc40 580d                          ; FINT (ea),FB
+fintn.l d7,fp7                               fc07 570d                          ; FINT (ea),FB
+fintn.s d0,fp23                              fc40 572d                          ; FINT (ea),FB
+fintn.s d7,fp1                               fc07 512d                          ; FINT (ea),FB
+fintn.l (a2),fp16                            fc52 500d                          ; FINT (ea),FB
+fintn.l (a3)+,fp0                            fc1b 500d                          ; FINT (ea),FB
+fintn.l -(a7),fp15                           fc27 5f0d                          ; FINT (ea),FB
+fintn.l (-8,a5),fp31                         fc6d 5f0d fff8                     ; FINT (ea),FB
+fintn.l (4,a1,d2.l*2),fp8                    fc31 580d 2a04                     ; FINT (ea),FB
+fintn.l $1234.w,fp24                         fc78 580d 1234                     ; FINT (ea),FB
+fintn.l $12345678,fp7                        fc39 570d 1234 5678                ; FINT (ea),FB
+fintn.l (*+12,pc,d0.l),fp23                  fc7b 570d 0808                     ; FINT (ea),FB
+fintn.l #5,fp1                               fc3c 510d 0000 0005                ; FINT (ea),FB
+fintn.s (a2),fp16                            fc52 502d                          ; FINT (ea),FB
+fintn.s (a3)+,fp0                            fc1b 502d                          ; FINT (ea),FB
+fintn.s -(a7),fp15                           fc27 5f2d                          ; FINT (ea),FB
+fintn.s (-8,a5),fp31                         fc6d 5f2d fff8                     ; FINT (ea),FB
+fintn.s (4,a1,d2.l*2),fp8                    fc31 582d 2a04                     ; FINT (ea),FB
+fintn.s $1234.w,fp24                         fc78 582d 1234                     ; FINT (ea),FB
+fintn.s $12345678,fp7                        fc39 572d 1234 5678                ; FINT (ea),FB
+fintn.s (*+12,pc,d0.l),fp23                  fc7b 572d 0808                     ; FINT (ea),FB
+fintn.s #1.5,fp1                             fc3c 512d 3fc0 0000                ; FINT (ea),FB
+fintn.d (a2),fp16                            fc52 504d                          ; FINT (ea),FB
+fintn.d (a3)+,fp0                            fc1b 504d                          ; FINT (ea),FB
+fintn.d -(a7),fp15                           fc27 5f4d                          ; FINT (ea),FB
+fintn.d (-8,a5),fp31                         fc6d 5f4d fff8                     ; FINT (ea),FB
+fintn.d (4,a1,d2.l*2),fp8                    fc31 584d 2a04                     ; FINT (ea),FB
+fintn.d $1234.w,fp24                         fc78 584d 1234                     ; FINT (ea),FB
+fintn.d $12345678,fp7                        fc39 574d 1234 5678                ; FINT (ea),FB
+fintn.d (*+12,pc,d0.l),fp23                  fc7b 574d 0808                     ; FINT (ea),FB
+fintn.d #1.5,fp1                             fc3c 514d 3ff8 0000 0000 0000      ; FINT (ea),FB
+fint fp0,fp24                                fc40 58ed                          ; FINT (ea),FB
+fint fp1,fp15                                fc01 5fed                          ; FINT (ea),FB
+fint fp7,fp23                                fc47 57ed                          ; FINT (ea),FB
+fint fp8,fp1                                 fc08 51ed                          ; FINT (ea),FB
+fint fp15,fp16                               fc4f 50ed                          ; FINT (ea),FB
+fint fp16,fp0                                fd00 50ed                          ; FINT (ea),FB
+fint fp23,fp15                               fd07 5fed                          ; FINT (ea),FB
+fint fp24,fp31                               fd48 5fed                          ; FINT (ea),FB
+fint fp31,fp8                                fd0f 58ed                          ; FINT (ea),FB
+fint.l d0,fp24                               fc40 580d                          ; FINT (ea),FB
+fint.l d7,fp15                               fc07 5f0d                          ; FINT (ea),FB
+fint.s d0,fp23                               fc40 572d                          ; FINT (ea),FB
+fint.s d7,fp9                                fc07 592d                          ; FINT (ea),FB
+fint.l (a2),fp16                             fc52 500d                          ; FINT (ea),FB
+fint.l (a3)+,fp8                             fc1b 580d                          ; FINT (ea),FB
+fint.l -(a7),fp15                            fc27 5f0d                          ; FINT (ea),FB
+fint.l (-8,a5),fp31                          fc6d 5f0d fff8                     ; FINT (ea),FB
+fint.l (4,a1,d2.l*2),fp8                     fc31 580d 2a04                     ; FINT (ea),FB
+fint.l $1234.w,fp24                          fc78 580d 1234                     ; FINT (ea),FB
+fint.l $12345678,fp15                        fc39 5f0d 1234 5678                ; FINT (ea),FB
+fint.l (*+12,pc,d0.l),fp23                   fc7b 570d 0808                     ; FINT (ea),FB
+fint.l #5,fp9                                fc3c 590d 0000 0005                ; FINT (ea),FB
+fint.s (a2),fp16                             fc52 502d                          ; FINT (ea),FB
+fint.s (a3)+,fp8                             fc1b 582d                          ; FINT (ea),FB
+fint.s -(a7),fp15                            fc27 5f2d                          ; FINT (ea),FB
+fint.s (-8,a5),fp31                          fc6d 5f2d fff8                     ; FINT (ea),FB
+fint.s (4,a1,d2.l*2),fp8                     fc31 582d 2a04                     ; FINT (ea),FB
+fint.s $1234.w,fp24                          fc78 582d 1234                     ; FINT (ea),FB
+fint.s $12345678,fp15                        fc39 5f2d 1234 5678                ; FINT (ea),FB
+fint.s (*+12,pc,d0.l),fp23                   fc7b 572d 0808                     ; FINT (ea),FB
+fint.s #1.5,fp9                              fc3c 592d 3fc0 0000                ; FINT (ea),FB
+fint.d (a2),fp16                             fc52 504d                          ; FINT (ea),FB
+fint.d (a3)+,fp8                             fc1b 584d                          ; FINT (ea),FB
+fint.d -(a7),fp15                            fc27 5f4d                          ; FINT (ea),FB
+fint.d (-8,a5),fp31                          fc6d 5f4d fff8                     ; FINT (ea),FB
+fint.d (4,a1,d2.l*2),fp8                     fc31 584d 2a04                     ; FINT (ea),FB
+fint.d $1234.w,fp24                          fc78 584d 1234                     ; FINT (ea),FB
+fint.d $12345678,fp15                        fc39 5f4d 1234 5678                ; FINT (ea),FB
+fint.d (*+12,pc,d0.l),fp23                   fc7b 574d 0808                     ; FINT (ea),FB
+fint.d #1.5,fp9                              fc3c 594d 3ff8 0000 0000 0000      ; FINT (ea),FB
+fintrzn fp0,fp24                             fc40 68ed                          ; FINTRZ (ea),FB
+fintrzn fp1,fp7                              fc01 67ed                          ; FINTRZ (ea),FB
+fintrzn fp7,fp23                             fc47 67ed                          ; FINTRZ (ea),FB
+fintrzn fp8,fp1                              fc08 61ed                          ; FINTRZ (ea),FB
+fintrzn fp15,fp16                            fc4f 60ed                          ; FINTRZ (ea),FB
+fintrzn fp16,fp0                             fd00 60ed                          ; FINTRZ (ea),FB
+fintrzn fp23,fp15                            fd07 6fed                          ; FINTRZ (ea),FB
+fintrzn fp24,fp31                            fd48 6fed                          ; FINTRZ (ea),FB
+fintrzn fp31,fp8                             fd0f 68ed                          ; FINTRZ (ea),FB
+fintrzn.l d0,fp24                            fc40 680d                          ; FINTRZ (ea),FB
+fintrzn.l d7,fp7                             fc07 670d                          ; FINTRZ (ea),FB
+fintrzn.s d0,fp23                            fc40 672d                          ; FINTRZ (ea),FB
+fintrzn.s d7,fp1                             fc07 612d                          ; FINTRZ (ea),FB
+fintrzn.l (a2),fp16                          fc52 600d                          ; FINTRZ (ea),FB
+fintrzn.l (a3)+,fp0                          fc1b 600d                          ; FINTRZ (ea),FB
+fintrzn.l -(a7),fp15                         fc27 6f0d                          ; FINTRZ (ea),FB
+fintrzn.l (-8,a5),fp31                       fc6d 6f0d fff8                     ; FINTRZ (ea),FB
+fintrzn.l (4,a1,d2.l*2),fp8                  fc31 680d 2a04                     ; FINTRZ (ea),FB
+fintrzn.l $1234.w,fp24                       fc78 680d 1234                     ; FINTRZ (ea),FB
+fintrzn.l $12345678,fp7                      fc39 670d 1234 5678                ; FINTRZ (ea),FB
+fintrzn.l (*+12,pc,d0.l),fp23                fc7b 670d 0808                     ; FINTRZ (ea),FB
+fintrzn.l #5,fp1                             fc3c 610d 0000 0005                ; FINTRZ (ea),FB
+fintrzn.s (a2),fp16                          fc52 602d                          ; FINTRZ (ea),FB
+fintrzn.s (a3)+,fp0                          fc1b 602d                          ; FINTRZ (ea),FB
+fintrzn.s -(a7),fp15                         fc27 6f2d                          ; FINTRZ (ea),FB
+fintrzn.s (-8,a5),fp31                       fc6d 6f2d fff8                     ; FINTRZ (ea),FB
+fintrzn.s (4,a1,d2.l*2),fp8                  fc31 682d 2a04                     ; FINTRZ (ea),FB
+fintrzn.s $1234.w,fp24                       fc78 682d 1234                     ; FINTRZ (ea),FB
+fintrzn.s $12345678,fp7                      fc39 672d 1234 5678                ; FINTRZ (ea),FB
+fintrzn.s (*+12,pc,d0.l),fp23                fc7b 672d 0808                     ; FINTRZ (ea),FB
+fintrzn.s #1.5,fp1                           fc3c 612d 3fc0 0000                ; FINTRZ (ea),FB
+fintrzn.d (a2),fp16                          fc52 604d                          ; FINTRZ (ea),FB
+fintrzn.d (a3)+,fp0                          fc1b 604d                          ; FINTRZ (ea),FB
+fintrzn.d -(a7),fp15                         fc27 6f4d                          ; FINTRZ (ea),FB
+fintrzn.d (-8,a5),fp31                       fc6d 6f4d fff8                     ; FINTRZ (ea),FB
+fintrzn.d (4,a1,d2.l*2),fp8                  fc31 684d 2a04                     ; FINTRZ (ea),FB
+fintrzn.d $1234.w,fp24                       fc78 684d 1234                     ; FINTRZ (ea),FB
+fintrzn.d $12345678,fp7                      fc39 674d 1234 5678                ; FINTRZ (ea),FB
+fintrzn.d (*+12,pc,d0.l),fp23                fc7b 674d 0808                     ; FINTRZ (ea),FB
+fintrzn.d #1.5,fp1                           fc3c 614d 3ff8 0000 0000 0000      ; FINTRZ (ea),FB
+fintrz fp0,fp24                              fc40 68ed                          ; FINTRZ (ea),FB
+fintrz fp1,fp15                              fc01 6fed                          ; FINTRZ (ea),FB
+fintrz fp7,fp23                              fc47 67ed                          ; FINTRZ (ea),FB
+fintrz fp8,fp1                               fc08 61ed                          ; FINTRZ (ea),FB
+fintrz fp15,fp16                             fc4f 60ed                          ; FINTRZ (ea),FB
+fintrz fp16,fp0                              fd00 60ed                          ; FINTRZ (ea),FB
+fintrz fp23,fp15                             fd07 6fed                          ; FINTRZ (ea),FB
+fintrz fp24,fp31                             fd48 6fed                          ; FINTRZ (ea),FB
+fintrz fp31,fp8                              fd0f 68ed                          ; FINTRZ (ea),FB
+fintrz.l d0,fp24                             fc40 680d                          ; FINTRZ (ea),FB
+fintrz.l d7,fp15                             fc07 6f0d                          ; FINTRZ (ea),FB
+fintrz.s d0,fp23                             fc40 672d                          ; FINTRZ (ea),FB
+fintrz.s d7,fp9                              fc07 692d                          ; FINTRZ (ea),FB
+fintrz.l (a2),fp16                           fc52 600d                          ; FINTRZ (ea),FB
+fintrz.l (a3)+,fp8                           fc1b 680d                          ; FINTRZ (ea),FB
+fintrz.l -(a7),fp15                          fc27 6f0d                          ; FINTRZ (ea),FB
+fintrz.l (-8,a5),fp31                        fc6d 6f0d fff8                     ; FINTRZ (ea),FB
+fintrz.l (4,a1,d2.l*2),fp8                   fc31 680d 2a04                     ; FINTRZ (ea),FB
+fintrz.l $1234.w,fp24                        fc78 680d 1234                     ; FINTRZ (ea),FB
+fintrz.l $12345678,fp15                      fc39 6f0d 1234 5678                ; FINTRZ (ea),FB
+fintrz.l (*+12,pc,d0.l),fp23                 fc7b 670d 0808                     ; FINTRZ (ea),FB
+fintrz.l #5,fp9                              fc3c 690d 0000 0005                ; FINTRZ (ea),FB
+fintrz.s (a2),fp16                           fc52 602d                          ; FINTRZ (ea),FB
+fintrz.s (a3)+,fp8                           fc1b 682d                          ; FINTRZ (ea),FB
+fintrz.s -(a7),fp15                          fc27 6f2d                          ; FINTRZ (ea),FB
+fintrz.s (-8,a5),fp31                        fc6d 6f2d fff8                     ; FINTRZ (ea),FB
+fintrz.s (4,a1,d2.l*2),fp8                   fc31 682d 2a04                     ; FINTRZ (ea),FB
+fintrz.s $1234.w,fp24                        fc78 682d 1234                     ; FINTRZ (ea),FB
+fintrz.s $12345678,fp15                      fc39 6f2d 1234 5678                ; FINTRZ (ea),FB
+fintrz.s (*+12,pc,d0.l),fp23                 fc7b 672d 0808                     ; FINTRZ (ea),FB
+fintrz.s #1.5,fp9                            fc3c 692d 3fc0 0000                ; FINTRZ (ea),FB
+fintrz.d (a2),fp16                           fc52 604d                          ; FINTRZ (ea),FB
+fintrz.d (a3)+,fp8                           fc1b 684d                          ; FINTRZ (ea),FB
+fintrz.d -(a7),fp15                          fc27 6f4d                          ; FINTRZ (ea),FB
+fintrz.d (-8,a5),fp31                        fc6d 6f4d fff8                     ; FINTRZ (ea),FB
+fintrz.d (4,a1,d2.l*2),fp8                   fc31 684d 2a04                     ; FINTRZ (ea),FB
+fintrz.d $1234.w,fp24                        fc78 684d 1234                     ; FINTRZ (ea),FB
+fintrz.d $12345678,fp15                      fc39 6f4d 1234 5678                ; FINTRZ (ea),FB
+fintrz.d (*+12,pc,d0.l),fp23                 fc7b 674d 0808                     ; FINTRZ (ea),FB
+fintrz.d #1.5,fp9                            fc3c 694d 3ff8 0000 0000 0000      ; FINTRZ (ea),FB
+ftstn fp0                                    fc00 40ed                          ; FTST (ea)
+ftstn fp1                                    fc01 40ed                          ; FTST (ea)
+ftstn fp7                                    fc07 40ed                          ; FTST (ea)
+ftstn fp8                                    fc08 40ed                          ; FTST (ea)
+ftstn fp15                                   fc0f 40ed                          ; FTST (ea)
+ftstn fp16                                   fd00 40ed                          ; FTST (ea)
+ftstn fp23                                   fd07 40ed                          ; FTST (ea)
+ftstn fp24                                   fd08 40ed                          ; FTST (ea)
+ftstn fp31                                   fd0f 40ed                          ; FTST (ea)
+ftstn.l d0                                   fc00 400d                          ; FTST (ea)
+ftstn.l d7                                   fc07 400d                          ; FTST (ea)
+ftstn.s d0                                   fc00 402d                          ; FTST (ea)
+ftstn.s d7                                   fc07 402d                          ; FTST (ea)
+ftstn.l (a2)                                 fc12 400d                          ; FTST (ea)
+ftstn.l (a3)+                                fc1b 400d                          ; FTST (ea)
+ftstn.l -(a7)                                fc27 400d                          ; FTST (ea)
+ftstn.l (-8,a5)                              fc2d 400d fff8                     ; FTST (ea)
+ftstn.l (4,a1,d2.l*2)                        fc31 400d 2a04                     ; FTST (ea)
+ftstn.l $1234.w                              fc38 400d 1234                     ; FTST (ea)
+ftstn.l $12345678                            fc39 400d 1234 5678                ; FTST (ea)
+ftstn.l (*+12,pc,d0.l)                       fc3b 400d 0808                     ; FTST (ea)
+ftstn.l #5                                   fc3c 400d 0000 0005                ; FTST (ea)
+ftstn.s (a2)                                 fc12 402d                          ; FTST (ea)
+ftstn.s (a3)+                                fc1b 402d                          ; FTST (ea)
+ftstn.s -(a7)                                fc27 402d                          ; FTST (ea)
+ftstn.s (-8,a5)                              fc2d 402d fff8                     ; FTST (ea)
+ftstn.s (4,a1,d2.l*2)                        fc31 402d 2a04                     ; FTST (ea)
+ftstn.s $1234.w                              fc38 402d 1234                     ; FTST (ea)
+ftstn.s $12345678                            fc39 402d 1234 5678                ; FTST (ea)
+ftstn.s (*+12,pc,d0.l)                       fc3b 402d 0808                     ; FTST (ea)
+ftstn.s #1.5                                 fc3c 402d 3fc0 0000                ; FTST (ea)
+ftstn.d (a2)                                 fc12 404d                          ; FTST (ea)
+ftstn.d (a3)+                                fc1b 404d                          ; FTST (ea)
+ftstn.d -(a7)                                fc27 404d                          ; FTST (ea)
+ftstn.d (-8,a5)                              fc2d 404d fff8                     ; FTST (ea)
+ftstn.d (4,a1,d2.l*2)                        fc31 404d 2a04                     ; FTST (ea)
+ftstn.d $1234.w                              fc38 404d 1234                     ; FTST (ea)
+ftstn.d $12345678                            fc39 404d 1234 5678                ; FTST (ea)
+ftstn.d (*+12,pc,d0.l)                       fc3b 404d 0808                     ; FTST (ea)
+ftstn.d #1.5                                 fc3c 404d 3ff8 0000 0000 0000      ; FTST (ea)
+fload fp0,fp24                               fc80 80e1                          ; Fload
+fload fp1,fp7                                fc01 70e1                          ; Fload
+fload fp7,fp23                               fc87 70e1                          ; Fload
+fload fp8,fp1                                fc08 10e1                          ; Fload
+fload fp15,fp16                              fc8f 00e1                          ; Fload
+fload fp16,fp0                               fd00 00e1                          ; Fload
+fload fp23,fp15                              fd07 f0e1                          ; Fload
+fload fp24,fp31                              fd88 f0e1                          ; Fload
+fload fp31,fp8                               fd0f 80e1                          ; Fload
+fload.l d0,fp24                              fc80 8001                          ; Fload
+fload.l d7,fp7                               fc07 7001                          ; Fload
+fload.s d0,fp23                              fc80 7021                          ; Fload
+fload.s d7,fp1                               fc07 1021                          ; Fload
+fload.l (a2),fp16                            fc92 0001                          ; Fload
+fload.l (a3)+,fp0                            fc1b 0001                          ; Fload
+fload.l -(a7),fp15                           fc27 f001                          ; Fload
+fload.l (-8,a5),fp31                         fcad f001 fff8                     ; Fload
+fload.l (4,a1,d2.l*2),fp8                    fc31 8001 2a04                     ; Fload
+fload.l $1234.w,fp24                         fcb8 8001 1234                     ; Fload
+fload.l $12345678,fp7                        fc39 7001 1234 5678                ; Fload
+fload.l (*+12,pc,d0.l),fp23                  fcbb 7001 0808                     ; Fload
+fload.l #5,fp1                               fc3c 1001 0000 0005                ; Fload
+fload.s (a2),fp16                            fc92 0021                          ; Fload
+fload.s (a3)+,fp0                            fc1b 0021                          ; Fload
+fload.s -(a7),fp15                           fc27 f021                          ; Fload
+fload.s (-8,a5),fp31                         fcad f021 fff8                     ; Fload
+fload.s (4,a1,d2.l*2),fp8                    fc31 8021 2a04                     ; Fload
+fload.s $1234.w,fp24                         fcb8 8021 1234                     ; Fload
+fload.s $12345678,fp7                        fc39 7021 1234 5678                ; Fload
+fload.s (*+12,pc,d0.l),fp23                  fcbb 7021 0808                     ; Fload
+fload.s #1.5,fp1                             fc3c 1021 3fc0 0000                ; Fload
+fload.d (a2),fp16                            fc92 0041                          ; Fload
+fload.d (a3)+,fp0                            fc1b 0041                          ; Fload
+fload.d -(a7),fp15                           fc27 f041                          ; Fload
+fload.d (-8,a5),fp31                         fcad f041 fff8                     ; Fload
+fload.d (4,a1,d2.l*2),fp8                    fc31 8041 2a04                     ; Fload
+fload.d $1234.w,fp24                         fcb8 8041 1234                     ; Fload
+fload.d $12345678,fp7                        fc39 7041 1234 5678                ; Fload
+fload.d (*+12,pc,d0.l),fp23                  fcbb 7041 0808                     ; Fload
+fload.d #1.5,fp1                             fc3c 1041 3ff8 0000 0000 0000      ; Fload
+fstore.l fp8,(a2)                            fc12 8002                          ; Fstore
+fstore.l fp24,(a3)+                          fc9b 8002                          ; Fstore
+fstore.l fp7,-(a7)                           fc27 7002                          ; Fstore
+fstore.l fp23,(-8,a5)                        fcad 7002 fff8                     ; Fstore
+fstore.l fp1,(4,a1,d2.l*2)                   fc31 1002 2a04                     ; Fstore
+fstore.l fp16,$1234.w                        fcb8 0002 1234                     ; Fstore
+fstore.l fp0,$12345678                       fc39 0002 1234 5678                ; Fstore
+fstore.l fp15,d0                             fc00 f002                          ; Fstore
+fstore.l fp31,d7                             fc87 f002                          ; Fstore
+fstore.s fp8,(a2)                            fc12 8022                          ; Fstore
+fstore.s fp24,(a3)+                          fc9b 8022                          ; Fstore
+fstore.s fp7,-(a7)                           fc27 7022                          ; Fstore
+fstore.s fp23,(-8,a5)                        fcad 7022 fff8                     ; Fstore
+fstore.s fp1,(4,a1,d2.l*2)                   fc31 1022 2a04                     ; Fstore
+fstore.s fp16,$1234.w                        fcb8 0022 1234                     ; Fstore
+fstore.s fp0,$12345678                       fc39 0022 1234 5678                ; Fstore
+fstore.s fp15,d0                             fc00 f022                          ; Fstore
+fstore.s fp31,d7                             fc87 f022                          ; Fstore
+fstore.d fp8,(a2)                            fc12 8042                          ; Fstore
+fstore.d fp24,(a3)+                          fc9b 8042                          ; Fstore
+fstore.d fp7,-(a7)                           fc27 7042                          ; Fstore
+fstore.d fp23,(-8,a5)                        fcad 7042 fff8                     ; Fstore
+fstore.d fp1,(4,a1,d2.l*2)                   fc31 1042 2a04                     ; Fstore
+fstore.d fp16,$1234.w                        fcb8 0042 1234                     ; Fstore
+fstore.d fp0,$12345678                       fc39 0042 1234 5678                ; Fstore
+floadm.d (a2),fp0                            fc12 0045                          ; FloadM
+fstorem.d fp0,(a2)                           fc12 0046                          ; FstoreM
+floadm.d (a2),fp1-fp3                        fc12 1245                          ; FloadM
+fstorem.d fp1-fp3,(a2)                       fc12 1246                          ; FstoreM
+floadm.d (a2),fp7-fp8                        fc12 7145                          ; FloadM
+fstorem.d fp7-fp8,(a2)                       fc12 7146                          ; FstoreM
+floadm.d (a2),fp0-fp31                       fc52 0f45                          ; FloadM
+fstorem.d fp0-fp31,(a2)                      fc52 0f46                          ; FstoreM
+floadm.d (a2),fp18-fp20                      fc92 2245                          ; FloadM
+fstorem.d fp18-fp20,(a2)                     fc92 2246                          ; FstoreM
+floadm.d (a2),fp31                           fc92 f045                          ; FloadM
+fstorem.d fp31,(a2)                          fc92 f046                          ; FstoreM
+floadm.d (a3)+,fp0                           fc1b 0045                          ; FloadM
+fstorem.d fp0,(a3)+                          fc1b 0046                          ; FstoreM
+floadm.d (a3)+,fp1-fp3                       fc1b 1245                          ; FloadM
+fstorem.d fp1-fp3,(a3)+                      fc1b 1246                          ; FstoreM
+floadm.d (a3)+,fp7-fp8                       fc1b 7145                          ; FloadM
+fstorem.d fp7-fp8,(a3)+                      fc1b 7146                          ; FstoreM
+floadm.d (a3)+,fp0-fp31                      fc5b 0f45                          ; FloadM
+fstorem.d fp0-fp31,(a3)+                     fc5b 0f46                          ; FstoreM
+floadm.d (a3)+,fp18-fp20                     fc9b 2245                          ; FloadM
+fstorem.d fp18-fp20,(a3)+                    fc9b 2246                          ; FstoreM
+floadm.d (a3)+,fp31                          fc9b f045                          ; FloadM
+fstorem.d fp31,(a3)+                         fc9b f046                          ; FstoreM
+floadm.d -(a7),fp0                           fc27 0045                          ; FloadM
+fstorem.d fp0,-(a7)                          fc27 0046                          ; FstoreM
+floadm.d -(a7),fp1-fp3                       fc27 1245                          ; FloadM
+fstorem.d fp1-fp3,-(a7)                      fc27 1246                          ; FstoreM
+floadm.d -(a7),fp7-fp8                       fc27 7145                          ; FloadM
+fstorem.d fp7-fp8,-(a7)                      fc27 7146                          ; FstoreM
+floadm.d -(a7),fp0-fp31                      fc67 0f45                          ; FloadM
+fstorem.d fp0-fp31,-(a7)                     fc67 0f46                          ; FstoreM
+floadm.d -(a7),fp18-fp20                     fca7 2245                          ; FloadM
+fstorem.d fp18-fp20,-(a7)                    fca7 2246                          ; FstoreM
+floadm.d -(a7),fp31                          fca7 f045                          ; FloadM
+fstorem.d fp31,-(a7)                         fca7 f046                          ; FstoreM
+floadm.d (-8,a5),fp0                         fc2d 0045 fff8                     ; FloadM
+fstorem.d fp0,(-8,a5)                        fc2d 0046 fff8                     ; FstoreM
+floadm.d (-8,a5),fp1-fp3                     fc2d 1245 fff8                     ; FloadM
+fstorem.d fp1-fp3,(-8,a5)                    fc2d 1246 fff8                     ; FstoreM
+floadm.d (-8,a5),fp7-fp8                     fc2d 7145 fff8                     ; FloadM
+fstorem.d fp7-fp8,(-8,a5)                    fc2d 7146 fff8                     ; FstoreM
+floadm.d (-8,a5),fp0-fp31                    fc6d 0f45 fff8                     ; FloadM
+fstorem.d fp0-fp31,(-8,a5)                   fc6d 0f46 fff8                     ; FstoreM
+floadm.d (-8,a5),fp18-fp20                   fcad 2245 fff8                     ; FloadM
+fstorem.d fp18-fp20,(-8,a5)                  fcad 2246 fff8                     ; FstoreM
+floadm.d (-8,a5),fp31                        fcad f045 fff8                     ; FloadM
+fstorem.d fp31,(-8,a5)                       fcad f046 fff8                     ; FstoreM
+floadm.d (4,a1,d2.l*2),fp0                   fc31 0045 2a04                     ; FloadM
+fstorem.d fp0,(4,a1,d2.l*2)                  fc31 0046 2a04                     ; FstoreM
+floadm.d (4,a1,d2.l*2),fp1-fp3               fc31 1245 2a04                     ; FloadM
+fstorem.d fp1-fp3,(4,a1,d2.l*2)              fc31 1246 2a04                     ; FstoreM
+floadm.d (4,a1,d2.l*2),fp7-fp8               fc31 7145 2a04                     ; FloadM
+fstorem.d fp7-fp8,(4,a1,d2.l*2)              fc31 7146 2a04                     ; FstoreM
+floadm.d (4,a1,d2.l*2),fp0-fp31              fc71 0f45 2a04                     ; FloadM
+fstorem.d fp0-fp31,(4,a1,d2.l*2)             fc71 0f46 2a04                     ; FstoreM
+floadm.d (4,a1,d2.l*2),fp18-fp20             fcb1 2245 2a04                     ; FloadM
+fstorem.d fp18-fp20,(4,a1,d2.l*2)            fcb1 2246 2a04                     ; FstoreM
+floadm.d (4,a1,d2.l*2),fp31                  fcb1 f045 2a04                     ; FloadM
+fstorem.d fp31,(4,a1,d2.l*2)                 fcb1 f046 2a04                     ; FstoreM
+floadm.d $1234.w,fp0                         fc38 0045 1234                     ; FloadM
+fstorem.d fp0,$1234.w                        fc38 0046 1234                     ; FstoreM
+floadm.d $1234.w,fp1-fp3                     fc38 1245 1234                     ; FloadM
+fstorem.d fp1-fp3,$1234.w                    fc38 1246 1234                     ; FstoreM
+floadm.d $1234.w,fp7-fp8                     fc38 7145 1234                     ; FloadM
+fstorem.d fp7-fp8,$1234.w                    fc38 7146 1234                     ; FstoreM
+floadm.d $1234.w,fp0-fp31                    fc78 0f45 1234                     ; FloadM
+fstorem.d fp0-fp31,$1234.w                   fc78 0f46 1234                     ; FstoreM
+floadm.d $1234.w,fp18-fp20                   fcb8 2245 1234                     ; FloadM
+fstorem.d fp18-fp20,$1234.w                  fcb8 2246 1234                     ; FstoreM
+floadm.d $1234.w,fp31                        fcb8 f045 1234                     ; FloadM
+fstorem.d fp31,$1234.w                       fcb8 f046 1234                     ; FstoreM
+floadm.d $12345678,fp0                       fc39 0045 1234 5678                ; FloadM
+fstorem.d fp0,$12345678                      fc39 0046 1234 5678                ; FstoreM
+floadm.d $12345678,fp1-fp3                   fc39 1245 1234 5678                ; FloadM
+fstorem.d fp1-fp3,$12345678                  fc39 1246 1234 5678                ; FstoreM
+floadm.d $12345678,fp7-fp8                   fc39 7145 1234 5678                ; FloadM
+fstorem.d fp7-fp8,$12345678                  fc39 7146 1234 5678                ; FstoreM
+floadm.d $12345678,fp0-fp31                  fc79 0f45 1234 5678                ; FloadM
+fstorem.d fp0-fp31,$12345678                 fc79 0f46 1234 5678                ; FstoreM
+floadm.d $12345678,fp18-fp20                 fcb9 2245 1234 5678                ; FloadM
+fstorem.d fp18-fp20,$12345678                fcb9 2246 1234 5678                ; FstoreM
+floadm.d $12345678,fp31                      fcb9 f045 1234 5678                ; FloadM
+fstorem.d fp31,$12345678                     fcb9 f046 1234 5678                ; FstoreM
+floadm.d (*+12,pc,d0.l),fp0                  fc3b 0045 0808                     ; FloadM
+floadm.d (*+12,pc,d0.l),fp1-fp3              fc3b 1245 0808                     ; FloadM
+floadm.d (*+12,pc,d0.l),fp7-fp8              fc3b 7145 0808                     ; FloadM
+floadm.d (*+12,pc,d0.l),fp0-fp31             fc7b 0f45 0808                     ; FloadM
+floadm.d (*+12,pc,d0.l),fp18-fp20            fcbb 2245 0808                     ; FloadM
+floadm.d (*+12,pc,d0.l),fp31                 fcbb f045 0808                     ; FloadM
