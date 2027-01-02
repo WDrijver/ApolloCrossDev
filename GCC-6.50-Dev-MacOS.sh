@@ -360,9 +360,13 @@ apply_patch m68k-arg-reg-number-fix.patch
 # Operands an expression does not have (compiler crash on Linux)
 apply_patch bbb-operand-checks-fix.patch
 apply_patch sched-epilogue-note-fix.patch
+# Which registers of D8-D31 and FP8-FP31 a function keeps for its caller (-msaved-regs=), none by default.
+# See the patches' headers.
+apply_patch m68k-saved-regs.patch
 cd $SOURCES/amiga-gcc/projects/binutils
 apply_patch binutils-68080-data-regs.patch
 apply_patch binutils-68080-clr16.patch
+apply_patch binutils-68080-datastm.patch
 
 # Apply Patches for ISL
 echo -e "\033[0m\033[36m   * Applying Patches for ISL\033[0m"
