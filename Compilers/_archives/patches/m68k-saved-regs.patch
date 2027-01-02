@@ -25,9 +25,18 @@ bbb-opts does not shrink the stack frame of a function that saves one of D8-D31.
 Needs binutils-68080-datastm.patch, after m68k-new-data-regs.patch.
 
 diff --git a/gcc/bbb-opts.c b/gcc/bbb-opts.c
-index c2df8f434..b378a2299 100644
+index c2df8f434..9d1cf017b 100644
 --- a/gcc/bbb-opts.c
 +++ b/gcc/bbb-opts.c
+@@ -1752,7 +1752,7 @@ insn_info::scan ()
+       mark_def (16);
+       mark_def (17);
+       for (int i = FP8_REG; i <= D31_REG; ++i)
+-	if (!fixed_regs[i])
++	if (call_used_regs[i] && !fixed_regs[i])
+ 	  mark_def (i);
+       /* also mark all registers as not renamable */
+       hard = use8;
 @@ -4294,6 +4294,10 @@ opt_shrink_stack_frame (void)
    if (track_sp (a5_touched))
      return 0; // do nothing on stack errors
