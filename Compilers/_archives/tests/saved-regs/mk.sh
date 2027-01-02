@@ -1,5 +1,5 @@
-# mk.sh N: q1..qN and main.c
-n=$1; m=$((n+3)); mkdir -p q; for i in $(seq 1 $n); do python3 gen.py $i > q/q$i.c; done
+# mk.sh N: q1..qN and main.c (N must be 120 for eh.cpp and asm.c)
+n=$1; m=$((n+4)); mkdir -p q; for i in $(seq 1 $n); do python3 gen.py $i > q/q$i.c; done
 { echo '#include <stdio.h>'; echo 'unsigned long abicall(void*); extern unsigned long abi_before[72],abi_after[72];'
 for i in $(seq 1 $m); do echo "unsigned t$i(void);"; done
 echo "unsigned (*const tab[])(void)={$(seq -s, -f 't%g' 1 $m)};"

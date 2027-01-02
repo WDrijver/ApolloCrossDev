@@ -18,7 +18,8 @@ longjmp and the unwinder of libgcc do not know these registers. So:
 An asm statement does not clobber the persistent D registers: an asm that changes one has to name it.
 Registers that the other options leave unused are skipped: a file built without FPU options
 does not save FP8-FP31, so a setjmp in such a file does not keep them.
-An asm with an FP operand still counts as a change of all of FP8-FP31.
+An asm with an FP operand keeps its operands out of FP8-FP31 and no value stays in them over it,
+but that alone does not make the function save them (m68k_only_kept_away_p).
 
 bbb-opts does not shrink the stack frame of a function that saves one of D8-D31.
 
@@ -61,7 +62,7 @@ index 7ce51b3c3..c213f4194 100644
  extern void m68k_expand_epilogue (bool);
  extern const char *m68k_cpp_cpu_ident (const char *);
 diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
-index f811f8796..d405f2b96 100644
+index f811f8796..d1b511697 100644
 --- a/gcc/config/m68k/m68k.c
 +++ b/gcc/config/m68k/m68k.c
 @@ -28,6 +28,7 @@ along with GCC; see the file COPYING3.  If not see
@@ -83,15 +84,27 @@ index f811f8796..d405f2b96 100644
    /* FPU registers.  */
    int fpu_no;
    unsigned int fpu_mask;
-@@ -169,6 +174,7 @@ static tree m68k_handle_fndecl_attribute (tree *node, tree name,
+@@ -169,7 +174,9 @@ static tree m68k_handle_fndecl_attribute (tree *node, tree name,
  					  tree args, int flags,
  					  bool *no_add_attrs);
  static void m68k_compute_frame_layout (void);
 +static bool m68k_resumes_after_unwind_p (void);
  static bool m68k_save_reg (unsigned int regno, bool interrupt_handler);
++static bool m68k_hard_regno_scratch_ok (unsigned int regno);
  static bool m68k_ok_for_sibcall_p (tree, tree);
  static bool m68k_tls_symbol_p (rtx);
-@@ -1012,6 +1018,19 @@ m68k_compute_frame_layout (void)
+ static rtx m68k_legitimize_address (rtx, rtx, machine_mode);
+@@ -330,6 +337,9 @@ static section * m68k_select_section (tree, int, unsigned HOST_WIDE_INT);
+ #undef TARGET_CONDITIONAL_REGISTER_USAGE
+ #define TARGET_CONDITIONAL_REGISTER_USAGE m68k_conditional_register_usage
+ 
++#undef TARGET_HARD_REGNO_SCRATCH_OK
++#define TARGET_HARD_REGNO_SCRATCH_OK m68k_hard_regno_scratch_ok
++
+ #undef TARGET_TRAMPOLINE_INIT
+ #define TARGET_TRAMPOLINE_INIT m68k_trampoline_init
+ 
+@@ -1012,6 +1022,19 @@ m68k_compute_frame_layout (void)
    current_frame.reg_no = saved;
    current_frame.reg_mask = mask;
  
@@ -111,7 +124,7 @@ index f811f8796..d405f2b96 100644
    current_frame.foffset = 0;
    mask = saved = 0;
    if (TARGET_HARD_FLOAT)
-@@ -1042,6 +1061,14 @@ m68k_compute_frame_layout (void)
+@@ -1042,6 +1065,14 @@ m68k_compute_frame_layout (void)
    current_frame.funcdef_no = current_function_funcdef_no;
  }
  
@@ -126,7 +139,7 @@ index f811f8796..d405f2b96 100644
  /* Worker function for TARGET_CAN_ELIMINATE.  */
  
  bool
-@@ -1075,6 +1102,25 @@ m68k_initial_elimination_offset (int from, int to)
+@@ -1075,6 +1106,69 @@ m68k_initial_elimination_offset (int from, int to)
      }
  }
  
@@ -149,10 +162,54 @@ index f811f8796..d405f2b96 100644
 +  return false;
 +}
 +
++/* True if REGNO is a register of -msaved-regs= that the function never
++   changes: m68k_md_asm_adjust only kept it away from the operands of an asm
++   statement.  The prologue does not save it, so nothing may use it later.  */
++
++static bool
++m68k_only_kept_away_p (unsigned int regno)
++{
++  df_ref def;
++  bool seen = false;
++
++  if (!NEWFP_REGNO_P (regno) || call_used_regs[regno] || fixed_regs[regno])
++    return false;
++  for (def = DF_REG_DEF_CHAIN (regno); def; def = DF_REF_NEXT_REG (def))
++    {
++      rtx pat;
++      bool kept_away = false;
++
++      if (DF_REF_IS_ARTIFICIAL (def))
++	continue;
++      pat = PATTERN (DF_REF_INSN (def));
++      if (GET_CODE (pat) == PARALLEL && asm_noperands (pat) >= 0)
++	for (int i = 0; i < XVECLEN (pat, 0); i++)
++	  {
++	    rtx x = XVECEXP (pat, 0, i);
++
++	    if (GET_CODE (x) == CLOBBER && REG_P (XEXP (x, 0))
++		&& REGNO (XEXP (x, 0)) == regno)
++	      kept_away = GET_MODE (XEXP (x, 0)) == SFmode;
++	  }
++      if (!kept_away)
++	return false;
++      seen = true;
++    }
++  return seen;
++}
++
++/* Implement TARGET_HARD_REGNO_SCRATCH_OK.  */
++
++static bool
++m68k_hard_regno_scratch_ok (unsigned int regno)
++{
++  return !m68k_only_kept_away_p (regno);
++}
++
  /* Refer to the array `regs_ever_live' to determine which registers
     to save; `regs_ever_live[I]' is nonzero if register number I
     is ever used in the function.  This function is responsible for
-@@ -1150,6 +1196,12 @@ m68k_save_reg (unsigned int regno, bool interrupt_handler)
+@@ -1150,8 +1244,14 @@ m68k_save_reg (unsigned int regno, bool interrupt_handler)
  	return true;
      }
  
@@ -163,9 +220,12 @@ index f811f8796..d405f2b96 100644
 +    return true;
 +
    /* Never need to save registers that aren't touched.  */
-   if (!df_regs_ever_live_p (regno))
+-  if (!df_regs_ever_live_p (regno))
++  if (!df_regs_ever_live_p (regno) || m68k_only_kept_away_p (regno))
      return false;
-@@ -1218,6 +1270,75 @@ m68k_set_frame_related (rtx_insn *insn)
+ 
+   /* Otherwise save everything that isn't call-clobbered.  */
+@@ -1218,6 +1318,75 @@ m68k_set_frame_related (rtx_insn *insn)
        RTX_FRAME_RELATED_P (XVECEXP (body, 0, i)) = 1;
  }
  
@@ -241,7 +301,7 @@ index f811f8796..d405f2b96 100644
  /* Emit RTL for the "prologue" define_expand.  */
  
  extern void m68k_emit_regparm_clobbers(void);
-@@ -1410,6 +1531,10 @@ m68k_expand_prologue (void)
+@@ -1410,6 +1579,10 @@ m68k_expand_prologue (void)
  			    current_frame.reg_mask, true, true));
      }
  
@@ -252,7 +312,7 @@ index f811f8796..d405f2b96 100644
    /* SBF: do not load the PIC_REG with baserel(32) */
    if (!TARGET_SEP_DATA
        && crtl->uses_pic_offset_table && flag_pic < 3)
-@@ -1475,7 +1600,8 @@ m68k_expand_epilogue (bool sibcall_p)
+@@ -1475,7 +1648,8 @@ m68k_expand_epilogue (bool sibcall_p)
  
    if (current_frame.offset + fsize >= 0x8000
        && !restore_from_sp
@@ -262,7 +322,7 @@ index f811f8796..d405f2b96 100644
      {
        if (TARGET_COLDFIRE
  	  && (current_frame.reg_no >= MIN_MOVEM_REGS
-@@ -1499,6 +1625,29 @@ m68k_expand_epilogue (bool sibcall_p)
+@@ -1499,6 +1673,29 @@ m68k_expand_epilogue (bool sibcall_p)
  	}
      }
  
@@ -292,7 +352,7 @@ index f811f8796..d405f2b96 100644
    if (current_frame.reg_no < MIN_MOVEM_REGS)
      {
        /* Restore each register separately in the same order moveml does.  */
-@@ -1641,6 +1790,8 @@ m68k_expand_epilogue (bool sibcall_p)
+@@ -1641,6 +1838,8 @@ m68k_expand_epilogue (bool sibcall_p)
  	}
      }
  
@@ -301,7 +361,7 @@ index f811f8796..d405f2b96 100644
    if (frame_pointer_needed)
      emit_insn (gen_unlink (frame_pointer_rtx));
    else if (fsize_with_regs)
-@@ -4623,8 +4774,9 @@ m68k_movem_pattern_p (rtx pattern, rtx automod_base,
+@@ -4623,8 +4822,9 @@ m68k_movem_pattern_p (rtx pattern, rtx automod_base,
  				? DFmode : reg_raw_mode[REGNO (reg)]))
  	return false;
  
@@ -313,7 +373,7 @@ index f811f8796..d405f2b96 100644
  	  && last_reg && REGNO (reg) != REGNO (last_reg) + 1)
  	return false;
  
-@@ -4643,6 +4795,8 @@ m68k_movem_pattern_p (rtx pattern, rtx automod_base,
+@@ -4643,6 +4843,8 @@ m68k_movem_pattern_p (rtx pattern, rtx automod_base,
  	    rclass = GENERAL_REGS;
  	  else if (FP_REGNO_P (REGNO (reg)))
  	    rclass = FP_REGS;
@@ -322,7 +382,7 @@ index f811f8796..d405f2b96 100644
  	  else
  	    return false;
  	}
-@@ -4656,7 +4810,8 @@ m68k_movem_pattern_p (rtx pattern, rtx automod_base,
+@@ -4656,7 +4858,8 @@ m68k_movem_pattern_p (rtx pattern, rtx automod_base,
      return false;
  
    /* Reject unprofitable cases.  */
@@ -332,7 +392,7 @@ index f811f8796..d405f2b96 100644
      return false;
  
    return true;
-@@ -4692,8 +4847,8 @@ m68k_output_movem (rtx *operands, rtx pattern,
+@@ -4692,8 +4895,8 @@ m68k_output_movem (rtx *operands, rtx pattern,
        gcc_assert (MEM_P (XEXP (XVECEXP (pattern, 0, i), !store_p)));
        gcc_assert (REG_P (XEXP (XVECEXP (pattern, 0, i), store_p)));
        regno = REGNO (XEXP (XVECEXP (pattern, 0, i), store_p));
@@ -343,7 +403,7 @@ index f811f8796..d405f2b96 100644
  	continue;
        if (automod_offset < 0)
  	{
-@@ -4726,6 +4881,12 @@ m68k_output_movem (rtx *operands, rtx pattern,
+@@ -4726,6 +4929,12 @@ m68k_output_movem (rtx *operands, rtx pattern,
        operands[2] = GEN_INT (XVECLEN (pattern, 0) - first);
        return store_p ? "fstorem%.d %1,%2,%a0" : "floadm%.d %a0,%1,%2";
      }
@@ -356,7 +416,7 @@ index f811f8796..d405f2b96 100644
    if (FP_REGNO_P (REGNO (XEXP (XVECEXP (pattern, 0, first), store_p))))
      {
        if (store_p)
-@@ -5401,7 +5562,9 @@ m68k_newfpu_save_regs (rtx base, HOST_WIDE_INT offset, unsigned int mask,
+@@ -5401,7 +5610,9 @@ m68k_newfpu_save_regs (rtx base, HOST_WIDE_INT offset, unsigned int mask,
  	    = m68k_emit_movem (base, automod && store_p ? -8 * count[r] : offset,
  			       count[r], NEWFPU_REGNO (first[r]),
  			       (1 << count[r]) - 1, store_p, automod);
@@ -367,7 +427,7 @@ index f811f8796..d405f2b96 100644
  	    m68k_set_frame_related (insn);
  	  if (!automod)
  	    offset += 8 * count[r];
-@@ -5425,7 +5588,9 @@ m68k_newfpu_save_regs (rtx base, HOST_WIDE_INT offset, unsigned int mask,
+@@ -5425,7 +5636,9 @@ m68k_newfpu_save_regs (rtx base, HOST_WIDE_INT offset, unsigned int mask,
  	  mem = gen_frame_mem (DFmode, addr);
  	  insn = emit_insn (store_p ? gen_rtx_SET (mem, reg)
  			    : gen_rtx_SET (reg, mem));
@@ -378,7 +438,7 @@ index f811f8796..d405f2b96 100644
  	    m68k_set_frame_related (insn);
  	}
      }
-@@ -5598,8 +5763,8 @@ m68k_newfpu_split_sf (enum rtx_code code, rtx *operands)
+@@ -5598,8 +5811,8 @@ m68k_newfpu_split_sf (enum rtx_code code, rtx *operands)
  
  /* Implement TARGET_MD_ASM_ADJUST.  An asm with an FP register operand can hold
     68881 instructions, which know only FP0-FP7: keep the others away.
@@ -389,7 +449,7 @@ index f811f8796..d405f2b96 100644
  static rtx_insn *
  m68k_md_asm_adjust (vec<rtx> &outputs, vec<rtx> &inputs,
  		    vec<const char *> &constraints, vec<rtx> &clobbers,
-@@ -5612,7 +5777,7 @@ m68k_md_asm_adjust (vec<rtx> &outputs, vec<rtx> &inputs,
+@@ -5612,7 +5825,7 @@ m68k_md_asm_adjust (vec<rtx> &outputs, vec<rtx> &inputs,
  
    for (regno = D8_REG; regno <= D31_REG; regno++)
      {
@@ -398,7 +458,28 @@ index f811f8796..d405f2b96 100644
  
        FOR_EACH_VEC_ELT (outputs, i, x)
  	used |= REG_P (x) && REGNO (x) == (unsigned) regno;
-@@ -8081,6 +8246,57 @@ m68k_return_pops_args (tree fundecl, tree funtype, int size)
+@@ -5642,7 +5855,10 @@ m68k_md_asm_adjust (vec<rtx> &outputs, vec<rtx> &inputs,
+ 	used |= REG_P (x) && REGNO (x) == (unsigned) regno;
+       if (!used && !TEST_HARD_REG_BIT (clobbered_regs, regno))
+ 	{
+-	  clobbers.safe_push (gen_rtx_REG (DFmode, regno));
++	  /* SFmode for a register of -msaved-regs: m68k_save_reg knows by it
++	     that the asm does not really change the register.  */
++	  clobbers.safe_push (gen_rtx_REG (call_used_regs[regno]
++					   ? DFmode : SFmode, regno));
+ 	  SET_HARD_REG_BIT (clobbered_regs, regno);
+ 	}
+     }
+@@ -6610,7 +6826,7 @@ m68k_hard_regno_rename_ok (unsigned int old_reg ATTRIBUTE_UNUSED,
+       && !df_regs_ever_live_p (new_reg))
+     return 0;
+ 
+-  return 1;
++  return !m68k_only_kept_away_p (new_reg);
+ }
+ 
+ /* Value is true if hard register REGNO can hold a value of machine-mode
+@@ -8081,6 +8297,57 @@ m68k_return_pops_args (tree fundecl, tree funtype, int size)
  rtx singbas;
  rtx doubbas;
  
@@ -456,7 +537,7 @@ index f811f8796..d405f2b96 100644
  /* Make sure everything's fine if we *don't* have a given processor.
     This assumes that putting a register in fixed_regs will keep the
     compiler's mitts completely off it.  We don't bother to zero it out
-@@ -8103,6 +8319,7 @@ m68k_conditional_register_usage (void)
+@@ -8103,6 +8370,7 @@ m68k_conditional_register_usage (void)
        fixed_regs[FP8_REG + i - 8] = 0;
    for (i = 8; i < m68k_new_data_regs; i++)
      fixed_regs[D8_REG + i - 8] = 0;
