@@ -1,7 +1,7 @@
 /* t124: asm statements with FP operands beside many live values.  Whole numbers only. */
 #ifdef __m68k__
-#define TRUNC(y,x) __asm__ ("fintrz.d %1,%0" : "=f" (y) : "f" (x))
-#define USE20 __asm__ volatile ("fmove.d #0x3ff0000000000000,%%fp20" : : : "fp20")
+#define TRUNC(y,x) __asm__ ("fintrz.x %1,%0" : "=f" (y) : "f" (x))
+#define USE20 __asm__ volatile ("fload.d #0x3ff0000000000000,%%fp20" : : : "fp20")
 #else
 #define TRUNC(y,x) ((y) = (double) (long long) (x))
 #define USE20

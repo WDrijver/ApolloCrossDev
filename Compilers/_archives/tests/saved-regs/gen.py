@@ -2,7 +2,10 @@
 import random,sys
 N=int(sys.argv[1]); r=random.Random(N); nf=6
 print('static unsigned A[64];static double F[32];')
-print('#define W(x) ((double)((int)(x)&0xfffff))')
+if N%2: print('#define W(x) ((double)((int)(x)&0xfffff))')
+else: # the same value through an asm with FP operands
+    print('#ifdef __m68k__\n#define W(x) ({double _y,_x=(double)((int)(x)&0xfffff);__asm__("fintrz.x %1,%0":"=f"(_y):"f"(_x));_y;})')
+    print('#else\n#define W(x) ((double)((int)(x)&0xfffff))\n#endif')
 fs=[]
 for k in range(nf):
     ni=r.randint(6,26); nd=r.randint(0,22); na=r.randint(0,3)
