@@ -55,12 +55,13 @@ static inline struct S12 s12(int a,double b){struct S12 s;s.a=a;s.b=b;return s;}
 '''
     open('p%d.h'%seed,'w').write(h)
     parts=[['#include "p%d.h"\n'%seed] for _ in range(3)]
-    def call(r,lo,loc,obj):
+    def call(r,lo,loc,obj,tail=None):
         if lo>=N:return 'h=h*3+1;'
-        j=r.randrange(lo,min(N,lo+7));rt,a,va=F[j]
+        j=tail or r.randrange(lo,min(N,lo+7));rt,a,va=F[j]
         ar='dep-1'+''.join(','+val(r,t,loc) for t in a)+(',7,2.5' if va else '')
         fn={'f':r.choice(['f%d','f%d','V%d'])%j,'s':'O::f%d'%j,'m':obj+'f%d'%j,'v':r.choice([obj,'op->'])+'f%d'%j,'w':'op->f%d'%j}[kind[j]]
         e='%s(%s)'%(fn,ar)
+        if tail:return 'return %s;'%e
         if rt=='struct S12':return '{struct S12 t=%s;h=hi(h,t.a);h=hd(h,t.b);}'%e
         return 'h=%s(h,%s);'%('hd' if rt in('double','float') else 'hi',e)
     for i in range(N):
@@ -80,6 +81,8 @@ static inline struct S12 s12(int a,double b){struct S12 s;s.a=a;s.b=b;return s;}
         if cpp and r.random()<.4:b+='h=hi(h,q2->z2(&gd[%d],%d));h=hi(h,q1->z1(dep,%d.5));'%(r.randrange(16),r.randrange(99),r.randrange(99))
         b+=''.join(use(*x) for x in order[cut:])
         if va:b+='{va_list l;va_start(l,p%d);h=hi(h,va_arg(l,int));h=hd(h,va_arg(l,double));va_end(l);}'%(len(a)-1)
+        js=[j for j in range(i+1,N) if F[j][0]==rt]   # a call in tail position
+        if js and r.random()<.7:b+='if(h&3)'+call(r,i+1,loc,obj,r.choice(js))
         b+={'struct S12':'return s12((int)(h>>1),(double)(h&0xffff)/4);','double':'return (double)(h&0xfffff)/8;','float':'return (float)(h&0xffff)/4;','long long':'return ((long long)h<<20)^h;'}.get(rt,'return (%s)h;'%rt)+'}\n'
         parts[i%2].append(sig(i,c)+b)
     m=parts[2]

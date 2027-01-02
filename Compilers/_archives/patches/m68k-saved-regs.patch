@@ -662,7 +662,7 @@ index 9de8c79e4..e8994355f 100644
  Target RejectNegative Joined UInteger Var(m68k_new_fpu_regs) Init(8)
  With -mnew-fpu, use FP0 to FP<N-1> (8 to 32). FP8 and up are scratch registers; the OS has to save them at a task switch.
 diff --git a/gcc/config/m68k/m68k2.c b/gcc/config/m68k/m68k2.c
-index 8df9df0d2..25bb0a6a4 100755
+index 8df9df0d2..e35962e65 100755
 --- a/gcc/config/m68k/m68k2.c
 +++ b/gcc/config/m68k/m68k2.c
 @@ -31,6 +31,7 @@
@@ -690,15 +690,21 @@ index 8df9df0d2..25bb0a6a4 100755
    int last_arg_reg;
    int last_arg_len;
    tree current_param_type; /* New field: formal type of the current argument.  */
-@@ -85,6 +89,7 @@ bool m68k_is_ok_for_sibcall(tree decl, tree exp);
+@@ -85,6 +89,13 @@ bool m68k_is_ok_for_sibcall(tree decl, tree exp);
  bool m68k_is_ok_for_sibcall(tree decl, tree exp)
  {
    tree fntype = decl ? TREE_TYPE (decl) : TREE_TYPE (TREE_TYPE (CALL_EXPR_FN (exp)));
-+  /* D8-D31 and FP8-FP31 with a parameter are never restored by this function.  */
++  /* -mscratch-params: this function never restores a register that carries a
++     parameter. Only the epilogue of a large frame and a jump through a pointer
++     need A1.  */
++  if (othercum.fntype == fntype && othercum.scratch
++      && ((othercum.regs_already_used & (1 << A1_REG)) == 0
++	  || (decl && get_frame_size () < 0x4000)))
++    return true;
    if (othercum.fntype == fntype)
      return (othercum.regs_already_used & ~0x010103) == 0;
    return false;
-@@ -126,6 +131,178 @@ m68k_private_regparm_p (tree decl)
+@@ -126,6 +137,178 @@ m68k_private_regparm_p (tree decl)
    return i && i->local && i->can_change_signature;
  }
  
@@ -877,7 +883,7 @@ index 8df9df0d2..25bb0a6a4 100755
  /* Argument-passing support functions.  */
  
  /* Initialize a variable CUM of type CUMULATIVE_ARGS
-@@ -148,6 +325,8 @@ m68k_init_cumulative_args (CUMULATIVE_ARGS *cump, tree fntype, tree decl)
+@@ -148,6 +331,8 @@ m68k_init_cumulative_args (CUMULATIVE_ARGS *cump, tree fntype, tree decl)
  
    cum->last_arg_reg = -1;
    cum->regs_already_used = 0;
@@ -886,7 +892,7 @@ index 8df9df0d2..25bb0a6a4 100755
  
    if (!fntype && decl)
      fntype = TREE_TYPE(decl);
-@@ -203,6 +382,13 @@ m68k_init_cumulative_args (CUMULATIVE_ARGS *cump, tree fntype, tree decl)
+@@ -203,6 +388,13 @@ m68k_init_cumulative_args (CUMULATIVE_ARGS *cump, tree fntype, tree decl)
    if (fntype && m68k_private_regparm_p (decl))
      cum->num_of_regs = M68K_DEFAULT_REGPARM;
  
@@ -900,7 +906,7 @@ index 8df9df0d2..25bb0a6a4 100755
    if (cum->num_of_regs)
      {
        /* If this is a vararg call, put all arguments on stack.  */
-@@ -242,7 +428,11 @@ int
+@@ -242,7 +434,11 @@ int
  m68k_function_arg_reg (unsigned regno)
  {
    /* Parameters use registers 0 to 31 only; a shift by more is undefined.  */
@@ -913,7 +919,7 @@ index 8df9df0d2..25bb0a6a4 100755
  }
  
  rtx
-@@ -278,7 +468,15 @@ m68k_function_arg_advance (cumulative_args_t cum_v, machine_mode, const_tree, bo
+@@ -278,7 +474,15 @@ m68k_function_arg_advance (cumulative_args_t cum_v, machine_mode, const_tree, bo
      {
        int count;
        for (count = 0; count < cum->last_arg_len; count++)
@@ -930,7 +936,7 @@ index 8df9df0d2..25bb0a6a4 100755
        cum->last_arg_reg = -1;
      }
  
-@@ -394,14 +592,24 @@ m68k_function_arg (cumulative_args_t cum_v, machine_mode mode, const_tree type,
+@@ -394,14 +598,24 @@ m68k_function_arg (cumulative_args_t cum_v, machine_mode mode, const_tree type,
  	}
        return gen_rtx_REG (mode, cum->last_arg_reg);
      }
@@ -957,7 +963,7 @@ index 8df9df0d2..25bb0a6a4 100755
        {
  	rtx reg = gen_raw_REG (Pmode, i);
  	emit_insn (gen_rtx_CLOBBER(Pmode, gen_rtx_SET(reg, gen_rtx_MEM(Pmode, reg))));
-@@ -455,6 +663,11 @@ m68k_comp_type_attributes (const_tree type1, const_tree type2)
+@@ -455,6 +669,11 @@ m68k_comp_type_attributes (const_tree type1, const_tree type2)
  	    return 0;
  	}
  

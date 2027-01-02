@@ -1,7 +1,7 @@
 # Tests for -mscratch-params=
 
 `mk.sh` writes 60 programs with random calls: up to 21 parameters of every kind, structures, variable
-arguments, recursion, pointers to functions, and in C++ virtual functions of two base classes. Caller and
+arguments, recursion, calls in tail position, pointers to functions, and in C++ virtual functions of two base classes. Caller and
 callee are in separate files. Compile the `p*_?.c` and `p*_?.cpp` files with
 
     -mscratch-params=8 -mnew-data-regs=32 -mnew-fpu-regs=32 [-msaved-regs=LIST] -m68080 -mhard-float -fwrapv -w
