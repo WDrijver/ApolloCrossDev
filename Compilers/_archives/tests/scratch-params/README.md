@@ -11,3 +11,8 @@ at different levels, compile `main.c` the same way, and link all with g++. The o
 
 With `SCRATCH_PARAMS_LOG=<file>` set while compiling, `check.py <file>` finds functions that are called in
 another way than they are defined. Delete the file before a new build.
+
+Two things the list does not show:
+- a C or C++ file compiled without the option writes nothing to it, so compare the symbols of such files by hand;
+- a function that the program defines and a system header declares uses the stack only where that header is
+  included. Without the header in the defining file it shows up as MIXED and needs `stkparm` there.
