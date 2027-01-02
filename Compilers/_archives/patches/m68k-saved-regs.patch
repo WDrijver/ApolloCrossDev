@@ -16,6 +16,8 @@ longjmp and the unwinder of libgcc do not know these registers. So:
 - no value stays in them over a call that can throw to a handler in the same function;
 - only the change of the stack pointer goes into the unwind tables.
 An asm statement does not clobber the persistent D registers: an asm that changes one has to name it.
+Registers that the other options leave unused are skipped: a file built without FPU options
+does not save FP8-FP31, so a setjmp in such a file does not keep them.
 An asm with an FP operand still counts as a change of all of FP8-FP31.
 
 bbb-opts does not shrink the stack frame of a function that saves one of D8-D31.
@@ -50,7 +52,7 @@ index 7ce51b3c3..c213f4194 100644
  extern void m68k_expand_epilogue (bool);
  extern const char *m68k_cpp_cpu_ident (const char *);
 diff --git a/gcc/config/m68k/m68k.c b/gcc/config/m68k/m68k.c
-index f811f8796..0328108af 100644
+index f811f8796..d405f2b96 100644
 --- a/gcc/config/m68k/m68k.c
 +++ b/gcc/config/m68k/m68k.c
 @@ -28,6 +28,7 @@ along with GCC; see the file COPYING3.  If not see
@@ -387,7 +389,7 @@ index f811f8796..0328108af 100644
  
        FOR_EACH_VEC_ELT (outputs, i, x)
  	used |= REG_P (x) && REGNO (x) == (unsigned) regno;
-@@ -8081,6 +8246,56 @@ m68k_return_pops_args (tree fundecl, tree funtype, int size)
+@@ -8081,6 +8246,57 @@ m68k_return_pops_args (tree fundecl, tree funtype, int size)
  rtx singbas;
  rtx doubbas;
  
@@ -430,7 +432,8 @@ index f811f8796..0328108af 100644
 +      if (*s)
 +	s++;
 +      for (int i = n[0]; i <= n[1]; i++)
-+	call_used_regs[base + i - 8] = 0;
++	if (!fixed_regs[base + i - 8]) /* in use with these options */
++	  call_used_regs[base + i - 8] = 0;
 +    }
 +  return;
 +
@@ -444,7 +447,7 @@ index f811f8796..0328108af 100644
  /* Make sure everything's fine if we *don't* have a given processor.
     This assumes that putting a register in fixed_regs will keep the
     compiler's mitts completely off it.  We don't bother to zero it out
-@@ -8103,6 +8318,7 @@ m68k_conditional_register_usage (void)
+@@ -8103,6 +8319,7 @@ m68k_conditional_register_usage (void)
        fixed_regs[FP8_REG + i - 8] = 0;
    for (i = 8; i < m68k_new_data_regs; i++)
      fixed_regs[D8_REG + i - 8] = 0;
