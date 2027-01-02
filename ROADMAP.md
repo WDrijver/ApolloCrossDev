@@ -47,6 +47,10 @@ The progress tracker for the toolchain. Keep it current.
       default (8). Never for interrupt code. ApolloTube's decoder is 1.0 to 1.6 %
       faster (three films, core 13067), POV-Ray is not faster (0.3 % slower, average
       over 5 function orders).
+- [x] Register ABI: policy 1 for now, all new registers are scratch
+      ([Docs/register-abi.md](Docs/register-abi.md), decided 2027-01-02).
+- [ ] Final register ABI, after a broader investigation with more team members.
+      Trial option `-msaved-regs=<list>` and its tests: draft PR #84.
 - [ ] POV-Ray crashed once on a V4 in a build with an earlier version of the FPU
       patches (illegal instruction while memory was freed). Not explained, and
       not seen again.
