@@ -1,0 +1,69 @@
+binutils: datastm and dataldm of the 68080, in the assembler and the disassembler.
+
+  datastm %d16,#16,-(%sp)      dataldm (%sp)+,%d16,#16
+
+First register (d0-d31), number of registers (1-32), 4 bytes each, the first at the lowest
+address. The form is that of fstorem.d and floadm.d. No BANK prefix.
+
+Needs binutils-68080-new-fpu.patch and binutils-68080-data-regs.patch.
+
+diff --git a/gas/config/tc-m68k.c b/gas/config/tc-m68k.c
+index 008d0d18..ffbe4828 100644
+--- a/gas/config/tc-m68k.c
++++ b/gas/config/tc-m68k.c
+@@ -1491,6 +1491,16 @@ bank_prefix (int nops)
+       return 0;
+     }
+ 
++  /* datastm and dataldm have a 5-bit register number.  */
++  if ((op & 0xff00) == 0xfe00 && (the_ins.opcode[1] & 0xfd) == 0x40)
++    {
++      int bank = src | dst | op_bank[1];
++
++      the_ins.opcode[0] |= (bank & 2) << 6;
++      the_ins.opcode[1] |= (bank & 1) << 15;
++      return 0;
++    }
++
+   switch (line)
+     {
+     case 0:			/* Immediate and bit instructions.  */
+diff --git a/opcodes/m68k-dis.c b/opcodes/m68k-dis.c
+index a58be59a..44f172cb 100644
+--- a/opcodes/m68k-dis.c
++++ b/opcodes/m68k-dis.c
+@@ -1033,6 +1033,16 @@ print_insn_arg (const char *d,
+       break;
+ 
+     case 'D':
++      if (place == 'P')			/* 68080 datastm: d0-d31.  */
++	{
++	  FETCH_ARG (5, val);
++#ifdef MOTOROLA
++	  (*info->fprintf_func) (info->stream, "d%d", val);
++#else
++	  (*info->fprintf_func) (info->stream, "%%d%d", val);
++#endif
++	  break;
++	}
+       FETCH_ARG (3, val);
+       (*info->fprintf_func) (info->stream, "%s", reg_names[val]);
+       break;
+diff --git a/opcodes/m68k-opc.c b/opcodes/m68k-opc.c
+index 4e7fe102..49873173 100644
+--- a/opcodes/m68k-opc.c
++++ b/opcodes/m68k-opc.c
+@@ -483,6 +483,13 @@ const struct m68k_opcode m68k_opcodes[] =
+ {"fstoremd", 4,	two(0xFC00, 0x0046), two(0xFF00, 0x00FF), "NPPQ&s", m68080 },
+ {"fstoremd", 4,	two(0xFC18, 0x0046), two(0xFF38, 0x00FF), "NPPQ+s", m68080 },
+ {"fstoremd", 4,	two(0xFC20, 0x0046), two(0xFF38, 0x00FF), "NPPQ-s", m68080 },
++/* 68080: consecutive data registers d0-d31, first register and count.  gas
++   puts the upper two bits of the register number in bank_prefix.  */
++{"datastm", 4,	two(0xFE00, 0x0040), two(0xFF00, 0x00FF), "DPPQ&s", m68080 },
++{"datastm", 4,	two(0xFE18, 0x0040), two(0xFF38, 0x00FF), "DPPQ+s", m68080 },
++{"datastm", 4,	two(0xFE20, 0x0040), two(0xFF38, 0x00FF), "DPPQ-s", m68080 },
++{"dataldm", 4,	two(0xFE00, 0x0042), two(0xFF00, 0x00FF), "|sDPPQ", m68080 },
++{"dataldm", 4,	two(0xFE18, 0x0042), two(0xFF38, 0x00FF), "+sDPPQ", m68080 },
+ {"fadd", 4,	two(0xFC00, 0x00E8), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
+ {"faddx", 4,	two(0xFC00, 0x00E8), two(0xFE30, 0x00FF), "I0NSNPNQ", m68080 },
+ {"faddl", 4,	two(0xFC00, 0x0008), two(0xFF00, 0x00FF), "I0;lNPNQ", m68080 },

@@ -47,6 +47,13 @@ The progress tracker for the toolchain. Keep it current.
       default (8). Never for interrupt code. ApolloTube's decoder is 1.0 to 1.6 %
       faster (three films, core 13067), POV-Ray is not faster (0.3 % slower, average
       over 5 function orders).
+- [ ] Calling convention for the new registers: `-msaved-regs=LIST` names the
+      registers of D8-D31 and FP8-FP31 that a function keeps for its caller.
+      Off by default, to compare splits in ApolloTube and POV-Ray; then choose
+      one for all programs and libraries.
+- [ ] A8-A15 in GCC: tried for pointers from the stack, copied with LEA. Gain
+      in ApolloTube's busy functions 0.1 % of the instructions (0.4 % if they are
+      kept over calls), so left out. Look again when BANK reaches A8-A15.
 - [ ] POV-Ray crashed once on a V4 in a build with an earlier version of the FPU
       patches (illegal instruction while memory was freed). Not explained, and
       not seen again.
